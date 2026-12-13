@@ -1,0 +1,5 @@
+﻿# Kişisel veri ve yerel çıktılar depoya girmez
+aktarim/
+tools/perf/out/
+.claude/
+node_modules/

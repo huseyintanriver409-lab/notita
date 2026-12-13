@@ -1,0 +1,1033 @@
+import * as db from './db.js?v=9';
+import {
+  combineShare, createNote, createRoutine, detectNote, groupColors, normalizeGroupColor, isValidDateKey, makeExport, mediaKinds,
+  nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, todayKey, urlDomain, validateImport,
+} from './model.js?v=9';
+import {
+  renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderGroupOptions, renderNotes,
+  renderRoutineDays, renderRoutineList, renderTodayNotes, renderTodayRoutines, selectChip, selectGroup,
+  setupIcons, showMessage, updateRating, updateStatusButton, updateStatusFilter,
+} from './ui.js?v=9';
+
+const byId = (id) => document.getElementById(id);
+const home = byId('home');
+const feed = byId('feed');
+const todayFeed = byId('today');
+const todayRoutines = byId('today-routines');
+const todayTab = byId('today-tab');
+const archiveTab = byId('archive-tab');
+const themeToggle = byId('theme-toggle');
+const list = byId('notes');
+const empty = byId('empty');
+const filters = byId('filters');
+const groupFilters = byId('group-filters');
+const statusChip = document.createElement('button');
+const search = byId('search');
+const searchToggle = byId('search-toggle');
+const menu = byId('archive-menu');
+const menuToggle = byId('menu-toggle');
+const captureForm = byId('capture');
+const captureToggle = byId('capture-toggle');
+const capture = byId('capture-text');
+const send = byId('send');
+const homeMessage = byId('home-message');
+const detail = byId('detail');
+const editor = byId('editor');
+const title = byId('title');
+const text = byId('text');
+const url = byId('url');
+const openUrl = byId('open-url');
+const noteDate = byId('note-date');
+const clearDate = byId('clear-date');
+const kinds = byId('kinds');
+const groupPicker = byId('group-picker');
+const groupSummary = byId('note-group-value');
+const noteGroups = byId('note-groups');
+const noteStatus = byId('note-status');
+const rating = byId('rating');
+const review = byId('review');
+const save = byId('save');
+const detailMessage = byId('detail-message');
+const deleteButton = byId('delete');
+const deleteDialog = byId('delete-dialog');
+const undoBar = byId('undo-bar');
+const undoButton = byId('undo');
+const importFile = byId('import-file');
+const groupDialog = byId('group-dialog');
+const groupForm = byId('group-form');
+const groupName = byId('group-name');
+const groupMessage = byId('group-message');
+const groupDelete = byId('group-delete');
+const groupDeleteDialog = byId('group-delete-dialog');
+const routineDialog = byId('routine-dialog');
+const routineDeleteDialog = byId('routine-delete-dialog');
+const routineList = byId('routine-list');
+const routineForm = byId('routine-form');
+const routineName = byId('routine-name');
+const routineMessage = byId('routine-message');
+const routineDelete = byId('routine-delete');
+const newRoutine = byId('new-routine');
+
+let notes = [];
+let groups = new Map();
+let routines = [];
+let checks = [];
+let day;
+let midnightTimer;
+let editingRoutine;
+let routineBusy = false;
+const checkingRoutines = new Set();
+let filter = 'all';
+let groupFilter = null;
+let statusFilter = null;
+let editingGroup;
+let groupFocusId;
+let groupBusy = false;
+let ready = false;
+let sending = false;
+let session;
+let previousCard;
+const scrollPositions = { today: 0, archive: 0 };
+let pendingUndo;
+let undoTimer;
+
+let archiveDirty = false;
+let todayDirty = false;
+let routinesDirty = false;
+let resetArchive = false;
+let searchTimer;
+
+function drawNotes(stickToBottom = false) {
+  if (searchTimer !== undefined) {
+    // Bekleyen arama çizimi bu çizimle iptal oluyor; arama çizimi gibi (arşivi sıfırla, alta kaydır) ele al.
+    clearTimeout(searchTimer);
+    searchTimer = undefined;
+    stickToBottom = true;
+  }
+  resetArchive ||= stickToBottom;
+  if (resetArchive) scrollPositions.archive = Infinity;
+  archiveDirty = feed.hidden || home.hidden;
+  if (archiveDirty) return;
+  renderNotes(list, empty, notes, search.value, filter, groups, groupFilter, statusChip.hidden ? null : statusFilter, resetArchive);
+  if (resetArchive) {
+    requestAnimationFrame(() => {
+      if (!feed.hidden && !home.hidden) feed.scrollTop = Number.MAX_SAFE_INTEGER;
+    });
+  }
+  resetArchive = false;
+}
+
+function drawTodayNotes() {
+  todayDirty = todayFeed.hidden || home.hidden;
+  if (todayDirty) return;
+  renderTodayNotes(byId('week-notes'), byId('recent-notes'), byId('suggested-notes'), notes, groups, day);
+}
+
+function drawTodayRoutines() {
+  routinesDirty = todayFeed.hidden || home.hidden;
+  if (routinesDirty) return;
+  renderTodayRoutines(todayRoutines, routines, checks, day);
+}
+
+function syncDay() {
+  clearTimeout(midnightTimer);
+  const now = new Date();
+  const key = todayKey(now);
+  if (key !== day) {
+    day = key;
+    renderDayHeader(byId('day-name'), byId('day-date'), key);
+    if (ready) {
+      drawTodayNotes();
+      drawTodayRoutines();
+      drawNotes();
+    }
+  }
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  midnightTimer = setTimeout(syncDay, tomorrow - now + 50);
+}
+
+const groupFilterKey = 'notita-group-filter';
+
+function rememberGroup(id) {
+  groupFilter = id;
+  try {
+    if (id === null) localStorage.removeItem(groupFilterKey);
+    else localStorage.setItem(groupFilterKey, id);
+  } catch {
+    // Filtering still works for the open page if storage is unavailable.
+  }
+}
+
+async function refreshGroups() {
+  groups = new Map((await db.listGroups()).map((group) => [group.id, group]));
+  if (groupFilter !== null && !groups.has(groupFilter)) rememberGroup(null);
+  renderGroupChips(groupFilters, [...groups.values()], groupFilter);
+}
+
+async function refresh(stickToBottom = false) {
+  notes = await db.listNotes();
+  drawNotes(stickToBottom);
+  drawTodayNotes();
+}
+
+async function refreshNote(id, stickToBottom = false) {
+  const note = await db.getNote(id);
+  const index = notes.findIndex((item) => item.id === id);
+  if (index >= 0) notes.splice(index, 1);
+  if (note) {
+    // Match the createdAt index, including its primary-key tie breaker.
+    const next = notes.findIndex((item) => item.createdAt > note.createdAt
+      || (item.createdAt === note.createdAt && item.id > id));
+    notes.splice(next < 0 ? notes.length : next, 0, note);
+  }
+  drawNotes(stickToBottom);
+  drawTodayNotes();
+}
+
+async function refreshRoutines() {
+  [routines, checks] = await Promise.all([db.listRoutines(), db.listChecks()]);
+  drawTodayRoutines();
+  if (routineDialog.open) drawRoutineManager();
+}
+
+function resizeCapture() {
+  if (captureForm.hidden || home.hidden) return;
+  capture.style.removeProperty('height');
+  capture.style.height = `${capture.scrollHeight}px`;
+  send.disabled = !ready || sending || !capture.value.trim();
+}
+
+function toggleCapture(open) {
+  captureForm.hidden = !open;
+  captureToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    resizeCapture();
+    capture.focus({ preventScroll: true });
+  }
+}
+
+function attachViewport() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const sync = () => {
+    if (viewport.scale === 1) {
+      document.documentElement.style.setProperty('--visible-height', `${viewport.height}px`);
+    } else {
+      document.documentElement.style.removeProperty('--visible-height');
+    }
+  };
+  viewport.addEventListener('resize', () => {
+    const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+    sync();
+    resizeCapture();
+    if (nearBottom && !home.hidden) feed.scrollTop = Number.MAX_SAFE_INTEGER;
+  });
+  sync();
+}
+
+function toggleSearch(open) {
+  byId('search-row').hidden = !open;
+  searchToggle.setAttribute('aria-expanded', String(open));
+  if (open) {
+    search.focus();
+  } else {
+    search.value = '';
+    drawNotes(true);
+    searchToggle.focus();
+  }
+}
+
+function toggleMenu(open, restoreFocus = false) {
+  menu.hidden = !open;
+  menuToggle.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('button').focus();
+  if (restoreFocus) menuToggle.focus();
+}
+
+function applyTheme(dark) {
+  const theme = dark ? 'dark' : 'paper';
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#111413' : '#EDE3D0';
+  themeToggle.setAttribute('aria-pressed', String(dark));
+  try {
+    localStorage.setItem('notita-theme', theme);
+  } catch {}
+}
+
+function activeFeed() {
+  return home.dataset.tab === 'archive' ? feed : todayFeed;
+}
+
+function setTab(tab) {
+  if (home.dataset.tab === tab) return;
+  if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
+  home.dataset.tab = tab;
+  const archive = tab === 'archive';
+  feed.hidden = !archive;
+  todayFeed.hidden = archive;
+  (archive ? todayTab : archiveTab).removeAttribute('aria-current');
+  (archive ? archiveTab : todayTab).setAttribute('aria-current', 'page');
+  toggleMenu(false);
+  toggleCapture(false);
+  restoreScroll();
+}
+
+function restoreScroll() {
+  if (home.hidden) return;
+  if (!feed.hidden && archiveDirty) drawNotes();
+  if (!todayFeed.hidden && todayDirty) drawTodayNotes();
+  if (!todayFeed.hidden && routinesDirty) drawTodayRoutines();
+  const pane = activeFeed();
+  const position = scrollPositions[home.dataset.tab];
+  pane.scrollTop = position === Infinity ? Number.MAX_SAFE_INTEGER : position;
+}
+
+function navigateTab(tab) {
+  if (home.dataset.tab === tab) return;
+  history.pushState({ notitaTab: tab }, '');
+  setTab(tab);
+}
+
+function findCard(container, selector, id) {
+  return id == null ? null : container.querySelector(selector + '[data-id="' + CSS.escape(String(id)) + '"]');
+}
+
+function drawEditor() {
+  selectChip(kinds, session.kind);
+  const media = mediaKinds.includes(session.kind);
+  byId('media').hidden = !media;
+  noteStatus.hidden = !media;
+  if (media) updateStatusButton(noteStatus, session.kind, session.status);
+  updateRating(rating, session.rating);
+  const href = normalizeUrl(url.value);
+  openUrl.hidden = !href;
+  if (href) openUrl.href = href;
+  else openUrl.removeAttribute('href');
+}
+
+function openDetail(note) {
+  if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
+  session = {
+    original: note, kind: note.kind, rating: note.rating,
+    groupId: note.groupId, status: note.status, busy: false,
+  };
+  title.value = note.title;
+  text.value = note.text;
+  url.value = note.url ?? '';
+  noteDate.value = note.date ?? '';
+  clearDate.hidden = !noteDate.value;
+  review.value = note.review;
+  groupPicker.open = false;
+  renderGroupOptions(noteGroups, [...groups.values()]);
+  selectGroup(groupSummary, noteGroups, groups.get(session.groupId));
+  save.disabled = false;
+  deleteButton.disabled = false;
+  showMessage(detailMessage, '');
+  drawEditor();
+  toggleMenu(false);
+  home.hidden = true;
+  detail.hidden = false;
+  kinds.querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  editor.querySelector('.editor-body').scrollTop = 0;
+  byId('back').focus({ preventScroll: true });
+}
+
+function closeDetail() {
+  if (!session) return;
+  history.back();
+}
+
+function syncRoute() {
+  const state = history.state;
+  const tab = state?.notitaTab ?? (state?.notitaNoteId ? 'archive' : 'today');
+  const previousTab = home.dataset.tab;
+  setTab(tab);
+  const id = state?.notitaNoteId;
+  const note = notes.find((item) => item.id === id);
+  if (note) {
+    openDetail(note);
+    return;
+  }
+  if (!session) {
+    if (previousTab !== tab) (tab === 'archive' ? archiveTab : todayTab).focus({ preventScroll: true });
+    return;
+  }
+  session = undefined;
+  if (deleteDialog.open) deleteDialog.close('cancel');
+  detail.hidden = true;
+  home.hidden = false;
+  restoreScroll();
+  resizeCapture();
+  const pane = activeFeed();
+  const source = previousCard?.list && pane.contains(previousCard.list) ? previousCard.list : pane;
+  const card = findCard(source, '.card', previousCard?.id);
+  (undoBar.hidden ? card ?? pane : undoButton).focus({ preventScroll: true });
+}
+
+async function receiveShare() {
+  const address = new URL(location.href);
+  if (!['title', 'text', 'url'].some((field) => address.searchParams.has(field))) return;
+  const incoming = combineShare(address.searchParams);
+  if (incoming) {
+    const id = history.state?.notitaShareId ?? crypto.randomUUID();
+    // Keep the same ID if the page reloads between the database commit and URL cleanup.
+    history.replaceState({ notitaShareId: id }, '');
+    await db.addIfMissing({ ...createNote(incoming, 'all', id), groupId: groupFilter });
+  }
+  address.search = '';
+  history.replaceState(null, '', address);
+}
+
+function announce(message) {
+  byId('announcement').textContent = message;
+}
+
+function clearUndo() {
+  clearTimeout(undoTimer);
+  pendingUndo = undefined;
+  undoBar.hidden = true;
+}
+
+function offerUndo(item) {
+  clearUndo();
+  pendingUndo = item;
+  undoBar.hidden = false;
+  undoTimer = setTimeout(clearUndo, 5200);
+}
+
+async function submitCapture(event) {
+  event.preventDefault();
+  const draft = capture.value;
+  if (!ready || sending || !draft.trim()) return;
+  sending = true;
+  capture.focus();
+  resizeCapture();
+  showMessage(homeMessage, '');
+  try {
+    const archive = home.dataset.tab === 'archive';
+    const note = { ...createNote(draft, archive ? filter : 'all'), groupId: archive ? groupFilter : null };
+    await db.addIfMissing(note);
+    if (capture.value === draft) capture.value = '';
+    await refreshNote(note.id, true);
+    announce('Kaydedildi.');
+  } catch {
+    showMessage(homeMessage, 'Kayıt tamamlanamadı.');
+  } finally {
+    sending = false;
+    resizeCapture();
+  }
+}
+
+async function submitEditor(event) {
+  event.preventDefault();
+  if (!session || session.busy) return;
+  const draft = session;
+  const original = draft.original;
+  const rawUrl = url.value.trim();
+  let href = normalizeUrl(rawUrl);
+  if (!href && rawUrl && !/[:\s]/u.test(rawUrl) && rawUrl.includes('.')) {
+    href = normalizeUrl(`https://${rawUrl}`);
+  }
+  if (!href && rawUrl) {
+    showMessage(detailMessage, 'Geçersiz bağlantı');
+    url.focus();
+    return;
+  }
+  if (noteDate.validity.badInput || (noteDate.value && !isValidDateKey(noteDate.value))) {
+    showMessage(detailMessage, 'Geçersiz tarih');
+    noteDate.focus();
+    return;
+  }
+  const note = {
+    ...original,
+    kind: draft.kind,
+    title: title.value.trim() || detectNote(text.value).title || urlDomain(href),
+    text: text.value,
+    url: href,
+    source: sourceFor(href),
+    rating: mediaKinds.includes(draft.kind) ? draft.rating : null,
+    status: draft.status,
+    groupId: draft.groupId,
+    date: noteDate.value || null,
+    review: review.value,
+    updatedAt: nextUpdatedAt(original.updatedAt),
+  };
+  draft.busy = true;
+  save.disabled = true;
+  deleteButton.disabled = true;
+  showMessage(detailMessage, '');
+  try {
+    const updated = await db.updateNote(original, note);
+    await refreshNote(draft.original.id);
+    if (session !== draft) return;
+    if (updated) {
+      announce('Kaydedildi.');
+      closeDetail();
+    } else {
+      showMessage(detailMessage, 'Kayıt değişti. Ayrıntıyı yeniden açın.');
+    }
+  } catch {
+    if (session === draft) showMessage(detailMessage, 'Kayıt tamamlanamadı.');
+  } finally {
+    if (session === draft) {
+      draft.busy = false;
+      save.disabled = false;
+      deleteButton.disabled = false;
+    }
+  }
+}
+
+async function toggleCardStatus(button, note) {
+  if (button.disabled) return;
+  const restoreFocus = document.activeElement === button;
+  button.disabled = true;
+  showMessage(homeMessage, '');
+  const changed = { ...note, status: nextStatus(note.status), updatedAt: nextUpdatedAt(note.updatedAt) };
+  const source = button.closest('ul');
+  try {
+    const updated = await db.updateNote(note, changed);
+    await refreshNote(note.id);
+    if (restoreFocus && document.activeElement === document.body && !home.hidden && activeFeed().contains(source)) {
+      const replacement = findCard(source, '.card-status', note.id);
+      (replacement ?? activeFeed()).focus({ preventScroll: true });
+    }
+    if (!updated) showMessage(homeMessage, 'Kayıt değişti. Tekrar deneyin.');
+  } catch {
+    showMessage(homeMessage, 'Durum kaydedilemedi.');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function openGroup(group) {
+  if (!ready || groupBusy) return;
+  editingGroup = group;
+  groupFocusId = group?.id;
+  groupName.value = group?.name ?? '';
+  groupName.setCustomValidity('');
+  groupForm.elements.color.value = group ? normalizeGroupColor(group.color) : groupColors[0];
+  byId('group-dialog-title').textContent = group ? 'Grubu düzenle' : 'Yeni grup';
+  groupDelete.hidden = !group;
+  showMessage(groupMessage, '');
+  groupDialog.showModal();
+}
+
+function focusGroup(id, preferEdit = false) {
+  const button = Array.from(groupFilters.querySelectorAll('button')).find(
+    (item) => id != null && (preferEdit ? item.dataset.editGroup : item.dataset.group) === id,
+  );
+  (button ?? groupFilters.querySelector('[data-new-group]'))?.focus();
+}
+
+async function changeGroup(action, focusId, errorMessage) {
+  if (groupBusy) return;
+  groupBusy = true;
+  const controls = [...groupForm.querySelectorAll('button, input')];
+  for (const input of controls) input.disabled = true;
+  showMessage(groupMessage, '');
+  try {
+    await action();
+    await refreshGroups();
+    drawNotes(true);
+    drawTodayNotes();
+    groupFocusId = focusId;
+    groupDialog.close();
+  } catch {
+    showMessage(groupMessage, errorMessage);
+  } finally {
+    groupBusy = false;
+    for (const input of controls) input.disabled = false;
+  }
+}
+
+function submitGroup(event) {
+  event.preventDefault();
+  if (groupBusy) return;
+  const name = groupName.value.trim();
+  if (!name) {
+    groupName.setCustomValidity('Grup adı yazın.');
+    groupName.reportValidity();
+    return;
+  }
+  const now = new Date().toISOString();
+  const group = {
+    id: editingGroup?.id ?? crypto.randomUUID(),
+    name,
+    color: groupForm.elements.color.value,
+    createdAt: editingGroup?.createdAt ?? now,
+    updatedAt: now,
+  };
+  changeGroup(() => db.putGroup(group), group.id, 'Grup kaydedilemedi.');
+}
+
+async function removeGroup(group) {
+  const detached = await db.deleteGroup(group.id);
+  const changed = new Map(detached.map((note) => [note.id, note]));
+  notes = notes.map((note) => changed.get(note.id) ?? note);
+  offerUndo({ group, detached });
+}
+
+function drawRoutineManager() {
+  const ordered = [...routines].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  renderRoutineList(routineList, ordered);
+}
+
+function editRoutine(routine) {
+  editingRoutine = routine;
+  routineForm.hidden = false;
+  routineDelete.hidden = !routine;
+  routineName.value = routine?.name ?? '';
+  routineName.setCustomValidity('');
+  for (const input of routineForm.elements.days) {
+    input.checked = !routine || routine.days.includes(Number(input.value));
+  }
+  showMessage(routineMessage, '');
+  routineName.focus();
+}
+
+function closeRoutineForm() {
+  const id = editingRoutine?.id;
+  editingRoutine = undefined;
+  routineForm.hidden = true;
+  showMessage(routineMessage, '');
+  const row = Array.from(routineList.querySelectorAll('[data-edit-routine]'))
+    .find((button) => button.dataset.editRoutine === id);
+  (row ?? newRoutine).focus();
+}
+
+function openRoutines() {
+  if (!ready || routineBusy) return;
+  toggleMenu(false, !menu.hidden);
+  routineForm.hidden = true;
+  editingRoutine = undefined;
+  showMessage(routineMessage, '');
+  drawRoutineManager();
+  routineDialog.showModal();
+}
+
+async function changeRoutine(action, errorMessage, finish) {
+  if (routineBusy) return;
+  routineBusy = true;
+  const controls = [...routineDialog.querySelectorAll('button, input')];
+  for (const control of controls) control.disabled = true;
+  showMessage(routineMessage, '');
+  try {
+    await action();
+    await refreshRoutines();
+    for (const control of controls) control.disabled = false;
+    finish();
+  } catch {
+    showMessage(routineMessage, errorMessage);
+  } finally {
+    for (const control of controls) control.disabled = false;
+    routineBusy = false;
+  }
+}
+
+function submitRoutine(event) {
+  event.preventDefault();
+  if (routineBusy) return;
+  const days = new FormData(routineForm).getAll('days').map(Number);
+  if (!days.length) {
+    showMessage(routineMessage, 'Bir gün seçin.');
+    routineForm.elements.days[0].focus();
+    return;
+  }
+  const routine = createRoutine(routineName.value, days, editingRoutine?.id);
+  if (!routine) {
+    routineName.setCustomValidity('Rutin adı yazın.');
+    routineName.reportValidity();
+    return;
+  }
+  if (editingRoutine) {
+    routine.createdAt = editingRoutine.createdAt;
+    routine.updatedAt = nextUpdatedAt(editingRoutine.updatedAt);
+  }
+  changeRoutine(() => db.putRoutine(routine), 'Rutin kaydedilemedi.', () => {
+    editingRoutine = routine;
+    closeRoutineForm();
+  });
+}
+
+function confirmRoutineDelete() {
+  if (routineDeleteDialog.returnValue !== 'delete' || !editingRoutine) return;
+  const id = editingRoutine.id;
+  changeRoutine(async () => {
+    const removed = await db.deleteRoutine(id);
+    if (removed.routine) offerUndo({ routine: removed });
+  }, 'Rutin silinemedi.', () => {
+    routineDialog.close();
+    undoButton.focus();
+  });
+}
+
+async function checkRoutine(button) {
+  const { checkRoutine: id, date } = button.dataset;
+  syncDay();
+  if (date !== day || checkingRoutines.has(id)) return;
+  checkingRoutines.add(id);
+  const restoreFocus = document.activeElement === button;
+  showMessage(homeMessage, '');
+  try {
+    await db.toggleCheck(id, date);
+    checks = await db.listChecks();
+    drawTodayRoutines();
+    if (restoreFocus && document.activeElement === document.body && !todayFeed.hidden && !home.hidden) {
+      const row = Array.from(todayRoutines.querySelectorAll('[data-check-routine]'))
+        .find((item) => item.dataset.checkRoutine === id);
+      (row ?? todayFeed).focus({ preventScroll: true });
+    }
+  } catch {
+    showMessage(homeMessage, 'Rutin işaretlenemedi.');
+  } finally {
+    checkingRoutines.delete(id);
+  }
+}
+
+async function confirmDelete() {
+  if (deleteDialog.returnValue !== 'delete' || !session || session.busy) return;
+  const draft = session;
+  draft.busy = true;
+  save.disabled = true;
+  deleteButton.disabled = true;
+  try {
+    const removed = await db.deleteNote(draft.original.id);
+    if (removed) offerUndo({ note: removed });
+    await refreshNote(draft.original.id);
+    if (session === draft) closeDetail();
+  } catch {
+    if (session === draft) showMessage(detailMessage, 'Kayıt silinemedi.');
+  } finally {
+    if (session === draft) {
+      draft.busy = false;
+      save.disabled = false;
+      deleteButton.disabled = false;
+    }
+  }
+}
+
+async function restoreDeleted() {
+  if (!pendingUndo || undoButton.disabled) return;
+  const item = pendingUndo;
+  undoButton.disabled = true;
+  clearTimeout(undoTimer);
+  try {
+    if (item.routine) {
+      await db.restoreRoutine(item.routine);
+      await refreshRoutines();
+      announce('Rutin geri yüklendi.');
+    } else if (item.group) {
+      await db.mergeGroups([item.group]);
+      await Promise.all(item.detached.map((note) => db.updateNote(note, {
+        ...note, groupId: item.group.id, updatedAt: nextUpdatedAt(note.updatedAt),
+      })));
+      await refreshGroups();
+      await refresh();
+      announce('Grup geri yüklendi.');
+    } else {
+      const restored = await db.addIfMissing(item.note);
+      await refreshNote(item.note.id);
+      announce(restored ? 'Kayıt geri yüklendi.' : 'Kayıt zaten arşivde.');
+    }
+    if (pendingUndo === item) {
+      const pane = activeFeed();
+      let replacement;
+      if (item.note) replacement = findCard(pane, '.card', item.note.id);
+      if (item.group && pane === feed) {
+        replacement = Array.from(groupFilters.querySelectorAll('[data-group]'))
+          .find((button) => button.dataset.group === item.group.id);
+      }
+      if (item.routine) {
+        replacement = Array.from(pane.querySelectorAll('[data-check-routine]'))
+          .find((button) => button.dataset.checkRoutine === item.routine.routine.id);
+      }
+      clearUndo();
+      (replacement ?? pane).focus({ preventScroll: true });
+    }
+  } catch {
+    showMessage(homeMessage, 'Kayıt geri yüklenemedi.');
+    if (pendingUndo === item) undoTimer = setTimeout(clearUndo, 5200);
+  } finally {
+    undoButton.disabled = false;
+  }
+}
+
+async function exportNotes() {
+  toggleMenu(false, true);
+  showMessage(homeMessage, '');
+  try {
+    const [currentNotes, currentGroups, currentRoutines, currentChecks] = await Promise.all([
+      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(),
+    ]);
+    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks);
+    const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
+    const href = URL.createObjectURL(blob);
+    const download = document.createElement('a');
+    const date = new Date(archive.exportedAt);
+    const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
+    download.href = href;
+    download.download = `notita-${localDate.toISOString().slice(0, 10)}.json`;
+    document.body.append(download);
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 15_000);
+  } catch {
+    showMessage(homeMessage, 'Yedek dışa aktarılamadı.');
+  }
+}
+
+async function importNotes() {
+  const file = importFile.files[0];
+  if (!file) return;
+  importFile.value = '';
+  showMessage(homeMessage, '');
+  let archive;
+  try {
+    archive = validateImport(JSON.parse(await file.text()));
+  } catch {
+    showMessage(homeMessage, 'Geçersiz Notita yedeği.');
+    return;
+  }
+  try {
+    await db.mergeArchive(archive);
+    await refreshGroups();
+    await Promise.all([refresh(true), refreshRoutines()]);
+    if (archive.skipped) showMessage(homeMessage, `${archive.skipped} geçersiz kayıt atlandı.`);
+    announce('İçe aktarma tamamlandı.');
+  } catch {
+    showMessage(homeMessage, 'Yedek içe aktarılamadı.');
+  }
+}
+
+function attachEvents() {
+  todayTab.addEventListener('click', () => navigateTab('today'));
+  archiveTab.addEventListener('click', () => navigateTab('archive'));
+  captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden));
+  captureForm.addEventListener('submit', submitCapture);
+  capture.addEventListener('input', resizeCapture);
+  capture.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!send.disabled) captureForm.requestSubmit();
+  });
+  searchToggle.addEventListener('click', () => toggleSearch(byId('search-row').hidden));
+  search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    if (!search.value) drawNotes(true);
+    else searchTimer = setTimeout(() => { searchTimer = undefined; drawNotes(true); }, 135);
+  });
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) drawNotes(true);
+  });
+  groupFilters.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button || !ready) return;
+    if ('newGroup' in button.dataset) {
+      openGroup();
+    } else if ('editGroup' in button.dataset) {
+      openGroup(groups.get(button.dataset.editGroup));
+    } else {
+      const id = button.dataset.group;
+      rememberGroup(groupFilter === id ? null : id);
+      renderGroupChips(groupFilters, [...groups.values()], groupFilter);
+      focusGroup(id);
+      drawNotes(true);
+    }
+  });
+  groupForm.addEventListener('submit', submitGroup);
+  groupName.addEventListener('input', () => groupName.setCustomValidity(''));
+  byId('group-cancel').addEventListener('click', () => groupDialog.close());
+  groupDialog.addEventListener('cancel', (event) => {
+    if (groupBusy) event.preventDefault();
+  });
+  groupDialog.addEventListener('close', () => {
+    const hasEdit = groupFocusId != null && groupFocusId === groupFilter;
+    if (pendingUndo?.group && pendingUndo.group.id === editingGroup?.id) undoButton.focus();
+    else focusGroup(groupFocusId, hasEdit);
+    editingGroup = undefined;
+  });
+  groupDelete.addEventListener('click', () => {
+    groupDeleteDialog.returnValue = 'cancel';
+    groupDeleteDialog.showModal();
+  });
+  groupDeleteDialog.addEventListener('close', () => {
+    if (editingGroup && groupDeleteDialog.returnValue === 'delete') {
+      const group = editingGroup;
+      changeGroup(() => removeGroup(group), undefined, 'Grup silinemedi.');
+    }
+  });
+  statusChip.addEventListener('click', () => {
+    statusFilter = statusFilter === 'done' ? null : nextStatus(statusFilter);
+    updateStatusFilter(statusChip, filter, statusFilter);
+    drawNotes(true);
+  });
+  filters.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-kind]');
+    if (!chip) return;
+    filter = chip.dataset.kind;
+    selectChip(filters, filter);
+    updateStatusFilter(statusChip, filter, statusFilter);
+    drawNotes(true);
+  });
+  menuToggle.addEventListener('click', () => toggleMenu(menu.hidden));
+  themeToggle.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme !== 'dark');
+    toggleMenu(false, true);
+  });
+  byId('routines-menu').addEventListener('click', openRoutines);
+  byId('manage-routines').addEventListener('click', openRoutines);
+  byId('routine-close').addEventListener('click', () => routineDialog.close());
+  byId('routine-cancel').addEventListener('click', closeRoutineForm);
+  newRoutine.addEventListener('click', () => editRoutine());
+  routineList.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-edit-routine]');
+    const routine = button && routines.find((item) => item.id === button.dataset.editRoutine);
+    if (routine && !routineBusy) editRoutine(routine);
+  });
+  routineForm.addEventListener('submit', submitRoutine);
+  routineName.addEventListener('input', () => routineName.setCustomValidity(''));
+  routineDialog.addEventListener('cancel', (event) => {
+    if (routineBusy) event.preventDefault();
+  });
+  routineDelete.addEventListener('click', () => {
+    routineDeleteDialog.returnValue = 'cancel';
+    routineDeleteDialog.showModal();
+  });
+  routineDeleteDialog.addEventListener('close', confirmRoutineDelete);
+  todayRoutines.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-check-routine]');
+    if (button) checkRoutine(button);
+  });
+  document.addEventListener('click', (event) => {
+    if (!menu.hidden && !event.target.closest('.menu-anchor')) toggleMenu(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || deleteDialog.open || groupDialog.open || routineDialog.open) return;
+    if (!menu.hidden) toggleMenu(false, true);
+    else if (!detail.hidden) closeDetail();
+    else if (!captureForm.hidden) {
+      toggleCapture(false);
+      captureToggle.focus();
+    } else if (!feed.hidden && !byId('search-row').hidden) toggleSearch(false);
+  });
+  byId('export').addEventListener('click', exportNotes);
+  byId('import').addEventListener('click', () => {
+    toggleMenu(false, true);
+    importFile.click();
+  });
+  importFile.addEventListener('change', importNotes);
+  home.addEventListener('click', (event) => {
+    const statusButton = event.target.closest('.card-status');
+    if (statusButton) {
+      const note = notes.find((item) => item.id === statusButton.dataset.id);
+      if (note) toggleCardStatus(statusButton, note);
+      return;
+    }
+    const card = event.target.closest('.card');
+    const note = card && notes.find((item) => item.id === card.dataset.id);
+    if (!note) return;
+    previousCard = { id: note.id, list: card.closest('ul') };
+    history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: note.id }, '');
+    syncRoute();
+  });
+  window.addEventListener('popstate', syncRoute);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncDay();
+  });
+  byId('back').addEventListener('click', closeDetail);
+  editor.addEventListener('submit', submitEditor);
+  kinds.addEventListener('click', (event) => {
+    const chip = event.target.closest('[data-kind]');
+    if (!chip || session.busy || session.kind === chip.dataset.kind) return;
+    session.kind = chip.dataset.kind;
+    session.status = mediaKinds.includes(session.kind) ? session.status ?? 'todo' : null;
+    drawEditor();
+  });
+  noteGroups.addEventListener('change', (event) => {
+    if (!session.busy) session.groupId = event.target.value || null;
+    selectGroup(groupSummary, noteGroups, groups.get(session.groupId));
+  });
+  noteGroups.addEventListener('click', (event) => {
+    if (event.target.matches('input')) {
+      groupPicker.open = false;
+      groupSummary.focus();
+    }
+  });
+  noteStatus.addEventListener('click', () => {
+    if (session.busy) return;
+    session.status = nextStatus(session.status);
+    updateStatusButton(noteStatus, session.kind, session.status);
+  });
+  url.addEventListener('input', drawEditor);
+  noteDate.addEventListener('input', () => { clearDate.hidden = !noteDate.value && !noteDate.validity.badInput; });
+  clearDate.addEventListener('click', () => {
+    noteDate.value = '';
+    clearDate.hidden = true;
+    noteDate.focus();
+  });
+  rating.addEventListener('click', (event) => {
+    const star = event.target.closest('[data-rating]');
+    if (!star || session.busy) return;
+    const value = Number(star.dataset.rating);
+    session.rating = session.rating === value ? null : value;
+    if (session.rating !== null) session.status = 'done';
+    drawEditor();
+  });
+  deleteButton.addEventListener('click', () => {
+    deleteDialog.returnValue = 'cancel';
+    deleteDialog.showModal();
+  });
+  deleteDialog.addEventListener('close', confirmDelete);
+  undoButton.addEventListener('click', restoreDeleted);
+}
+
+async function init() {
+  setupIcons();
+  themeToggle.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
+  renderChips(filters, true);
+  statusChip.type = 'button';
+  statusChip.className = 'chip status-chip';
+  filters.append(statusChip);
+  updateStatusFilter(statusChip, filter, statusFilter);
+  renderChips(kinds);
+  renderGroupColors(byId('group-colors'));
+  renderRoutineDays(byId('routine-days'));
+  selectChip(filters, filter);
+  attachEvents();
+  attachViewport();
+  const route = history.state;
+  setTab(route?.notitaTab ?? (route?.notitaNoteId ? 'archive' : 'today'));
+  syncDay();
+  try {
+    groupFilter = localStorage.getItem(groupFilterKey);
+  } catch {
+    // The group row can still be used without a stored selection.
+  }
+  try {
+    await refreshGroups();
+    try {
+      await receiveShare();
+    } catch {
+      showMessage(homeMessage, 'Paylaşılan kayıt eklenemedi.');
+    }
+    await Promise.all([refresh(true), refreshRoutines()]);
+    ready = true;
+    syncRoute();
+    if (home.dataset.tab === 'archive' && !home.hidden) archiveTab.focus({ preventScroll: true });
+  } catch (error) {
+    showMessage(homeMessage, error?.code === 'blocked' ? error.message : 'Arşiv açılamadı.');
+  } finally {
+    feed.setAttribute('aria-busy', 'false');
+    todayFeed.setAttribute('aria-busy', 'false');
+    resizeCapture();
+  }
+}
+
+init();
+
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || (location.protocol === 'http:' && local))) {
+  navigator.serviceWorker.register('./sw.js').catch((error) => {
+    console.warn('Çevrimdışı kullanım hazırlanamadı.', error);
+  });
+}

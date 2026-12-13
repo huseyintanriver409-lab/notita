@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="tr" data-theme="paper">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#EDE3D0">
+  <script>
+    try {
+      if (localStorage.getItem('notita-theme') === 'dark') {
+        document.documentElement.dataset.theme = 'dark';
+        document.querySelector('meta[name="theme-color"]').content = '#111413';
+      }
+    } catch {}
+  </script>
+  <title>Notita</title>
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=9">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
+  <link rel="modulepreload" href="./js/app.js?v=9">
+  <link rel="modulepreload" href="./js/db.js?v=9">
+  <link rel="modulepreload" href="./js/model.js?v=9">
+  <link rel="modulepreload" href="./js/ui.js?v=9">
+  <link rel="modulepreload" href="./js/icons.js?v=9">
+  <script type="module" src="./js/app.js?v=9"></script>
+</head>
+<body>
+  <div class="app">
+    <div id="home" class="screen" data-tab="today">
+      <header class="header home-header">
+        <div class="toolbar">
+          <h1 id="app-title" class="archive-only">Arşiv</h1>
+          <div class="toolbar-actions">
+            <button id="search-toggle" type="button" class="icon-button archive-only" data-icon="search" aria-label="Ara" aria-expanded="false" aria-controls="search-row"></button>
+            <div class="menu-anchor">
+              <button id="menu-toggle" type="button" class="icon-button" data-icon="more" aria-label="Seçenekler" aria-expanded="false" aria-controls="archive-menu"></button>
+              <div id="archive-menu" class="menu" hidden>
+                <button id="theme-toggle" type="button" data-icon="moon" aria-pressed="false">Tema</button>
+                <button id="routines-menu" type="button" data-icon="routine">Rutinler</button>
+                <button id="export" type="button" data-icon="download">Dışa aktar</button>
+                <button id="import" type="button" data-icon="upload">İçe aktar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="search-row" class="search-row archive-only" hidden>
+          <input id="search" type="search" placeholder="Ara" aria-label="Arşivde ara" autocomplete="off">
+        </div>
+        <nav id="group-filters" class="chips filter-row archive-only" aria-label="Grup filtresi"></nav>
+        <nav id="filters" class="chips filter-row archive-only" aria-label="Tür ve durum filtresi"></nav>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </header>
+      <main id="today" class="feed today" aria-label="Bugün" tabindex="0" aria-busy="true">
+        <header class="day-header">
+          <h1 id="day-name"></h1>
+          <time id="day-date" class="eyebrow"></time>
+        </header>
+        <section class="today-section" aria-labelledby="routines-title" hidden>
+          <div class="section-heading">
+            <h2 id="routines-title" class="eyebrow">Rutinler</h2>
+            <button id="manage-routines" type="button" class="icon-button" data-icon="edit" aria-label="Rutinleri yönet"></button>
+          </div>
+          <ul id="today-routines" class="routine-list"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="week-title" hidden>
+          <h2 id="week-title" class="eyebrow">Bu hafta</h2>
+          <ul id="week-notes" class="notes"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="recent-title" hidden>
+          <h2 id="recent-title" class="eyebrow">Kaldığın yer</h2>
+          <ul id="recent-notes" class="notes"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="suggestions-title" hidden>
+          <h2 id="suggestions-title" class="eyebrow">İzlenecek / Okunacak</h2>
+          <ul id="suggested-notes" class="notes"></ul>
+        </section>
+      </main>
+      <main id="feed" class="feed" aria-labelledby="app-title" tabindex="0" aria-busy="true" hidden>
+        <ul id="notes" class="notes"></ul>
+        <div id="empty" class="empty" role="status" aria-label="Kayıt yok" hidden></div>
+      </main>
+      <footer id="home-footer" class="footer home-footer">
+        <div id="undo-bar" class="undo-bar" hidden>
+          <span>Silindi</span>
+          <span aria-hidden="true">·</span>
+          <button id="undo" type="button">Geri al</button>
+        </div>
+        <p id="home-message" class="message" role="status" hidden></p>
+        <form id="capture" class="capture" hidden>
+          <textarea id="capture-text" rows="1" placeholder="Yaz…" aria-label="Yeni kayıt" enterkeyhint="send"></textarea>
+          <button id="send" type="submit" class="icon-button accent" data-icon="send" aria-label="Gönder" disabled></button>
+        </form>
+      </footer>
+      <nav class="bottom-nav" aria-label="Ana gezinme">
+        <button id="today-tab" type="button" data-icon="today" aria-controls="today" aria-current="page">Bugün</button>
+        <button id="capture-toggle" type="button" class="icon-button accent" data-icon="plus" aria-label="Yakala" aria-expanded="false" aria-controls="capture"></button>
+        <button id="archive-tab" type="button" data-icon="archive" aria-controls="feed">Arşiv</button>
+      </nav>
+    </div>
+
+    <section id="detail" class="screen" aria-label="Kayıt ayrıntısı" hidden>
+      <header class="header detail-header">
+        <button id="back" type="button" class="icon-button" data-icon="back" aria-label="Geri"></button>
+        <button id="delete" type="button" class="icon-button secondary" data-icon="trash" aria-label="Sil"></button>
+      </header>
+      <form id="editor" class="editor" novalidate>
+        <div class="editor-body">
+          <input id="title" class="title-input" type="text" aria-label="Başlık" placeholder="Başlık" autocomplete="off">
+          <div id="kinds" class="chips" role="group" aria-label="Kayıt türü"></div>
+          <div class="editor-options">
+            <details id="group-picker" class="group-picker">
+              <summary id="note-group-value" class="chip" aria-label="Kayıt grubu"></summary>
+              <div id="note-groups" class="group-options" role="group" aria-label="Kayıt grubu"></div>
+            </details>
+            <button id="note-status" class="icon-button status-button" type="button" hidden></button>
+          </div>
+          <div class="field">
+            <label for="text">Metin</label>
+            <textarea id="text" rows="6"></textarea>
+          </div>
+          <div id="url-field" class="field">
+            <label for="url">Bağlantı</label>
+            <div class="url-row">
+              <input id="url" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false">
+              <a id="open-url" class="icon-button" data-icon="external" aria-label="Bağlantıyı aç" target="_blank" rel="noopener noreferrer" hidden></a>
+            </div>
+          </div>
+          <div class="field">
+            <label for="note-date">Tarih</label>
+            <div class="date-row">
+              <input id="note-date" type="date">
+              <button id="clear-date" type="button" class="icon-button" data-icon="close" aria-label="Tarihi temizle" hidden></button>
+            </div>
+          </div>
+          <div id="media" class="media" hidden>
+            <div class="field">
+              <span id="rating-label">Puan</span>
+              <div id="rating" class="rating" role="group" aria-labelledby="rating-label"></div>
+            </div>
+            <div class="field">
+              <label for="review">Eleştiri</label>
+              <textarea id="review" rows="4"></textarea>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <p id="detail-message" class="message" role="status" hidden></p>
+          <button id="save" type="submit" class="save accent">Kaydet</button>
+        </footer>
+      </form>
+    </section>
+  </div>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog" class="dialog-content">
+      <h2 id="delete-title">Silinsin mi?</h2>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" autofocus>İptal</button>
+        <button type="submit" value="delete" class="danger">Sil</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="group-dialog" aria-labelledby="group-dialog-title">
+    <form id="group-form" class="dialog-content">
+      <h2 id="group-dialog-title">Yeni grup</h2>
+      <div class="field">
+        <label for="group-name">Grup adı</label>
+        <input id="group-name" name="name" type="text" autocomplete="off" required autofocus>
+      </div>
+      <div id="group-colors" class="group-colors" role="group" aria-label="Grup rengi"></div>
+      <p id="group-message" class="message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="group-delete" type="button" class="icon-button danger" data-icon="trash" aria-label="Grubu sil" title="Grubu sil" hidden></button>
+        <button id="group-cancel" type="button">İptal</button>
+        <button type="submit" class="accent">Kaydet</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="group-delete-dialog" aria-labelledby="group-delete-title">
+    <form method="dialog" class="dialog-content">
+      <h2 id="group-delete-title">Grup silinsin mi?</h2>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" autofocus>İptal</button>
+        <button type="submit" value="delete" class="danger">Sil</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="routine-dialog" aria-labelledby="routine-dialog-title">
+    <div class="dialog-content">
+      <div class="dialog-heading">
+        <h2 id="routine-dialog-title">Rutinler</h2>
+        <button id="routine-close" type="button" class="icon-button" data-icon="close" aria-label="Kapat"></button>
+      </div>
+      <ul id="routine-list" class="routine-list" hidden></ul>
+      <button id="new-routine" type="button" class="icon-button" data-icon="plus" aria-label="Yeni rutin"></button>
+      <form id="routine-form" hidden>
+        <div class="field">
+          <label for="routine-name">Rutin adı</label>
+          <input id="routine-name" name="name" type="text" autocomplete="off" required>
+        </div>
+        <div id="routine-days" class="day-chips" role="group" aria-label="Haftanın günleri"></div>
+        <div class="dialog-actions">
+          <button id="routine-delete" type="button" class="icon-button danger" data-icon="trash" aria-label="Rutini sil" hidden></button>
+          <button id="routine-cancel" type="button">İptal</button>
+          <button type="submit" class="accent">Kaydet</button>
+        </div>
+      </form>
+      <p id="routine-message" class="message" role="status" hidden></p>
+    </div>
+  </dialog>
+  <dialog id="routine-delete-dialog" aria-labelledby="routine-delete-title">
+    <form method="dialog" class="dialog-content">
+      <h2 id="routine-delete-title">Rutin silinsin mi?</h2>
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" autofocus>İptal</button>
+        <button type="submit" value="delete" class="danger">Sil</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="announcement" class="sr-only" role="status"></div>
+</body>
+</html>
