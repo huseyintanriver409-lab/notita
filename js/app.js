@@ -1,13 +1,15 @@
-import * as db from './db.js?v=9';
+import * as db from './db.js?v=11';
 import {
-  combineShare, createNote, createRoutine, detectNote, groupColors, normalizeGroupColor, isValidDateKey, makeExport, mediaKinds,
-  nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, todayKey, urlDomain, validateImport,
-} from './model.js?v=9';
+  calendarDay, onThisDay, pendingReminders, snoozeTomorrow,
+  combineShare, createNote, groupColors, normalizeGroupColor,
+  nextStatus, nextUpdatedAt, statusFields, todayKey,
+} from './model.js?v=11';
 import {
-  renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderGroupOptions, renderNotes,
-  renderRoutineDays, renderRoutineList, renderTodayNotes, renderTodayRoutines, selectChip, selectGroup,
-  setupIcons, showMessage, updateRating, updateStatusButton, updateStatusFilter,
-} from './ui.js?v=9';
+  renderDue, renderAnniversaries,
+  renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
+  renderTodayNotes, renderTodayRoutines, selectChip,
+  setupIcons, showMessage, updateStatusFilter,
+} from './ui.js?v=11';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -15,6 +17,8 @@ const feed = byId('feed');
 const todayFeed = byId('today');
 const todayRoutines = byId('today-routines');
 const todayTab = byId('today-tab');
+const calendarFeed = byId('calendar');
+const calendarTab = byId('calendar-tab');
 const archiveTab = byId('archive-tab');
 const themeToggle = byId('theme-toggle');
 const list = byId('notes');
@@ -32,23 +36,6 @@ const capture = byId('capture-text');
 const send = byId('send');
 const homeMessage = byId('home-message');
 const detail = byId('detail');
-const editor = byId('editor');
-const title = byId('title');
-const text = byId('text');
-const url = byId('url');
-const openUrl = byId('open-url');
-const noteDate = byId('note-date');
-const clearDate = byId('clear-date');
-const kinds = byId('kinds');
-const groupPicker = byId('group-picker');
-const groupSummary = byId('note-group-value');
-const noteGroups = byId('note-groups');
-const noteStatus = byId('note-status');
-const rating = byId('rating');
-const review = byId('review');
-const save = byId('save');
-const detailMessage = byId('detail-message');
-const deleteButton = byId('delete');
 const deleteDialog = byId('delete-dialog');
 const undoBar = byId('undo-bar');
 const undoButton = byId('undo');
@@ -60,22 +47,20 @@ const groupMessage = byId('group-message');
 const groupDelete = byId('group-delete');
 const groupDeleteDialog = byId('group-delete-dialog');
 const routineDialog = byId('routine-dialog');
-const routineDeleteDialog = byId('routine-delete-dialog');
-const routineList = byId('routine-list');
-const routineForm = byId('routine-form');
-const routineName = byId('routine-name');
-const routineMessage = byId('routine-message');
-const routineDelete = byId('routine-delete');
-const newRoutine = byId('new-routine');
+const routineDetail = byId('routine-detail');
 
 let notes = [];
+let noteVersion = 0;
+let anniversariesRendered;
 let groups = new Map();
 let routines = [];
 let checks = [];
 let day;
-let midnightTimer;
-let editingRoutine;
-let routineBusy = false;
+let clockTimer;
+let captureDay;
+let calReady = false;
+const reminderNotes = new Map();
+let due = [];
 const checkingRoutines = new Set();
 let filter = 'all';
 let groupFilter = null;
@@ -85,9 +70,8 @@ let groupFocusId;
 let groupBusy = false;
 let ready = false;
 let sending = false;
-let session;
 let previousCard;
-const scrollPositions = { today: 0, archive: 0 };
+const scrollPositions = { today: 0, calendar: 0, archive: 0 };
 let pendingUndo;
 let undoTimer;
 
@@ -96,6 +80,110 @@ let todayDirty = false;
 let routinesDirty = false;
 let resetArchive = false;
 let searchTimer;
+
+// Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
+const loaders = {
+  calendar: () => import('./calendar.js?v=11'),
+  routines: () => import('./routines.js?v=11'),
+  backup: () => import('./backup.js?v=11'),
+  editor: () => import('./editor.js?v=11'),
+};
+const styleFiles = { calendar: './css/calendar.css?v=11', routines: './css/routines.css?v=11' };
+const mods = {};
+const loading = new Map();
+const styling = new Map();
+const lazyContext = {
+  homeMessage,
+  day: () => day,
+  ready: () => ready,
+  notes: () => notes,
+  groups: () => groups,
+  routines: () => routines,
+  checks: () => checks,
+  captureDay: () => captureDay,
+  homeHidden: () => home.hidden,
+  todayVisible: () => !todayFeed.hidden && !home.hidden,
+  toggleCapture: (open, targetDay) => toggleCapture(open, targetDay),
+  closeMenu: () => toggleMenu(false, !menu.hidden),
+  closeDetail: () => closeDetail(),
+  checkRoutine: (button) => checkRoutine(button),
+  refreshRoutines: () => refreshRoutines(),
+  offerUndo: (item) => offerUndo(item),
+  announce: (message) => announce(message),
+  reloadAll: async () => {
+    await refreshGroups();
+    await Promise.all([refresh(true), refreshRoutines()]);
+  },
+  saveScroll() {
+    if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
+  },
+  hideHome() {
+    lazyContext.saveScroll();
+    mods.editor?.reset();
+    detail.hidden = true;
+    home.hidden = true;
+  },
+  refreshNote: (id) => refreshNote(id),
+  toggleMenu: (open) => toggleMenu(open),
+};
+
+function loadModule(name) {
+  if (!loading.has(name)) {
+    // Only a failed download is retried; init must never run twice on the same module.
+    const imported = loaders[name]();
+    imported.catch(() => loading.delete(name));
+    const pending = imported.then(mod => {
+      mod.init(lazyContext);
+      mods[name] = mod;
+      return mod;
+    });
+    loading.set(name, pending);
+  }
+  return loading.get(name);
+}
+
+function loadStyle(name) {
+  const href = styleFiles[name];
+  if (!href) return Promise.resolve();
+  if (!styling.has(name)) {
+    const pending = new Promise((resolve, reject) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = resolve;
+      link.onerror = () => { link.remove(); styling.delete(name); reject(new Error(href)); };
+      document.head.append(link);
+    });
+    styling.set(name, pending);
+  }
+  return styling.get(name);
+}
+
+// Modül ve stil birlikte hazır olunca çözülür; çevrimdışı ve önbellekte yoksa reddeder.
+async function loadView(name) {
+  const [mod] = await Promise.all([loadModule(name), loadStyle(name)]);
+  return mod;
+}
+
+function whenIdle(work) {
+  const run = () => void work();
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 1500);
+}
+
+function googleConnected() {
+  try {
+    return localStorage.getItem('notita.gcal') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function syncGoogleMenu() {
+  const connected = googleConnected();
+  byId('gcal-menu').setAttribute('aria-pressed', String(connected));
+  byId('gcal-menu').querySelector('span').hidden = !connected;
+}
 
 function drawNotes(stickToBottom = false) {
   if (searchTimer !== undefined) {
@@ -120,6 +208,11 @@ function drawNotes(stickToBottom = false) {
 function drawTodayNotes() {
   todayDirty = todayFeed.hidden || home.hidden;
   if (todayDirty) return;
+  if (anniversariesRendered?.version !== noteVersion || anniversariesRendered.day !== day) {
+    renderAnniversaries(byId('anniversaries'), onThisDay(notes, day));
+    anniversariesRendered = { day, version: noteVersion };
+  }
+  mods.calendar?.drawTodayEvents();
   renderTodayNotes(byId('week-notes'), byId('recent-notes'), byId('suggested-notes'), notes, groups, day);
 }
 
@@ -130,20 +223,43 @@ function drawTodayRoutines() {
 }
 
 function syncDay() {
-  clearTimeout(midnightTimer);
+  clearTimeout(clockTimer);
   const now = new Date();
   const key = todayKey(now);
   if (key !== day) {
+    mods.calendar?.dayChanged(day, key);
     day = key;
     renderDayHeader(byId('day-name'), byId('day-date'), key);
     if (ready) {
+      void mods.calendar?.update();
       drawTodayNotes();
       drawTodayRoutines();
+      mods.routines?.draw();
+      mods.calendar?.draw();
       drawNotes();
     }
   }
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  midnightTimer = setTimeout(syncDay, tomorrow - now + 50);
+  let next = +tomorrow;
+  const candidates = [...reminderNotes.values()];
+  due = pendingReminders(candidates, now);
+  for (const note of candidates) {
+    if (note.remindAt.length !== 16) continue;
+    const at = +new Date(note.remindAt);
+    if (at > now && at < next) next = at;
+  }
+  if (!home.hidden && !todayFeed.hidden) renderDue(byId('due-reminders'), due);
+  if (ready) updateBadge(due.length);
+  clockTimer = setTimeout(syncDay, Math.max(0, next - Date.now()) + 20);
+}
+
+async function updateBadge(count) {
+  try {
+    if (count) await navigator.setAppBadge?.(count);
+    else await navigator.clearAppBadge?.();
+  } catch {
+    // Bazı tarayıcılarda rozet izni veya platform desteği bulunmayabilir.
+  }
 }
 
 const groupFilterKey = 'notita-group-filter';
@@ -166,13 +282,22 @@ async function refreshGroups() {
 
 async function refresh(stickToBottom = false) {
   notes = await db.listNotes();
+  noteVersion++;
+  reminderNotes.clear();
+  for (const note of notes) {
+    if (note.remindAt && !note.remindDone) reminderNotes.set(note.id, note);
+  }
+  mods.calendar?.invalidate();
+  if (ready) syncDay();
   drawNotes(stickToBottom);
   drawTodayNotes();
 }
 
 async function refreshNote(id, stickToBottom = false) {
   const note = await db.getNote(id);
+  noteVersion++;
   const index = notes.findIndex((item) => item.id === id);
+  const previous = notes[index];
   if (index >= 0) notes.splice(index, 1);
   if (note) {
     // Match the createdAt index, including its primary-key tie breaker.
@@ -180,6 +305,10 @@ async function refreshNote(id, stickToBottom = false) {
       || (item.createdAt === note.createdAt && item.id > id));
     notes.splice(next < 0 ? notes.length : next, 0, note);
   }
+  if (note?.remindAt && !note.remindDone) reminderNotes.set(id, note);
+  else reminderNotes.delete(id);
+  syncDay();
+  mods.calendar?.invalidate([previous, note].filter(Boolean).flatMap(item => [calendarDay(item), item.remindAt?.slice(0, 10)]));
   drawNotes(stickToBottom);
   drawTodayNotes();
 }
@@ -187,7 +316,8 @@ async function refreshNote(id, stickToBottom = false) {
 async function refreshRoutines() {
   [routines, checks] = await Promise.all([db.listRoutines(), db.listChecks()]);
   drawTodayRoutines();
-  if (routineDialog.open) drawRoutineManager();
+  mods.routines?.changed();
+  mods.calendar?.invalidate();
 }
 
 function resizeCapture() {
@@ -197,7 +327,8 @@ function resizeCapture() {
   send.disabled = !ready || sending || !capture.value.trim();
 }
 
-function toggleCapture(open) {
+function toggleCapture(open, targetDay = null) {
+  captureDay = open ? targetDay : null;
   captureForm.hidden = !open;
   captureToggle.setAttribute('aria-expanded', String(open));
   if (open) {
@@ -255,6 +386,7 @@ function applyTheme(dark) {
 }
 
 function activeFeed() {
+  if (home.dataset.tab === 'calendar') return calendarFeed;
   return home.dataset.tab === 'archive' ? feed : todayFeed;
 }
 
@@ -262,18 +394,34 @@ function setTab(tab) {
   if (home.dataset.tab === tab) return;
   if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
   home.dataset.tab = tab;
-  const archive = tab === 'archive';
-  feed.hidden = !archive;
-  todayFeed.hidden = archive;
-  (archive ? todayTab : archiveTab).removeAttribute('aria-current');
-  (archive ? archiveTab : todayTab).setAttribute('aria-current', 'page');
+  feed.hidden = tab !== 'archive';
+  todayFeed.hidden = tab !== 'today';
+  calendarFeed.hidden = tab !== 'calendar' || !calReady;
+  for (const button of [todayTab, calendarTab, archiveTab]) button.removeAttribute('aria-current');
+  byId(tab + '-tab').setAttribute('aria-current', 'page');
   toggleMenu(false);
   toggleCapture(false);
   restoreScroll();
+  if (tab === 'calendar' && !calReady) {
+    loadView('calendar').then(() => {
+      calReady = true;
+      if (home.dataset.tab !== 'calendar') return;
+      calendarFeed.hidden = false;
+      restoreScroll();
+      void mods.calendar.update();
+    }).catch(() => {
+      if (home.dataset.tab !== 'calendar') return;
+      setTab('today');
+      showMessage(homeMessage, 'Takvim yüklenemedi.');
+    });
+  }
+  void mods.calendar?.update();
 }
 
 function restoreScroll() {
   if (home.hidden) return;
+  if (!todayFeed.hidden) renderDue(byId('due-reminders'), due);
+  if (!calendarFeed.hidden) mods.calendar?.restore();
   if (!feed.hidden && archiveDirty) drawNotes();
   if (!todayFeed.hidden && todayDirty) drawTodayNotes();
   if (!todayFeed.hidden && routinesDirty) drawTodayRoutines();
@@ -292,73 +440,60 @@ function findCard(container, selector, id) {
   return id == null ? null : container.querySelector(selector + '[data-id="' + CSS.escape(String(id)) + '"]');
 }
 
-function drawEditor() {
-  selectChip(kinds, session.kind);
-  const media = mediaKinds.includes(session.kind);
-  byId('media').hidden = !media;
-  noteStatus.hidden = !media;
-  if (media) updateStatusButton(noteStatus, session.kind, session.status);
-  updateRating(rating, session.rating);
-  const href = normalizeUrl(url.value);
-  openUrl.hidden = !href;
-  if (href) openUrl.href = href;
-  else openUrl.removeAttribute('href');
-}
-
-function openDetail(note) {
-  if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
-  session = {
-    original: note, kind: note.kind, rating: note.rating,
-    groupId: note.groupId, status: note.status, busy: false,
-  };
-  title.value = note.title;
-  text.value = note.text;
-  url.value = note.url ?? '';
-  noteDate.value = note.date ?? '';
-  clearDate.hidden = !noteDate.value;
-  review.value = note.review;
-  groupPicker.open = false;
-  renderGroupOptions(noteGroups, [...groups.values()]);
-  selectGroup(groupSummary, noteGroups, groups.get(session.groupId));
-  save.disabled = false;
-  deleteButton.disabled = false;
-  showMessage(detailMessage, '');
-  drawEditor();
-  toggleMenu(false);
-  home.hidden = true;
-  detail.hidden = false;
-  kinds.querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  editor.querySelector('.editor-body').scrollTop = 0;
-  byId('back').focus({ preventScroll: true });
-}
-
 function closeDetail() {
-  if (!session) return;
+  if (!mods.editor?.session && !mods.routines?.session) return;
   history.back();
+}
+
+function routeTab(state) {
+  if (['today', 'calendar', 'archive'].includes(state?.notitaTab)) return state.notitaTab;
+  return state?.notitaNoteId ? 'archive' : 'today';
 }
 
 function syncRoute() {
   const state = history.state;
-  const tab = state?.notitaTab ?? (state?.notitaNoteId ? 'archive' : 'today');
+  const tab = routeTab(state);
   const previousTab = home.dataset.tab;
   setTab(tab);
+  const routine = state?.notitaRoutineId && routines.find(item => item.id === state.notitaRoutineId);
+  if (routine) {
+    if (mods.routines) {
+      void mods.routines.open(routine);
+    } else {
+      loadView('routines').then(() => {
+        if (history.state?.notitaRoutineId === routine.id) syncRoute();
+      }).catch(() => {});
+    }
+    return;
+  }
+  const oldRoutineId = mods.routines?.close();
   const id = state?.notitaNoteId;
   const note = notes.find((item) => item.id === id);
   if (note) {
-    openDetail(note);
+    if (mods.editor) {
+      mods.editor.open(note);
+    } else {
+      loadModule('editor').then(() => {
+        if (history.state?.notitaNoteId === id) syncRoute();
+      }).catch(() => {});
+    }
     return;
   }
-  if (!session) {
-    if (previousTab !== tab) (tab === 'archive' ? archiveTab : todayTab).focus({ preventScroll: true });
+  const wasOpen = mods.editor?.reset();
+  if (!wasOpen && !oldRoutineId) {
+    if (previousTab !== tab) byId(tab + '-tab').focus({ preventScroll: true });
     return;
   }
-  session = undefined;
-  if (deleteDialog.open) deleteDialog.close('cancel');
   detail.hidden = true;
   home.hidden = false;
   restoreScroll();
   resizeCapture();
   const pane = activeFeed();
+  if (oldRoutineId) {
+    const name = todayRoutines.querySelector('[data-open-routine="' + CSS.escape(oldRoutineId) + '"]');
+    (undoBar.hidden ? name ?? pane : undoButton).focus({ preventScroll: true });
+    return;
+  }
   const source = previousCard?.list && pane.contains(previousCard.list) ? previousCard.list : pane;
   const card = findCard(source, '.card', previousCard?.id);
   (undoBar.hidden ? card ?? pane : undoButton).focus({ preventScroll: true });
@@ -406,6 +541,7 @@ async function submitCapture(event) {
   try {
     const archive = home.dataset.tab === 'archive';
     const note = { ...createNote(draft, archive ? filter : 'all'), groupId: archive ? groupFilter : null };
+    if (captureDay && captureDay !== todayKey()) note.date = captureDay;
     await db.addIfMissing(note);
     if (capture.value === draft) capture.value = '';
     await refreshNote(note.id, true);
@@ -418,71 +554,12 @@ async function submitCapture(event) {
   }
 }
 
-async function submitEditor(event) {
-  event.preventDefault();
-  if (!session || session.busy) return;
-  const draft = session;
-  const original = draft.original;
-  const rawUrl = url.value.trim();
-  let href = normalizeUrl(rawUrl);
-  if (!href && rawUrl && !/[:\s]/u.test(rawUrl) && rawUrl.includes('.')) {
-    href = normalizeUrl(`https://${rawUrl}`);
-  }
-  if (!href && rawUrl) {
-    showMessage(detailMessage, 'Geçersiz bağlantı');
-    url.focus();
-    return;
-  }
-  if (noteDate.validity.badInput || (noteDate.value && !isValidDateKey(noteDate.value))) {
-    showMessage(detailMessage, 'Geçersiz tarih');
-    noteDate.focus();
-    return;
-  }
-  const note = {
-    ...original,
-    kind: draft.kind,
-    title: title.value.trim() || detectNote(text.value).title || urlDomain(href),
-    text: text.value,
-    url: href,
-    source: sourceFor(href),
-    rating: mediaKinds.includes(draft.kind) ? draft.rating : null,
-    status: draft.status,
-    groupId: draft.groupId,
-    date: noteDate.value || null,
-    review: review.value,
-    updatedAt: nextUpdatedAt(original.updatedAt),
-  };
-  draft.busy = true;
-  save.disabled = true;
-  deleteButton.disabled = true;
-  showMessage(detailMessage, '');
-  try {
-    const updated = await db.updateNote(original, note);
-    await refreshNote(draft.original.id);
-    if (session !== draft) return;
-    if (updated) {
-      announce('Kaydedildi.');
-      closeDetail();
-    } else {
-      showMessage(detailMessage, 'Kayıt değişti. Ayrıntıyı yeniden açın.');
-    }
-  } catch {
-    if (session === draft) showMessage(detailMessage, 'Kayıt tamamlanamadı.');
-  } finally {
-    if (session === draft) {
-      draft.busy = false;
-      save.disabled = false;
-      deleteButton.disabled = false;
-    }
-  }
-}
-
 async function toggleCardStatus(button, note) {
   if (button.disabled) return;
   const restoreFocus = document.activeElement === button;
   button.disabled = true;
   showMessage(homeMessage, '');
-  const changed = { ...note, status: nextStatus(note.status), updatedAt: nextUpdatedAt(note.updatedAt) };
+  const changed = { ...note, ...statusFields(note, nextStatus(note.status)), updatedAt: nextUpdatedAt(note.updatedAt) };
   const source = button.closest('ul');
   try {
     const updated = await db.updateNote(note, changed);
@@ -528,6 +605,7 @@ async function changeGroup(action, focusId, errorMessage) {
   try {
     await action();
     await refreshGroups();
+    mods.calendar?.invalidate();
     drawNotes(true);
     drawTodayNotes();
     groupFocusId = focusId;
@@ -564,113 +642,35 @@ async function removeGroup(group) {
   const detached = await db.deleteGroup(group.id);
   const changed = new Map(detached.map((note) => [note.id, note]));
   notes = notes.map((note) => changed.get(note.id) ?? note);
+  noteVersion++;
   offerUndo({ group, detached });
 }
 
-function drawRoutineManager() {
-  const ordered = [...routines].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  renderRoutineList(routineList, ordered);
-}
-
-function editRoutine(routine) {
-  editingRoutine = routine;
-  routineForm.hidden = false;
-  routineDelete.hidden = !routine;
-  routineName.value = routine?.name ?? '';
-  routineName.setCustomValidity('');
-  for (const input of routineForm.elements.days) {
-    input.checked = !routine || routine.days.includes(Number(input.value));
-  }
-  showMessage(routineMessage, '');
-  routineName.focus();
-}
-
-function closeRoutineForm() {
-  const id = editingRoutine?.id;
-  editingRoutine = undefined;
-  routineForm.hidden = true;
-  showMessage(routineMessage, '');
-  const row = Array.from(routineList.querySelectorAll('[data-edit-routine]'))
-    .find((button) => button.dataset.editRoutine === id);
-  (row ?? newRoutine).focus();
-}
-
-function openRoutines() {
-  if (!ready || routineBusy) return;
-  toggleMenu(false, !menu.hidden);
-  routineForm.hidden = true;
-  editingRoutine = undefined;
-  showMessage(routineMessage, '');
-  drawRoutineManager();
-  routineDialog.showModal();
-}
-
-async function changeRoutine(action, errorMessage, finish) {
-  if (routineBusy) return;
-  routineBusy = true;
-  const controls = [...routineDialog.querySelectorAll('button, input')];
-  for (const control of controls) control.disabled = true;
-  showMessage(routineMessage, '');
-  try {
-    await action();
-    await refreshRoutines();
-    for (const control of controls) control.disabled = false;
-    finish();
-  } catch {
-    showMessage(routineMessage, errorMessage);
-  } finally {
-    for (const control of controls) control.disabled = false;
-    routineBusy = false;
-  }
-}
-
-function submitRoutine(event) {
-  event.preventDefault();
-  if (routineBusy) return;
-  const days = new FormData(routineForm).getAll('days').map(Number);
-  if (!days.length) {
-    showMessage(routineMessage, 'Bir gün seçin.');
-    routineForm.elements.days[0].focus();
-    return;
-  }
-  const routine = createRoutine(routineName.value, days, editingRoutine?.id);
-  if (!routine) {
-    routineName.setCustomValidity('Rutin adı yazın.');
-    routineName.reportValidity();
-    return;
-  }
-  if (editingRoutine) {
-    routine.createdAt = editingRoutine.createdAt;
-    routine.updatedAt = nextUpdatedAt(editingRoutine.updatedAt);
-  }
-  changeRoutine(() => db.putRoutine(routine), 'Rutin kaydedilemedi.', () => {
-    editingRoutine = routine;
-    closeRoutineForm();
-  });
-}
-
-function confirmRoutineDelete() {
-  if (routineDeleteDialog.returnValue !== 'delete' || !editingRoutine) return;
-  const id = editingRoutine.id;
-  changeRoutine(async () => {
-    const removed = await db.deleteRoutine(id);
-    if (removed.routine) offerUndo({ routine: removed });
-  }, 'Rutin silinemedi.', () => {
-    routineDialog.close();
-    undoButton.focus();
-  });
-}
-
 async function checkRoutine(button) {
-  const { checkRoutine: id, date } = button.dataset;
+  const date = button.dataset.date;
+  const view = routineDetail.contains(button) ? mods.routines?.session : null;
+  const id = view?.routine.id ?? button.dataset.checkRoutine;
   syncDay();
-  if (date !== day || checkingRoutines.has(id)) return;
+  if (!id || (view ? date > day : date !== day) || checkingRoutines.has(id)) return;
   checkingRoutines.add(id);
   const restoreFocus = document.activeElement === button;
-  showMessage(homeMessage, '');
+  const section = button.parentElement;
+  const message = view ? byId('routine-detail-message') : homeMessage;
+  showMessage(message, '');
   try {
-    await db.toggleCheck(id, date);
-    checks = await db.listChecks();
+    const checked = await db.toggleCheck(id, date);
+    checks = checks.filter(check => check.routineId !== id || check.date !== date);
+    if (checked) checks.push({ routineId: id, date });
+    const open = mods.routines?.session;
+    if (open?.routine.id === id && open.dates) {
+      if (checked) open.dates.add(date);
+      else open.dates.delete(date);
+      mods.routines.draw();
+      if (restoreFocus && open === view && document.activeElement === document.body) {
+        section.querySelector('[data-date="' + date + '"]')?.focus({ preventScroll: true });
+      }
+    }
+    mods.calendar?.invalidate([date]);
     drawTodayRoutines();
     if (restoreFocus && document.activeElement === document.body && !todayFeed.hidden && !home.hidden) {
       const row = Array.from(todayRoutines.querySelectorAll('[data-check-routine]'))
@@ -678,31 +678,9 @@ async function checkRoutine(button) {
       (row ?? todayFeed).focus({ preventScroll: true });
     }
   } catch {
-    showMessage(homeMessage, 'Rutin işaretlenemedi.');
+    showMessage(message, 'Rutin işaretlenemedi.');
   } finally {
     checkingRoutines.delete(id);
-  }
-}
-
-async function confirmDelete() {
-  if (deleteDialog.returnValue !== 'delete' || !session || session.busy) return;
-  const draft = session;
-  draft.busy = true;
-  save.disabled = true;
-  deleteButton.disabled = true;
-  try {
-    const removed = await db.deleteNote(draft.original.id);
-    if (removed) offerUndo({ note: removed });
-    await refreshNote(draft.original.id);
-    if (session === draft) closeDetail();
-  } catch {
-    if (session === draft) showMessage(detailMessage, 'Kayıt silinemedi.');
-  } finally {
-    if (session === draft) {
-      draft.busy = false;
-      save.disabled = false;
-      deleteButton.disabled = false;
-    }
   }
 }
 
@@ -752,54 +730,62 @@ async function restoreDeleted() {
   }
 }
 
-async function exportNotes() {
+function exportNotes() {
   toggleMenu(false, true);
-  showMessage(homeMessage, '');
-  try {
-    const [currentNotes, currentGroups, currentRoutines, currentChecks] = await Promise.all([
-      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(),
-    ]);
-    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks);
-    const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
-    const href = URL.createObjectURL(blob);
-    const download = document.createElement('a');
-    const date = new Date(archive.exportedAt);
-    const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
-    download.href = href;
-    download.download = `notita-${localDate.toISOString().slice(0, 10)}.json`;
-    document.body.append(download);
-    download.click();
-    download.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 15_000);
-  } catch {
-    showMessage(homeMessage, 'Yedek dışa aktarılamadı.');
-  }
+  loadModule('backup').then(mod => mod.exportNotes())
+    .catch(() => showMessage(homeMessage, 'Yedek dışa aktarılamadı.'));
 }
 
-async function importNotes() {
+function importNotes() {
   const file = importFile.files[0];
   if (!file) return;
   importFile.value = '';
-  showMessage(homeMessage, '');
-  let archive;
+  loadModule('backup').then(mod => mod.importNotes(file))
+    .catch(() => showMessage(homeMessage, 'Yedek içe aktarılamadı.'));
+}
+
+async function changeReminder(button) {
+  const note = notes.find(item => item.id === button.dataset.id);
+  if (!note || button.disabled) return;
+  const controls = button.parentElement.querySelectorAll('button');
+  controls.forEach(control => { control.disabled = true; });
   try {
-    archive = validateImport(JSON.parse(await file.text()));
+    const changed = button.matches('.reminder-done') ? { ...note, remindDone: true } : snoozeTomorrow(note);
+    const saved = await db.updateNote(note, { ...changed, updatedAt: nextUpdatedAt(note.updatedAt) });
+    await refreshNote(note.id);
+    if (!saved) showMessage(homeMessage, 'Kayıt değişti. Tekrar deneyin.');
   } catch {
-    showMessage(homeMessage, 'Geçersiz Notita yedeği.');
-    return;
-  }
-  try {
-    await db.mergeArchive(archive);
-    await refreshGroups();
-    await Promise.all([refresh(true), refreshRoutines()]);
-    if (archive.skipped) showMessage(homeMessage, `${archive.skipped} geçersiz kayıt atlandı.`);
-    announce('İçe aktarma tamamlandı.');
-  } catch {
-    showMessage(homeMessage, 'Yedek içe aktarılamadı.');
+    showMessage(homeMessage, 'Hatırlatma kaydedilemedi.');
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
   }
 }
 
 function attachEvents() {
+  calendarTab.addEventListener('click', async () => {
+    const from = home.dataset.tab;
+    let mod;
+    try {
+      mod = await loadView('calendar');
+      calReady = true;
+    } catch {
+      showMessage(homeMessage, 'Takvim yüklenemedi.');
+      return;
+    }
+    // The user moved elsewhere while the module was loading.
+    if (home.dataset.tab !== from && home.dataset.tab !== 'calendar') return;
+    mod.tabTap();
+    if (home.dataset.tab === 'calendar') void mod.update();
+    else navigateTab('calendar');
+  });
+  byId('gcal-menu').addEventListener('click', () => {
+    toggleMenu(false, true);
+    loadModule('calendar').then(mod => mod.toggleConnection()).catch(() => {});
+  });
+  byId('due-reminders').addEventListener('click', event => {
+    const button = event.target.closest('.reminder-done, .reminder-snooze');
+    if (button) changeReminder(button);
+  });
   todayTab.addEventListener('click', () => navigateTab('today'));
   archiveTab.addEventListener('click', () => navigateTab('archive'));
   captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden));
@@ -874,29 +860,22 @@ function attachEvents() {
     applyTheme(document.documentElement.dataset.theme !== 'dark');
     toggleMenu(false, true);
   });
+  const openRoutines = () => {
+    if (!ready) return;
+    loadView('routines').then(mod => mod.openManager()).catch(() => {});
+  };
   byId('routines-menu').addEventListener('click', openRoutines);
   byId('manage-routines').addEventListener('click', openRoutines);
-  byId('routine-close').addEventListener('click', () => routineDialog.close());
-  byId('routine-cancel').addEventListener('click', closeRoutineForm);
-  newRoutine.addEventListener('click', () => editRoutine());
-  routineList.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-edit-routine]');
-    const routine = button && routines.find((item) => item.id === button.dataset.editRoutine);
-    if (routine && !routineBusy) editRoutine(routine);
-  });
-  routineForm.addEventListener('submit', submitRoutine);
-  routineName.addEventListener('input', () => routineName.setCustomValidity(''));
-  routineDialog.addEventListener('cancel', (event) => {
-    if (routineBusy) event.preventDefault();
-  });
-  routineDelete.addEventListener('click', () => {
-    routineDeleteDialog.returnValue = 'cancel';
-    routineDeleteDialog.showModal();
-  });
-  routineDeleteDialog.addEventListener('close', confirmRoutineDelete);
   todayRoutines.addEventListener('click', (event) => {
     const button = event.target.closest('[data-check-routine]');
     if (button) checkRoutine(button);
+    const name = event.target.closest('[data-open-routine]');
+    if (name && ready) {
+      loadView('routines').then(() => {
+        history.pushState({ notitaTab: 'today', notitaRoutineId: name.dataset.openRoutine }, '');
+        syncRoute();
+      }).catch(() => {});
+    }
   });
   document.addEventListener('click', (event) => {
     if (!menu.hidden && !event.target.closest('.menu-anchor')) toggleMenu(false);
@@ -904,7 +883,7 @@ function attachEvents() {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || deleteDialog.open || groupDialog.open || routineDialog.open) return;
     if (!menu.hidden) toggleMenu(false, true);
-    else if (!detail.hidden) closeDetail();
+    else if (!detail.hidden || !routineDetail.hidden) closeDetail();
     else if (!captureForm.hidden) {
       toggleCapture(false);
       captureToggle.focus();
@@ -932,52 +911,10 @@ function attachEvents() {
   });
   window.addEventListener('popstate', syncRoute);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncDay();
+    const previousDay = day;
+    syncDay();
+    if (!document.hidden && previousDay === day) mods.calendar?.visible();
   });
-  byId('back').addEventListener('click', closeDetail);
-  editor.addEventListener('submit', submitEditor);
-  kinds.addEventListener('click', (event) => {
-    const chip = event.target.closest('[data-kind]');
-    if (!chip || session.busy || session.kind === chip.dataset.kind) return;
-    session.kind = chip.dataset.kind;
-    session.status = mediaKinds.includes(session.kind) ? session.status ?? 'todo' : null;
-    drawEditor();
-  });
-  noteGroups.addEventListener('change', (event) => {
-    if (!session.busy) session.groupId = event.target.value || null;
-    selectGroup(groupSummary, noteGroups, groups.get(session.groupId));
-  });
-  noteGroups.addEventListener('click', (event) => {
-    if (event.target.matches('input')) {
-      groupPicker.open = false;
-      groupSummary.focus();
-    }
-  });
-  noteStatus.addEventListener('click', () => {
-    if (session.busy) return;
-    session.status = nextStatus(session.status);
-    updateStatusButton(noteStatus, session.kind, session.status);
-  });
-  url.addEventListener('input', drawEditor);
-  noteDate.addEventListener('input', () => { clearDate.hidden = !noteDate.value && !noteDate.validity.badInput; });
-  clearDate.addEventListener('click', () => {
-    noteDate.value = '';
-    clearDate.hidden = true;
-    noteDate.focus();
-  });
-  rating.addEventListener('click', (event) => {
-    const star = event.target.closest('[data-rating]');
-    if (!star || session.busy) return;
-    const value = Number(star.dataset.rating);
-    session.rating = session.rating === value ? null : value;
-    if (session.rating !== null) session.status = 'done';
-    drawEditor();
-  });
-  deleteButton.addEventListener('click', () => {
-    deleteDialog.returnValue = 'cancel';
-    deleteDialog.showModal();
-  });
-  deleteDialog.addEventListener('close', confirmDelete);
   undoButton.addEventListener('click', restoreDeleted);
 }
 
@@ -989,14 +926,12 @@ async function init() {
   statusChip.className = 'chip status-chip';
   filters.append(statusChip);
   updateStatusFilter(statusChip, filter, statusFilter);
-  renderChips(kinds);
   renderGroupColors(byId('group-colors'));
-  renderRoutineDays(byId('routine-days'));
   selectChip(filters, filter);
   attachEvents();
   attachViewport();
   const route = history.state;
-  setTab(route?.notitaTab ?? (route?.notitaNoteId ? 'archive' : 'today'));
+  setTab(routeTab(route));
   syncDay();
   try {
     groupFilter = localStorage.getItem(groupFilterKey);
@@ -1012,7 +947,17 @@ async function init() {
     }
     await Promise.all([refresh(true), refreshRoutines()]);
     ready = true;
+    syncDay();
+    mods.calendar?.draw();
     syncRoute();
+    syncGoogleMenu();
+    // Düzenleyici sık açılır: yükleme tamamlandıktan sonra boşta önceden getirilir.
+    const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);
+    if (document.readyState === 'complete') warm();
+    else addEventListener('load', warm, { once: true });
+    if (googleConnected() && !mods.calendar) {
+      whenIdle(() => loadModule('calendar').then(mod => mod.update()).catch(() => {}));
+    }
     if (home.dataset.tab === 'archive' && !home.hidden) archiveTab.focus({ preventScroll: true });
   } catch (error) {
     showMessage(homeMessage, error?.code === 'blocked' ? error.message : 'Arşiv açılamadı.');

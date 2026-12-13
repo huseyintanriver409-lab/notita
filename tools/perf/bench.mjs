@@ -284,7 +284,7 @@ async function measure(send, targets, n, rate, repeat, row) {
     const t=performance.now();el.click();await bench.paint();return performance.now()-t})()`);
   await shot('archive');
   await safely('idb', async () => {
-    row.idb = await ev(`(async()=>{const {listNotes}=await import('/js/db.js?v=7');
+    row.idb = await ev(`(async()=>{const {listNotes}=await import('/js/db.js?v=11');
       const t=performance.now();const notes=await listNotes();if(notes.length!==`+n+`) throw Error('Seed count');
       return performance.now()-t})()`);
   });

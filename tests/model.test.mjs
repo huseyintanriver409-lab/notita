@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import test from 'node:test';
+import { makeExport, validateImport } from '../js/backup.js';
+import { monthGrid } from '../js/calendar.js';
+import { longestStreak } from '../js/routines.js';
 import {
-  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, createRoutine, isValidDateKey, makeExport, recentNotes,
-  routinesForDay, routineStreak, suggestions, todayKey, nextUpdatedAt, upcomingNotes, validateImport,
+  readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { upgradeSteps } from '../js/db.js';
+import {
+  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, createRoutine, isValidDateKey, recentNotes, routinesForDay, routineStreak, suggestions, todayKey, nextUpdatedAt, upcomingNotes, localDayKey, noteDay, calendarDay, onThisDay, reminderDue, pendingReminders, snoozeTomorrow, statusFields,
 } from '../js/model.js';
 
 const stamp = '2024-02-20T12:00:00.000Z';
@@ -183,14 +187,14 @@ test('the real culture list imports without dropping any records', async () => {
   assert.ok(result.notes.every(({ date }) => date === null));
 });
 
-test('schema 3 export survives JSON round trip and accepts the existing two-argument call', () => {
+test('schema 4 export survives JSON round trip and accepts the existing two-argument call', () => {
   const notes = [{ ...createNote('Kitap', 'kitap', 'book'), groupId: group.id, date: '2024-02-29' }];
   const groups = [{ ...group, updatedAt: group.createdAt }];
   const routines = [createRoutine('Oku', [0, 2], 'read')];
   const checks = [{ routineId: 'read', date: '2024-02-29' }];
   const exported = makeExport(notes, groups, routines, checks);
   assert.equal(exported.app, 'notita');
-  assert.equal(exported.schema, 3);
+  assert.equal(exported.schema, 4);
   assert.equal(new Date(exported.exportedAt).toISOString(), exported.exportedAt);
   assert.deepEqual(validateImport(JSON.parse(JSON.stringify(exported))), {
     notes, groups, routines, checks, skipped: 0,
@@ -237,4 +241,123 @@ test('bounded selections match full stable sorts including ties', () => {
   }));
   assert.deepEqual(recentNotes(notes), [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 2));
   assert.deepEqual(suggestions(notes), suggestions(notes, notes.length).slice(0, 3));
+});
+
+test('note and calendar days use local instants and explicit dates', () => {
+  const createdAt = localStamp(1, 0);
+  const doneAt = localStamp(3, 23);
+  const entry = { createdAt, updatedAt: localStamp(20), status: 'done' };
+  assert.equal(localDayKey(createdAt), '2024-01-01');
+  assert.equal(noteDay(entry), '2024-01-01');
+  assert.equal(calendarDay(entry), '2024-01-01');
+  const dated = { ...entry, date: '2024-01-02' };
+  assert.equal(noteDay(dated), dated.date);
+  assert.equal(calendarDay(dated), dated.date);
+  assert.equal(calendarDay({ ...dated, doneAt }), '2024-01-03');
+  assert.equal(calendarDay({ ...dated, doneAt, status: 'todo' }), dated.date);
+});
+
+test('onThisDay orders previous anniversaries and observes leap days', () => {
+  const notes = [2022, 2025, 2021, 2023].map(year => ({ date: year + '-02-28' }));
+  const leap = { status: 'done', doneAt: new Date(2024, 1, 29, 12).toISOString() };
+  assert.deepEqual(onThisDay([...notes, leap], '2025-02-28'), [
+    { note: leap, yearsAgo: 1 }, { note: notes[3], yearsAgo: 2 }, { note: notes[0], yearsAgo: 3 },
+  ]);
+  assert.deepEqual(onThisDay([leap], '2028-02-28'), []);
+  assert.deepEqual(onThisDay([leap], '2028-02-29'), [{ note: leap, yearsAgo: 4 }]);
+});
+
+test('longest and current streak count consecutive scheduled dates', () => {
+  const routine = { id: 'r', createdAt: localStamp(3), days: [1, 3, 5] };
+  const dates = ['01', '03', '05', '06', '08', '12', '12'].map(d => '2024-01-' + d);
+  assert.equal(longestStreak(routine, new Set(dates)), 3);
+  assert.equal(longestStreak(routine, []), 0);
+  assert.equal(routineStreak(routine, new Map([['r', new Set(dates)]]), '2024-01-15'), 1);
+});
+
+test('reminders use local midnight and minute, and skip completed entries', () => {
+  const now = new Date(2024, 1, 29, 0, 15);
+  const entries = ['2024-02-29', '2024-02-29T00:15', '2024-02-28T23:59',
+    '2024-02-29T00:16', '2024-03-01'].map(remindAt => ({ remindAt }));
+  entries.push({ ...entries[0], remindDone: true }, {});
+  assert.deepEqual(entries.map(entry => reminderDue(entry, now)), [true, true, true, false, false, false, false]);
+  assert.deepEqual(pendingReminders(entries, now), [entries[2], entries[0], entries[1]]);
+  for (const time of ['', 'T23:10']) {
+    const entry = { remindAt: '2024-01-01' + time, remindDone: true };
+    assert.deepEqual(snoozeTomorrow(entry, now), { remindAt: '2024-03-01' + time, remindDone: false });
+    assert.equal(entry.remindDone, true);
+  }
+});
+
+test('month grids start Monday and distinguish February spillover', () => {
+  for (const [year, days] of [[2024, 29], [2025, 28]]) {
+    const grid = monthGrid(year, 2);
+    assert.equal(grid.length, 6);
+    assert.ok(grid.every(week => week.length === 7));
+    const cells = grid.flat();
+    assert.equal(cells[0].key, year === 2024 ? '2024-01-29' : '2025-01-27');
+    assert.equal(cells.filter(cell => cell.inMonth).length, days);
+    cells.slice(1).forEach((cell, i) => assert.equal(cell.key, addDays(cells[i].key, 1)));
+  }
+});
+
+test('completion time follows saved status transitions including legacy done notes', () => {
+  const completed = statusFields({ status: 'todo' }, 'done');
+  assert.equal(new Date(completed.doneAt).toISOString(), completed.doneAt);
+  assert.deepEqual(statusFields(completed, 'done'), completed);
+  assert.equal(statusFields({ status: 'done' }, 'done').doneAt, null);
+  for (const status of ['todo', null]) assert.deepEqual(statusFields(completed, status), { status, doneAt: null });
+});
+
+test('calendar fields round trip in schema 4 and default in older archives', () => {
+  const fields = { doneAt: stamp, remindAt: '2024-02-29T23:59', remindDone: true };
+  const record = { ...note, status: 'done', ...fields };
+  const backup = makeExport([record], []);
+  assert.equal('gcal' in backup, false);
+  for (const schema of [1, 2, 3, 4]) {
+    const [saved] = validateImport({ ...backup, schema }).notes;
+    for (const [key, val] of Object.entries(fields)) {
+      assert.equal(saved[key], schema === 4 ? val : (key === 'remindDone' ? false : null));
+    }
+  }
+  const valid = ['2024-02-29', '2024-02-29T00:00'];
+  const invalid = ['2023-02-29', '2024-02-29T24:00', '2024-02-29T12:60', '2024-02-29T12:00Z'];
+  for (const value of [...valid, ...invalid]) {
+    const result = validateImport({ ...backup, notes: [{ ...record, remindAt: value, doneAt: 'invalid' }] });
+    assert.equal(result.notes[0].remindAt, valid.includes(value) ? value : null);
+    assert.equal(result.notes[0].doneAt, null);
+  }
+});
+
+test('each upgrade only creates missing stores and adds indexes to existing notes', () => {
+  const stores = [
+    ['notes', 'groups', 'routines', 'checks', 'gcal'], ['groups', 'routines', 'checks', 'gcal'],
+    ['routines', 'checks', 'gcal'], ['gcal'],
+  ];
+  stores.forEach((expected, oldVersion) => {
+    const steps = upgradeSteps(oldVersion);
+    assert.deepEqual(steps.filter(s => s.keyPath).map(s => s.name), expected);
+    assert.deepEqual(steps.filter(s => !s.keyPath), [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }]);
+    assert.equal(steps.at(-1).keyPath, 'key');
+  });
+});
+
+test('longest streak excludes unscheduled and pre-creation checks', () => {
+  const routine = { createdAt: localStamp(8), days: [1] };
+  assert.equal(longestStreak(routine, ['2024-01-01', '2024-01-09']), 0);
+  assert.equal(longestStreak(routine, ['2024-01-01', '2024-01-08', '2024-01-09', '2024-01-15']), 2);
+});
+
+test('month grid handles week boundaries, new year and invalid months', () => {
+  assert.equal(monthGrid(2024, 1)[0][0].key, '2024-01-01');
+  assert.deepEqual(monthGrid(2024, 12)[0][0], { key: '2024-11-25', inMonth: false });
+  assert.deepEqual(monthGrid(2024, 12)[5][2], { key: '2025-01-01', inMonth: false });
+  for (const month of [0, 13, 1.5]) assert.deepEqual(monthGrid(2024, month), []);
+});
+
+test('snoozing an invalid reminder preserves the note', () => {
+  for (const remindAt of [null, '', 5, '2024-02-30']) {
+    const entry = { remindAt, remindDone: true };
+    assert.deepEqual(snoozeTomorrow(entry), entry);
+  }
 });

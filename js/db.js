@@ -1,27 +1,30 @@
-import { mediaKinds, nextUpdatedAt } from './model.js?v=9';
+import { mediaKinds, nextUpdatedAt } from './model.js?v=11';
 
 let connection;
+
+const migrations = [
+  [{ name: 'notes', keyPath: 'id', indexes: ['createdAt'] }],
+  [{ name: 'groups', keyPath: 'id' }],
+  [{ name: 'routines', keyPath: 'id' },
+    { name: 'checks', keyPath: ['routineId', 'date'], indexes: ['routineId', 'date'] }],
+  [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }, { name: 'gcal', keyPath: 'key' }],
+];
+
+export function upgradeSteps(oldVersion) {
+  return migrations.slice(oldVersion).flat();
+}
 
 function openDatabase() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open('notita', 3);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains('notes')) {
-          const store = db.createObjectStore('notes', { keyPath: 'id' });
-          store.createIndex('createdAt', 'createdAt');
-        }
-        if (!db.objectStoreNames.contains('groups')) {
-          db.createObjectStore('groups', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('routines')) {
-          db.createObjectStore('routines', { keyPath: 'id' });
-        }
-        if (!db.objectStoreNames.contains('checks')) {
-          const store = db.createObjectStore('checks', { keyPath: ['routineId', 'date'] });
-          store.createIndex('routineId', 'routineId');
-          store.createIndex('date', 'date');
+      const request = indexedDB.open('notita', 4);
+      request.onupgradeneeded = ({ oldVersion }) => {
+        for (const { name, keyPath, indexes = [] } of upgradeSteps(oldVersion)) {
+          const store = request.result.objectStoreNames.contains(name)
+            ? request.transaction.objectStore(name) : request.result.createObjectStore(name, { keyPath });
+          for (const index of indexes) {
+            if (!store.indexNames.contains(index)) store.createIndex(index, index);
+          }
         }
       };
       let blocked = false;
@@ -91,6 +94,9 @@ function normalizeNote(note) {
     ...note,
     groupId: note.groupId ?? null,
     date: note.date ?? null,
+    doneAt: note.doneAt ?? null,
+    remindAt: note.remindAt ?? null,
+    remindDone: note.remindDone === true,
     // Sürüm 1'den kalan medya notunda durum yok: puanlıysa izlendi, değilse izlenecek.
     status: mediaKinds.includes(note.kind)
       ? (note.status !== 'todo' && note.status !== 'done' ? (note.rating ? 'done' : 'todo') : note.status)
@@ -105,6 +111,8 @@ export function getNote(id) {
   });
 }
 
+// Arşiv tüm notları zaten bellekte tutar. Ay açıldığında calendarDay ile
+// bu liste süzülebilir; açılışta ikinci bir sorgu veya tarama gerekmez.
 export function listNotes() {
   return withNotes('readonly', (store, finish) => {
     const request = store.index('createdAt').getAll();
@@ -131,7 +139,8 @@ export function updateNote(previous, note) {
         finish(false);
         return;
       }
-      writeNote(tx, note);
+      const reminderChanged = (current.remindAt ?? null) !== (note.remindAt ?? null);
+      writeNote(tx, reminderChanged ? { ...note, remindDone: false } : note);
       finish(true);
     };
   });
@@ -170,6 +179,21 @@ export function mergeNotes(notes, tx) {
   );
   if (tx) return merge(tx);
   return transaction(['notes', 'groups'], 'readwrite', merge);
+}
+
+export function getGcal(key) {
+  return transaction('gcal', 'readonly', (tx, finish) => {
+    const request = tx.objectStore('gcal').get(key);
+    request.onsuccess = () => finish(request.result);
+  });
+}
+
+export function putGcal(record) {
+  return transaction('gcal', 'readwrite', (tx) => tx.objectStore('gcal').put(record));
+}
+
+export function clearGcal() {
+  return transaction('gcal', 'readwrite', (tx) => tx.objectStore('gcal').clear());
 }
 
 export function listGroups() {
@@ -247,9 +271,10 @@ export function restoreRoutine({ routine, checks }) {
   });
 }
 
-export function listChecks() {
+export function listChecks(routineId) {
   return transaction('checks', 'readonly', (tx, finish) => {
-    const request = tx.objectStore('checks').getAll();
+    const store = tx.objectStore('checks');
+    const request = routineId === undefined ? store.getAll() : store.index('routineId').getAll(routineId);
     request.onsuccess = () => finish(request.result);
   });
 }

@@ -13,7 +13,7 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=9">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=11">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -21,12 +21,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=9">
-  <link rel="modulepreload" href="./js/db.js?v=9">
-  <link rel="modulepreload" href="./js/model.js?v=9">
-  <link rel="modulepreload" href="./js/ui.js?v=9">
-  <link rel="modulepreload" href="./js/icons.js?v=9">
-  <script type="module" src="./js/app.js?v=9"></script>
+  <link rel="modulepreload" href="./js/app.js?v=11">
+  <link rel="modulepreload" href="./js/db.js?v=11">
+  <link rel="modulepreload" href="./js/model.js?v=11">
+  <link rel="modulepreload" href="./js/ui.js?v=11">
+  <link rel="modulepreload" href="./js/icons.js?v=11">
+  <script type="module" src="./js/app.js?v=11"></script>
 </head>
 <body>
   <div class="app">
@@ -41,6 +41,7 @@
               <div id="archive-menu" class="menu" hidden>
                 <button id="theme-toggle" type="button" data-icon="moon" aria-pressed="false">Tema</button>
                 <button id="routines-menu" type="button" data-icon="routine">Rutinler</button>
+                <button id="gcal-menu" type="button" data-icon="cloudCalendar" aria-pressed="false">Google Takvim<span data-icon="check" hidden></span></button>
                 <button id="export" type="button" data-icon="download">Dışa aktar</button>
                 <button id="import" type="button" data-icon="upload">İçe aktar</button>
               </div>
@@ -55,6 +56,8 @@
         <input id="import-file" type="file" accept=".json,application/json" hidden>
       </header>
       <main id="today" class="feed today" aria-label="Bugün" tabindex="0" aria-busy="true">
+        <ul id="due-reminders" class="compact-list" aria-label="Hatırlatıcılar" hidden></ul>
+        <ul id="today-events" class="compact-list" aria-label="Etkinlikler" hidden></ul>
         <header class="day-header">
           <h1 id="day-name"></h1>
           <time id="day-date" class="eyebrow"></time>
@@ -65,6 +68,10 @@
             <button id="manage-routines" type="button" class="icon-button" data-icon="edit" aria-label="Rutinleri yönet"></button>
           </div>
           <ul id="today-routines" class="routine-list"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="anniversary-title" hidden>
+          <h2 id="anniversary-title" class="eyebrow">Geçmişte bugün</h2>
+          <ul id="anniversaries" class="compact-list"></ul>
         </section>
         <section class="today-section" aria-labelledby="week-title" hidden>
           <h2 id="week-title" class="eyebrow">Bu hafta</h2>
@@ -79,6 +86,7 @@
           <ul id="suggested-notes" class="notes"></ul>
         </section>
       </main>
+      <main id="calendar" class="feed" aria-label="Takvim" tabindex="0" hidden></main>
       <main id="feed" class="feed" aria-labelledby="app-title" tabindex="0" aria-busy="true" hidden>
         <ul id="notes" class="notes"></ul>
         <div id="empty" class="empty" role="status" aria-label="Kayıt yok" hidden></div>
@@ -97,10 +105,13 @@
       </footer>
       <nav class="bottom-nav" aria-label="Ana gezinme">
         <button id="today-tab" type="button" data-icon="today" aria-controls="today" aria-current="page">Bugün</button>
+        <button id="calendar-tab" type="button" data-icon="calendar" aria-controls="calendar">Takvim</button>
         <button id="capture-toggle" type="button" class="icon-button accent" data-icon="plus" aria-label="Yakala" aria-expanded="false" aria-controls="capture"></button>
         <button id="archive-tab" type="button" data-icon="archive" aria-controls="feed">Arşiv</button>
       </nav>
     </div>
+
+    <section id="routine-detail" class="screen" aria-labelledby="routine-detail-title" hidden></section>
 
     <section id="detail" class="screen" aria-label="Kayıt ayrıntısı" hidden>
       <header class="header detail-header">
@@ -134,6 +145,14 @@
             <div class="date-row">
               <input id="note-date" type="date">
               <button id="clear-date" type="button" class="icon-button" data-icon="close" aria-label="Tarihi temizle" hidden></button>
+            </div>
+          </div>
+          <div class="field" id="reminder-field">
+            <label for="reminder-date" data-icon="bell">Hatırlatma</label>
+            <div class="reminder-inputs">
+              <input id="reminder-date" type="date">
+              <input id="reminder-time" type="time" aria-label="Hatırlatma saati" disabled>
+              <button id="clear-reminder" type="button" class="icon-button" data-icon="close" aria-label="Hatırlatmayı temizle" hidden></button>
             </div>
           </div>
           <div id="media" class="media" hidden>

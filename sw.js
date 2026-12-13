@@ -1,8 +1,9 @@
-const CACHE = 'notita-v16';
+const CACHE = 'notita-v19';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './', './index.html', './css/style.css?v=9',
-  './js/app.js?v=9', './js/db.js?v=9', './js/model.js?v=9', './js/ui.js?v=9', './js/icons.js?v=9',
+  './', './index.html', './css/style.css?v=11',
+  './js/app.js?v=11', './js/db.js?v=11', './js/model.js?v=11', './js/ui.js?v=11', './js/icons.js?v=11', './js/gcal.js?v=11', './js/calendar.js?v=11', './js/routines.js?v=11', './js/backup.js?v=11', './js/editor.js?v=11',
+  './css/calendar.css?v=11', './css/routines.css?v=11',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
@@ -74,12 +75,15 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    fontAsset(event);
+    return;
+  }
+  if (/(^|\.)(google\.com|googleapis\.com|gstatic\.com)$/u.test(url.hostname)) return;
   if (request.mode === 'navigate') {
     const scope = new URL(self.registration.scope);
     if (url.origin === scope.origin && (url.pathname === scope.pathname
       || url.pathname === new URL('index.html', scope).pathname)) navigation(event);
-  } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    fontAsset(event);
   } else if (url.origin === self.location.origin) {
     event.respondWith(staticAsset(request));
   }

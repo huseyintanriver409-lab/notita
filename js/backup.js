@@ -1,0 +1,176 @@
+import * as db from './db.js?v=11';
+import {
+  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeGroupColor, normalizeUrl,
+  sourceFor, urlDomain, validReminder,
+} from './model.js?v=11';
+import { showMessage } from './ui.js?v=11';
+
+let ctx;
+
+export function init(context) {
+  ctx = context;
+}
+
+const weekdays = [0, 1, 2, 3, 4, 5, 6];
+
+function isoDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.exec(value.trim());
+  if (!match) return null;
+  const [, year, month, day] = match;
+  const date = new Date(value.trim());
+  if (!Number.isFinite(+date) || !isValidDateKey(`${year}-${month}-${day}`)) return null;
+  return date.toISOString();
+}
+
+function normalizeNote(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const id = typeof value.id === 'string' ? value.id.trim() : '';
+  const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : '';
+  const createdAt = isoDate(value.createdAt);
+  const updatedAt = isoDate(value.updatedAt);
+  if (!id || !kinds.includes(kind) || !createdAt || !updatedAt || updatedAt < createdAt) return null;
+
+  const text = typeof value.text === 'string' ? value.text : '';
+  const url = normalizeUrl(value.url);
+  const title = typeof value.title === 'string' ? value.title.trim() : '';
+  const rating = typeof value.rating === 'string' && /^[1-5]$/u.test(value.rating.trim())
+    ? Number(value.rating) : value.rating;
+  return {
+    id, createdAt, updatedAt, kind,
+    title: title || detectNote(text).title || urlDomain(url),
+    text,
+    url,
+    source: sourceFor(url),
+    rating: mediaKinds.includes(kind) && Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    review: typeof value.review === 'string' ? value.review : '',
+  };
+}
+
+function normalizeGroup(value) {
+  const id = typeof value?.id === 'string' ? value.id.trim() : '';
+  const name = typeof value?.name === 'string' ? value.name.trim() : '';
+  const createdAt = isoDate(value?.createdAt);
+  if (!id || !name || !createdAt) return null;
+  const updatedAt = isoDate(value?.updatedAt) ?? createdAt;
+  const color = normalizeGroupColor(value.color);
+  return { id, name, color, createdAt, updatedAt };
+}
+
+function normalizeRoutine(value) {
+  const id = typeof value?.id === 'string' ? value.id.trim() : '';
+  const name = typeof value?.name === 'string' ? value.name.trim() : '';
+  const createdAt = isoDate(value?.createdAt);
+  const updatedAt = isoDate(value?.updatedAt);
+  const days = value?.days;
+  if (!id || !name || !createdAt || !updatedAt || updatedAt < createdAt
+      || !Array.isArray(days) || !days.every((day) => weekdays.includes(day))) return null;
+  return { id, name, days: normalizeDays(days), createdAt, updatedAt };
+}
+
+function normalizeCheck(value, routineIds) {
+  const routineId = typeof value?.routineId === 'string' ? value.routineId.trim() : '';
+  return routineIds.has(routineId) && isValidDateKey(value.date) ? { routineId, date: value.date } : null;
+}
+
+export function validateImport(value) {
+  if (value?.app !== 'notita' || ![1, 2, 3, 4].includes(value.schema) || !Array.isArray(value.notes)
+      || (value.schema >= 2 && !Array.isArray(value.groups))
+      || (value.schema >= 3 && (!Array.isArray(value.routines) || !Array.isArray(value.checks)))) {
+    throw new Error('Geçersiz Notita yedeği.');
+  }
+  const legacy = value.schema === 1;
+  const incomingGroups = legacy ? [] : value.groups;
+  const groups = incomingGroups.map(normalizeGroup).filter(Boolean);
+  const groupIds = new Set(groups.map((group) => group.id));
+  const hasRoutines = value.schema >= 3;
+  const incomingRoutines = hasRoutines ? value.routines : [];
+  const incomingChecks = hasRoutines ? value.checks : [];
+  const routines = incomingRoutines.map(normalizeRoutine).filter(Boolean);
+  const routineIds = new Set(routines.map((routine) => routine.id));
+  const checks = incomingChecks.map((check) => normalizeCheck(check, routineIds)).filter(Boolean);
+  const notes = [];
+  for (const incoming of value.notes) {
+    const note = normalizeNote(incoming);
+    if (!note) continue;
+    const groupId = typeof incoming.groupId === 'string' ? incoming.groupId.trim() : null;
+    note.groupId = !legacy && groupIds.has(groupId) ? groupId : null;
+    note.date = hasRoutines && isValidDateKey(incoming.date) ? incoming.date : null;
+    note.status = null;
+    if (mediaKinds.includes(note.kind)) {
+      note.status = !legacy && ['todo', 'done'].includes(incoming.status)
+        ? incoming.status
+        : (note.rating === null ? 'todo' : 'done');
+    }
+    note.doneAt = value.schema === 4 && note.status === 'done' ? isoDate(incoming.doneAt) : null;
+    note.remindAt = value.schema === 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
+    note.remindDone = value.schema === 4 && incoming.remindDone === true;
+    notes.push(note);
+  }
+  const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
+    + incomingRoutines.length - routines.length + incomingChecks.length - checks.length;
+  return { notes, groups, routines, checks, skipped };
+}
+
+export function makeExport(notes, groups, routines = [], checks = []) {
+  const groupIds = new Set(groups.map((group) => group.id));
+  return {
+    app: 'notita',
+    schema: 4,
+    exportedAt: new Date().toISOString(),
+    groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
+    notes: notes.map((note) => ({
+      ...note,
+      doneAt: note.status === 'done' ? isoDate(note.doneAt) : null,
+      remindAt: validReminder(note.remindAt) ? note.remindAt : null,
+      remindDone: note.remindDone === true,
+      groupId: groupIds.has(note.groupId) ? note.groupId : null,
+      date: isValidDateKey(note.date) ? note.date : null,
+      status: mediaKinds.includes(note.kind) ? note.status ?? null : null,
+    })),
+    routines,
+    checks,
+  };
+}
+
+export async function exportNotes() {
+  showMessage(ctx.homeMessage, '');
+  try {
+    const [currentNotes, currentGroups, currentRoutines, currentChecks] = await Promise.all([
+      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(),
+    ]);
+    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks);
+    const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
+    const href = URL.createObjectURL(blob);
+    const download = document.createElement('a');
+    const date = new Date(archive.exportedAt);
+    const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
+    download.href = href;
+    download.download = `notita-${localDate.toISOString().slice(0, 10)}.json`;
+    document.body.append(download);
+    download.click();
+    download.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 15_000);
+  } catch {
+    showMessage(ctx.homeMessage, 'Yedek dışa aktarılamadı.');
+  }
+}
+
+export async function importNotes(file) {
+  showMessage(ctx.homeMessage, '');
+  let archive;
+  try {
+    archive = validateImport(JSON.parse(await file.text()));
+  } catch {
+    showMessage(ctx.homeMessage, 'Geçersiz Notita yedeği.');
+    return;
+  }
+  try {
+    await db.mergeArchive(archive);
+    await ctx.reloadAll();
+    if (archive.skipped) showMessage(ctx.homeMessage, `${archive.skipped} geçersiz kayıt atlandı.`);
+    ctx.announce('İçe aktarma tamamlandı.');
+  } catch {
+    showMessage(ctx.homeMessage, 'Yedek içe aktarılamadı.');
+  }
+}

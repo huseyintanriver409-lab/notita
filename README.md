@@ -2,28 +2,38 @@
 
 Kişisel, özel not yakalama ve film/anime/kitap arşivi; bağımlılıksız PWA, veri tamamen cihazda (IndexedDB).
 
+Takvim’de güne not ekleyebilir, Bugün’de hatırlatıcıları ve geçmiş yılların notlarını görebilirsin. Rutin adına dokunarak seri sayılarını açabilir ve son 26 haftanın tiklerini düzenleyebilirsin.
+
 ## Çalıştırma
 
 Klasörde `py -3 -m http.server 8080` ya da `npx serve -l 8080` çalıştır, sonra http://localhost:8080 adresini aç.
 Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 
+Google Takvim’i ••• menüsünden bağla. Google Takvim bağlantısı yayındaki adreste çalışır; localhost’ta çalışmayabilir.
+
 ## Yapı
 
 - `index.html`: giriş sayfası
-- `css/style.css`: stiller
-- `js/app.js`: başlatma
+- `css/style.css`: açılış yolundaki stiller; `css/calendar.css` ve `css/routines.css` ilk ihtiyaçta yüklenir
+- `js/app.js`: başlatma, durum, yönlendirme (açılış yolu)
 - `js/db.js`: IndexedDB katmanı
-- `js/model.js`: veri modeli, link/tür tespiti, içe/dışa aktarma
-- `js/ui.js`: arayüz
+- `js/model.js`: veri modeli, tarih ve hatırlatıcı mantığı, link/tür tespiti
+- `js/ui.js`: ortak arayüz parçaları
+- `js/calendar.js`: Takvim sekmesi ve Bugün'ün Google etkinlikleri (tembel yüklenir)
+- `js/gcal.js`: Google Takvim bağlantısı ve etkinlik önbelleği (calendar.js ile birlikte yüklenir)
+- `js/routines.js`: rutin ayrıntısı ve rutin yönetimi (tembel)
+- `js/editor.js`: not düzenleyici (tembel, açılıştan sonra boşta önceden getirilir)
+- `js/backup.js`: içe/dışa aktarma ve yedek doğrulama (tembel)
+- `tools/perf/bench.mjs`: ağ kısıtlı açılış ölçümü; `tools/e2e/takvim-e2e.mjs`: Chrome ile uçtan uca senaryolar (`node tools/e2e/takvim-e2e.mjs`)
 - `manifest.webmanifest`: PWA tanımı
 - `sw.js`: çevrimdışı önbellek
 - `icons/`: uygulama simgeleri
 
 ## Veri
 
-Her not alanları tek satırda: `id`, `createdAt`, `updatedAt`, `kind` (not | link | tarif | film | anime | kitap), `title`, `text`, `url`, `source`, `rating` (1-5 ya da null), `review`.
+Her not alanları tek satırda: `id`, `createdAt`, `updatedAt`, `kind` (not | link | tarif | film | anime | kitap), `title`, `text`, `url`, `source`, `rating` (1-5 ya da null), `review`, `groupId`, `date` (seçilen gün, `YYYY-MM-DD` ya da null), `status` (todo | done ya da null), `doneAt` (izlendiği/bitirildiği an ya da null), `remindAt` (`YYYY-MM-DD` ya da yerel `YYYY-MM-DDTHH:MM`; ya da null), `remindDone` (boolean).
 
-Dışa aktarma dosyası: `{ app: "notita", schema: 1, exportedAt, notes: [...] }`. İleride asistan bağlayıcısı bu düz JSON'u okuyup yazacak.
+IndexedDB ve JSON yedeği şema 4 kullanır. Yedek notları, grupları, rutinleri ve tikleri içerir. Eski şema 1–3 yedekleri de içe aktarılabilir. Google etkinlikleri cihazda ayrı önbellekte tutulur.
 
 ## Paylaş
 
@@ -31,6 +41,6 @@ Android'de uygulama yüklenince paylaş menüsünde görünür (manifest `share_
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v11`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v19`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

@@ -1,0 +1,20 @@
+.routine-detail-body { overflow-y: auto; padding: 24px var(--right) max(24px, env(safe-area-inset-bottom)) var(--left); }
+#routine-detail-title { overflow-wrap: anywhere; }
+.routine-stats { display: flex; gap: 36px; margin-block: 24px; }
+.routine-stats span { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: .8rem; }
+.routine-stats svg { width: 16px; height: 16px; }
+.routine-stats strong { font: 400 2.3rem var(--serif); }
+#routine-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-block-end: 24px; }
+.routine-week-day { display: grid; place-items: center; gap: 5px; min-height: 48px; padding: 2px; font-size: .8rem; }
+.routine-week-day .routine-mark svg { width: 16px; height: 16px; }
+#routine-heatmap {
+  display: grid;
+  grid-template-columns: repeat(26, minmax(0, 1fr));
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  gap: 3px;
+}
+.heat-cell { width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.heat-cell[data-state="planned"] { background: color-mix(in srgb, var(--text) 24%, transparent); }
+.heat-cell[data-state="checked"] { background: var(--accent); }
+.heat-cell:disabled { visibility: hidden; }

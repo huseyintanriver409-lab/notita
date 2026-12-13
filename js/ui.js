@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=9';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=9';
+import { icon } from './icons.js?v=11';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=11';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -12,28 +12,27 @@ const shortDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'sho
 const longDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', timeZone: 'UTC' });
 const shortWeekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
-const routineDays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-function calendarDay(key) {
+export function dayDate(key) {
   return new Date(`${key}T00:00:00Z`);
 }
 
-function element(tag, className, text) {
+export function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
 }
 
-export function setupIcons() {
-  for (const node of document.querySelectorAll('[data-icon]')) {
+export function setupIcons(root = document) {
+  for (const node of root.querySelectorAll('[data-icon]')) {
     node.insertAdjacentHTML('afterbegin', icon(node.dataset.icon));
   }
 }
 
 const icons = new Map();
 
-function cloneIcon(name) {
+export function cloneIcon(name) {
   if (!icons.has(name)) {
     const template = document.createElement('template');
     template.innerHTML = icon(name);
@@ -73,7 +72,7 @@ function groupColor(node, color) {
   node.dataset.color = groupColors.indexOf(normalizeGroupColor(color));
 }
 
-function dot(color) {
+export function dot(color) {
   const node = element('span', 'group-dot');
   groupColor(node, color);
   node.setAttribute('aria-hidden', 'true');
@@ -106,25 +105,6 @@ export function renderGroupChips(container, groups, selected) {
   container.replaceChildren(...chips, add);
 }
 
-export function renderGroupOptions(container, groups) {
-  container.replaceChildren(...[{ id: '', name: 'Grupsuz' }, ...groups].map((group) => {
-    const label = element('label', 'group-option');
-    const input = element('input');
-    input.type = 'radio';
-    input.name = 'note-group';
-    input.value = group.id;
-    label.append(input, dot(group.color), element('span', '', group.name));
-    return label;
-  }));
-}
-
-export function selectGroup(summary, options, group) {
-  summary.replaceChildren(dot(group?.color), element('span', 'group-label', group?.name ?? 'Grupsuz'));
-  summary.setAttribute('aria-label', `Kayıt grubu: ${group?.name ?? 'Grupsuz'}`);
-  summary.insertAdjacentHTML('beforeend', icon('chevron'));
-  for (const input of options.querySelectorAll('input')) input.checked = input.value === (group?.id ?? '');
-}
-
 export function renderGroupColors(container) {
   const names = groupColorNames;
   container.replaceChildren(...groupColors.map((color, index) => {
@@ -154,7 +134,7 @@ export function updateStatusButton(button, kind, status) {
   button.dataset.status = status ?? '';
 }
 
-function renderStars(container, rating, interactive) {
+export function renderStars(container, rating, interactive) {
   container.replaceChildren(...Array.from({ length: 5 }, (_, index) => {
     const value = index + 1;
     const node = element(interactive ? 'button' : 'span', 'star');
@@ -170,15 +150,6 @@ function renderStars(container, rating, interactive) {
   }));
 }
 
-export function updateRating(container, rating) {
-  if (!container.children.length) renderStars(container, rating, true);
-  for (const star of container.children) {
-    const value = Number(star.dataset.rating);
-    star.classList.toggle('filled', value <= rating);
-    star.setAttribute('aria-pressed', String(rating === value));
-  }
-}
-
 function timeLabel(iso, today) {
   const date = new Date(iso);
   return date.toDateString() === today ? clock.format(date) : calendar.format(date);
@@ -186,7 +157,7 @@ function timeLabel(iso, today) {
 
 function noteCard(note, today, group, layout = 'archive') {
   const row = element('li', 'note-row');
-  const scheduled = isValidDateKey(note.date) ? calendarDay(note.date) : null;
+  const scheduled = isValidDateKey(note.date) ? dayDate(note.date) : null;
   const week = layout === 'week';
   const compact = layout !== 'archive';
   const button = element('button', 'card');
@@ -256,7 +227,7 @@ function noteCard(note, today, group, layout = 'archive') {
 const pages = new WeakMap();
 const pageSize = 50;
 
-function renderCards(list, items, groups, today, layout, reset = false) {
+export function renderCards(list, items, groups, today, layout, reset = false) {
   const backwards = layout === 'archive';
   let page = pages.get(list);
   if (!page) {
@@ -325,7 +296,7 @@ export function renderNotes(list, empty, notes, query, filter, groupMap, groupId
 }
 
 export function renderDayHeader(name, date, key) {
-  const day = calendarDay(key);
+  const day = dayDate(key);
   name.textContent = weekday.format(day);
   date.textContent = longDate.format(day);
   date.dateTime = key;
@@ -349,57 +320,84 @@ export function renderTodayNotes(week, recent, suggested, notes, groups, key) {
 export function renderTodayRoutines(list, routines, checks, date) {
   const checked = groupChecks(checks);
   const rows = routinesForDay(routines, date).map((routine) => {
-    const row = element('li');
-    const button = element('button', 'routine-row');
+    const row = element('li', 'routine-row');
+    const button = element('button', 'routine-toggle');
     button.type = 'button';
     button.dataset.checkRoutine = routine.id;
+    button.setAttribute('aria-label', routine.name);
     button.dataset.date = date;
     button.setAttribute('aria-pressed', String(checked.get(routine.id)?.has(date) ?? false));
     const mark = element('span', 'routine-mark');
     mark.append(cloneIcon('check'));
-    button.append(mark, element('span', 'routine-label', routine.name));
+    button.append(mark);
+    const name = element('button', 'routine-label', routine.name);
+    name.type = 'button';
+    name.dataset.openRoutine = routine.id;
+    row.append(button, name);
     const streak = routineStreak(routine, checked, date);
     if (streak) {
       const badge = element('span', 'routine-streak');
       badge.append(cloneIcon('flame'));
       badge.append(element('span', 'sr-only', 'Seri '), String(streak));
-      button.append(badge);
+      row.append(badge);
     }
-    row.append(button);
     return row;
   });
   list.replaceChildren(...rows);
   list.closest('section').hidden = !rows.length;
 }
 
-export function renderRoutineDays(container) {
-  container.replaceChildren(...routineDays.map((day, index) => {
-    const label = element('label', 'chip day-chip');
-    const input = element('input', 'sr-only');
-    input.type = 'checkbox';
-    input.name = 'days';
-    input.value = (index + 1) % 7;
-    label.append(input, day);
-    return label;
-  }));
-}
-
-export function renderRoutineList(list, routines) {
-  list.replaceChildren(...routines.map((routine) => {
-    const row = element('li');
-    const button = element('button', 'routine-row');
-    button.type = 'button';
-    button.dataset.editRoutine = routine.id;
-    button.append(cloneIcon('edit'));
-    const days = routineDays.filter((_, index) => routine.days.includes((index + 1) % 7));
-    button.append(element('span', 'routine-label', routine.name), element('span', 'routine-days', days.join(' ')));
-    row.append(button);
-    return row;
-  }));
-  list.hidden = !routines.length;
-}
-
 export function showMessage(node, message) {
   node.textContent = message;
   node.hidden = !message;
+}
+
+export function compactRow(symbol, label, note) {
+  const row = element('li', 'compact-row');
+  const body = element(note ? 'button' : 'span', note ? 'compact-body card' : 'compact-body');
+  if (note) {
+    body.type = 'button';
+    body.dataset.id = note.id;
+  }
+  body.append(cloneIcon(symbol), element('span', '', label));
+  row.append(body);
+  return row;
+}
+
+const renderedDue = new WeakMap();
+
+export function renderDue(list, notes) {
+  const previous = renderedDue.get(list);
+  renderedDue.set(list, notes);
+  if (previous?.length === notes.length && notes.every((note, i) => note.id === previous[i].id)) {
+    notes.forEach((note, i) => {
+      if (note.title !== previous[i].title) {
+        list.children[i].querySelector('.compact-body span').textContent = note.title || 'Başlıksız';
+      }
+    });
+    return;
+  }
+  list.hidden = !notes.length;
+  list.replaceChildren(...notes.map(note => {
+    const row = compactRow('bell', note.title || 'Başlıksız', note);
+    row.classList.add('reminder-card');
+    const done = element('button', 'icon-button reminder-done');
+    labelIcon(done, 'check', 'Hatırlatmayı tamamla');
+    const later = element('button', 'reminder-snooze', 'Yarın');
+    later.setAttribute('aria-label', 'Yarına ertele');
+    for (const button of [done, later]) button.dataset.id = note.id;
+    row.append(done, later);
+    return row;
+  }));
+}
+
+export function renderAnniversaries(list, matches) {
+  list.parentElement.hidden = !matches.length;
+  list.replaceChildren(...matches.map(({ note, yearsAgo }) => {
+    const finished = note.status === 'done' && note.doneAt;
+    const row = compactRow(finished ? 'check' : note.kind,
+      yearsAgo + ' yıl önce' + (finished ? ' bitirdin' : '') + ' · ' + (note.title || 'Başlıksız'), note);
+    row.classList.add('anniversary-card');
+    return row;
+  }));
 }

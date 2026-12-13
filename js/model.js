@@ -26,6 +26,64 @@ function calendarDate(key) {
   return new Date(`${key}T00:00:00.000Z`);
 }
 
+export function localDayKey(dateOrIso) {
+  if (isValidDateKey(dateOrIso)) return dateOrIso;
+  if (!(dateOrIso instanceof Date) && typeof dateOrIso !== 'string') return null;
+  const date = new Date(dateOrIso);
+  return Number.isFinite(+date) ? todayKey(date) : null;
+}
+
+export function noteDay(note) {
+  return isValidDateKey(note.date) ? note.date : localDayKey(note.createdAt);
+}
+
+export function calendarDay(note) {
+  return (note.status === 'done' && localDayKey(note.doneAt)) || noteDay(note);
+}
+
+export function onThisDay(notes, todayKey, limit = 3) {
+  if (!isValidDateKey(todayKey)) return [];
+  const year = Number(todayKey.slice(0, 4));
+  const anniversary = todayKey.slice(5);
+  const includeLeapDay = anniversary === '02-28' && !isValidDateKey(`${todayKey.slice(0, 4)}-02-29`);
+  const near = new Set([-1, 0, 1].map((n) => addDays(`2024-${anniversary}`, n)?.slice(5)));
+  const matches = [];
+  for (const note of notes) {
+    // Yerel gün UTC damgasından bir gün sapabilir; ucuz ay-gün süzmesi komşu günleri de geçirir.
+    if (!near.has(note.createdAt?.slice(5, 10)) && !near.has(note.date?.slice(5, 10)) && !near.has(note.doneAt?.slice(5, 10))) continue;
+    const day = calendarDay(note);
+    if (!day) continue;
+    const yearsAgo = year - Number(day.slice(0, 4));
+    if (yearsAgo > 0 && (day.slice(5) === anniversary || (includeLeapDay && day.endsWith('-02-29')))) {
+      matches.push({ note, yearsAgo });
+    }
+  }
+  return firstNotes(matches, limit, (a, b) => a.yearsAgo - b.yearsAgo);
+}
+
+export function validReminder(value) {
+  if (isValidDateKey(value)) return true;
+  return typeof value === 'string' && value.length === 16 && isValidDateKey(value.slice(0, 10))
+    && /^T(?:[01]\d|2[0-3]):[0-5]\d$/u.test(value.slice(10));
+}
+
+export function reminderDue(note, now = new Date()) {
+  if (note.remindDone || !validReminder(note.remindAt)) return false;
+  return note.remindAt.length === 10 ? localDayKey(now) >= note.remindAt
+    : +new Date(now) >= +new Date(note.remindAt);
+}
+
+export function pendingReminders(notes, now = new Date()) {
+  return notes.filter((note) => reminderDue(note, now))
+    .sort((a, b) => a.remindAt.localeCompare(b.remindAt));
+}
+
+export function snoozeTomorrow(note, now = new Date()) {
+  if (!validReminder(note.remindAt)) return note;
+  const tomorrow = addDays(localDayKey(now), 1);
+  return { ...note, remindAt: tomorrow + note.remindAt.slice(10), remindDone: false };
+}
+
 export function isValidDateKey(s) {
   if (typeof s !== 'string' || s.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/u.test(s)) return false;
   const date = calendarDate(s);
@@ -40,7 +98,7 @@ export function addDays(key, n) {
   return date.toISOString().slice(0, 10);
 }
 
-function normalizeDays(days) {
+export function normalizeDays(days) {
   const normalized = Array.isArray(days) ? weekdays.filter((day) => days.includes(day)) : [];
   return normalized.length ? normalized : [...weekdays];
 }
@@ -220,12 +278,21 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     review: '',
     groupId: null,
     date: null,
+    doneAt: null,
+    remindAt: null,
+    remindDone: false,
     status: mediaKinds.includes(detected.kind) ? 'todo' : null,
   };
 }
 
 export function nextStatus(status) {
   return status === 'todo' ? 'done' : 'todo';
+}
+
+export function statusFields(note, status) {
+  if (status !== 'done') return { status, doneAt: null };
+  const doneAt = note.status === 'done' ? note.doneAt ?? null : new Date().toISOString();
+  return { status, doneAt };
 }
 
 export function nextUpdatedAt(updatedAt) {
@@ -250,118 +317,4 @@ export function combineShare(params) {
     parts.push(url);
   }
   return parts.join('\n');
-}
-
-function isoDate(value) {
-  if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.exec(value.trim());
-  if (!match) return null;
-  const [, year, month, day] = match;
-  const date = new Date(value.trim());
-  if (!Number.isFinite(+date) || !isValidDateKey(`${year}-${month}-${day}`)) return null;
-  return date.toISOString();
-}
-
-function normalizeNote(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const id = typeof value.id === 'string' ? value.id.trim() : '';
-  const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : '';
-  const createdAt = isoDate(value.createdAt);
-  const updatedAt = isoDate(value.updatedAt);
-  if (!id || !kinds.includes(kind) || !createdAt || !updatedAt || updatedAt < createdAt) return null;
-
-  const text = typeof value.text === 'string' ? value.text : '';
-  const url = normalizeUrl(value.url);
-  const title = typeof value.title === 'string' ? value.title.trim() : '';
-  const rating = typeof value.rating === 'string' && /^[1-5]$/u.test(value.rating.trim())
-    ? Number(value.rating) : value.rating;
-  return {
-    id, createdAt, updatedAt, kind,
-    title: title || detectNote(text).title || urlDomain(url),
-    text,
-    url,
-    source: sourceFor(url),
-    rating: mediaKinds.includes(kind) && Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
-    review: typeof value.review === 'string' ? value.review : '',
-  };
-}
-
-function normalizeGroup(value) {
-  const id = typeof value?.id === 'string' ? value.id.trim() : '';
-  const name = typeof value?.name === 'string' ? value.name.trim() : '';
-  const createdAt = isoDate(value?.createdAt);
-  if (!id || !name || !createdAt) return null;
-  const updatedAt = isoDate(value?.updatedAt) ?? createdAt;
-  const color = normalizeGroupColor(value.color);
-  return { id, name, color, createdAt, updatedAt };
-}
-
-function normalizeRoutine(value) {
-  const id = typeof value?.id === 'string' ? value.id.trim() : '';
-  const name = typeof value?.name === 'string' ? value.name.trim() : '';
-  const createdAt = isoDate(value?.createdAt);
-  const updatedAt = isoDate(value?.updatedAt);
-  const days = value?.days;
-  if (!id || !name || !createdAt || !updatedAt || updatedAt < createdAt
-      || !Array.isArray(days) || !days.every((day) => weekdays.includes(day))) return null;
-  return { id, name, days: normalizeDays(days), createdAt, updatedAt };
-}
-
-function normalizeCheck(value, routineIds) {
-  const routineId = typeof value?.routineId === 'string' ? value.routineId.trim() : '';
-  return routineIds.has(routineId) && isValidDateKey(value.date) ? { routineId, date: value.date } : null;
-}
-
-export function validateImport(value) {
-  if (value?.app !== 'notita' || ![1, 2, 3].includes(value.schema) || !Array.isArray(value.notes)
-      || (value.schema >= 2 && !Array.isArray(value.groups))
-      || (value.schema === 3 && (!Array.isArray(value.routines) || !Array.isArray(value.checks)))) {
-    throw new Error('Geçersiz Notita yedeği.');
-  }
-  const legacy = value.schema === 1;
-  const incomingGroups = legacy ? [] : value.groups;
-  const groups = incomingGroups.map(normalizeGroup).filter(Boolean);
-  const groupIds = new Set(groups.map((group) => group.id));
-  const hasRoutines = value.schema === 3;
-  const incomingRoutines = hasRoutines ? value.routines : [];
-  const incomingChecks = hasRoutines ? value.checks : [];
-  const routines = incomingRoutines.map(normalizeRoutine).filter(Boolean);
-  const routineIds = new Set(routines.map((routine) => routine.id));
-  const checks = incomingChecks.map((check) => normalizeCheck(check, routineIds)).filter(Boolean);
-  const notes = [];
-  for (const incoming of value.notes) {
-    const note = normalizeNote(incoming);
-    if (!note) continue;
-    const groupId = typeof incoming.groupId === 'string' ? incoming.groupId.trim() : null;
-    note.groupId = !legacy && groupIds.has(groupId) ? groupId : null;
-    note.date = hasRoutines && isValidDateKey(incoming.date) ? incoming.date : null;
-    note.status = null;
-    if (mediaKinds.includes(note.kind)) {
-      note.status = !legacy && ['todo', 'done'].includes(incoming.status)
-        ? incoming.status
-        : (note.rating === null ? 'todo' : 'done');
-    }
-    notes.push(note);
-  }
-  const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
-    + incomingRoutines.length - routines.length + incomingChecks.length - checks.length;
-  return { notes, groups, routines, checks, skipped };
-}
-
-export function makeExport(notes, groups, routines = [], checks = []) {
-  const groupIds = new Set(groups.map((group) => group.id));
-  return {
-    app: 'notita',
-    schema: 3,
-    exportedAt: new Date().toISOString(),
-    groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
-    notes: notes.map((note) => ({
-      ...note,
-      groupId: groupIds.has(note.groupId) ? note.groupId : null,
-      date: isValidDateKey(note.date) ? note.date : null,
-      status: mediaKinds.includes(note.kind) ? note.status ?? null : null,
-    })),
-    routines,
-    checks,
-  };
 }

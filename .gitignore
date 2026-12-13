@@ -3,3 +3,4 @@ aktarim/
 tools/perf/out/
 .claude/
 node_modules/
+tools/e2e/out/
