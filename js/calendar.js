@@ -1,6 +1,6 @@
-import * as gcal from './gcal.js?v=12';
-import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=12';
-import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=12';
+import * as gcal from './gcal.js?v=13';
+import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=13';
+import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=13';
 
 const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fullDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full', timeZone: 'UTC' });
@@ -255,7 +255,7 @@ export function init(context) {
   feed.innerHTML = markup;
   setupIcons(feed);
   grid = byId('calendar-grid');
-  byId('gcal-refresh').addEventListener('click', () => gcal.hasToken() ? update() : authorize(''));
+  byId('gcal-refresh').addEventListener('click', () => gcal.hasToken() ? update() : authorize(gcal.needsConsent() ? 'consent' : ''));
   byId('calendar-month').addEventListener('click', () => selectDay(todayKey()));
   byId('calendar-prev').addEventListener('click', () => moveMonth(-1));
   byId('calendar-next').addEventListener('click', () => moveMonth(1));

@@ -1,9 +1,9 @@
-const CACHE = 'notita-v20';
+const CACHE = 'notita-v21';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './', './index.html', './css/style.css?v=12',
-  './js/app.js?v=12', './js/db.js?v=12', './js/model.js?v=12', './js/ui.js?v=12', './js/icons.js?v=12', './js/gcal.js?v=12', './js/calendar.js?v=12', './js/routines.js?v=12', './js/backup.js?v=12', './js/editor.js?v=12',
-  './css/calendar.css?v=12', './css/routines.css?v=12',
+  './', './index.html', './css/style.css?v=13',
+  './js/app.js?v=13', './js/db.js?v=13', './js/model.js?v=13', './js/ui.js?v=13', './js/icons.js?v=13', './js/gcal.js?v=13', './js/calendar.js?v=13', './js/routines.js?v=13', './js/backup.js?v=13', './js/editor.js?v=13',
+  './css/calendar.css?v=13', './css/routines.css?v=13',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

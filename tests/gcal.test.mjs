@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   authorizeGoogle, cachedGoogleDay, disconnectGoogle, hasToken, isConnected,
-  loadGoogleMonth, spreadGoogleEvents,
+  loadGoogleMonth, needsConsent, spreadGoogleEvents,
 } from '../js/gcal.js';
 
 const allDay = (date, end, summary = 'Gezi') => ({ start: { date }, end: { date: end }, summary });
@@ -120,7 +120,11 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
   assert.equal(await authorizeGoogle('consent'), true);
   assert.equal(promptUsed, 'consent');
   assert.deepEqual(await cachedGoogleDay('2026-01-14'), []);
-  fetch.mock.mockImplementation(async () => ({ ok: false, status: 403 }));
+  const forbidden = reason => ({ ok: false, status: 403, clone: () => ({
+    json: async () => ({ error: { errors: [{ reason }] } }),
+  }) });
+  // A rate limit keeps the token; only a permission error asks for consent again.
+  fetch.mock.mockImplementation(async () => forbidden('rateLimitExceeded'));
   const switchedRows = [];
   assert.equal(await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => switchedRows.push(rows)), true);
   assert.deepEqual(switchedRows, [[]]);
@@ -130,6 +134,14 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
   });
   await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => switchedRows.push(rows));
   assert.deepEqual(switchedRows.at(-1).map(row => row.title), ['Yeni hesap']);
+  assert.equal(needsConsent(), false);
+  Date.now.mock.mockImplementation(() => later + 16 * 60 * 1000);
+  fetch.mock.mockImplementation(async () => forbidden('insufficientPermissions'));
+  assert.equal(await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', () => {}), true);
+  assert.equal(hasToken(), false);
+  assert.equal(needsConsent(), true);
+  assert.equal(await authorizeGoogle('consent'), true);
+  assert.equal(needsConsent(), false);
   await disconnectGoogle();
   assert.equal(revoked, 'second-account-token');
   assert.equal(isConnected(), false);

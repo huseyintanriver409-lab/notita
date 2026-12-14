@@ -1,5 +1,5 @@
-import { getGcal, putGcal, clearGcal } from './db.js?v=12';
-import { addDays, isValidDateKey, localDayKey } from './model.js?v=12';
+import { getGcal, putGcal, clearGcal } from './db.js?v=13';
+import { addDays, isValidDateKey, localDayKey } from './model.js?v=13';
 
 const clientId = '680474357315-tc6glk62rcpg0662397lnbjjmuccsa35.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/calendar.events.readonly';
@@ -14,6 +14,7 @@ let authorization;
 let session = 0;
 let activeMonth;
 let cacheOwner;
+let consentNeeded = false;
 const ownerKey = 'notita.gcal.owner';
 const storedOwner = () => { try { return localStorage.getItem(ownerKey) || undefined; } catch { return undefined; } };
 
@@ -72,6 +73,7 @@ async function requestToken(prompt, started) {
       if (session !== started) return false;
     }
     try { localStorage.setItem(flag, '1'); } catch { /* connection lasts this session */ }
+    consentNeeded = false;
     token = { value: response.access_token, expiresAt: Date.now() + duration * 1000 };
     return true;
   } catch { return false; }
@@ -177,6 +179,11 @@ async function fetchEvents(firstDay, lastDay, credential, signal) {
     });
     if (signal.aborted) return;
     if (response.status === 401 && token === credential) token = undefined;
+    if (response.status === 403 && token === credential && !(await rateLimited(response))) {
+      // Permission was withdrawn or narrowed: only a fresh consent can fix it.
+      token = undefined;
+      consentNeeded = true;
+    }
     if (!response.ok) throw new Error('Google Takvim HTTP ' + response.status);
     const body = await response.json();
     if (signal.aborted) return;
@@ -186,6 +193,18 @@ async function fetchEvents(firstDay, lastDay, credential, signal) {
     page = body.nextPageToken;
   } while (page);
   return events;
+}
+
+async function rateLimited(response) {
+  try {
+    const body = await response.clone().json();
+    const reason = body?.error?.errors?.[0]?.reason ?? '';
+    return /rateLimit|quota/iu.test(reason);
+  } catch { return false; }
+}
+
+export function needsConsent() {
+  return consentNeeded;
 }
 
 export async function loadGoogleMonth(month, firstDay, lastDay, onRows) {

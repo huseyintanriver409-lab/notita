@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt } from './model.js?v=12';
+import { mediaKinds, nextUpdatedAt } from './model.js?v=13';
 
 let connection;
 

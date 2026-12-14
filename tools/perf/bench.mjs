@@ -141,7 +141,7 @@ function instrument(base) {
   history.replaceState({ notitaTab: 'archive' }, '');
   const b = window.bench = { longTasks: 0 };
   new PerformanceObserver(list => {
-    for (const e of list.getEntries()) b.lcp = e.startTime;
+    for (const e of list.getEntries()) { b.lcp = e.startTime; b.lcpEl = e.element ? e.element.tagName + '.' + e.element.className + (e.element.closest('[id]') ? '#' + e.element.closest('[id]').id : '') + ' ' + Math.round(e.size) : 'none'; }
   }).observe({ type: 'largest-contentful-paint', buffered: true });
   new PerformanceObserver(list => {
     for (const e of list.getEntries()) b.longTasks += e.duration;
@@ -229,7 +229,7 @@ async function measure(send, targets, n, rate, repeat, row) {
       const nav = performance.getEntriesByType('navigation')[0];
       if (!!document.querySelector('#notes .card') !== `+Boolean(n)+`) throw Error('Unexpected archive state');
       return { fcp:performance.getEntriesByName('first-contentful-paint')[0]?.startTime,
-        lcp:bench.lcp, list:bench.list, longTasks:bench.longTasks,
+        lcp:bench.lcp, lcpEl:bench.lcpEl, list:bench.list, longTasks:bench.longTasks,
         dcl:nav.domContentLoadedEventEnd, load:nav.loadEventEnd,
         sw:nav.workerStart > 0, online:navigator.onLine };
     })()`);
@@ -241,6 +241,7 @@ async function measure(send, targets, n, rate, repeat, row) {
     if (phase !== 'cold' && !data.sw) throw Error('Navigation bypassed SW');
     row[phase+'FCP'] = data.fcp ?? 'ERR';
     if (phase !== 'offline') row[phase+'LCP'] = data.lcp ?? 'ERR';
+    if (phase === 'cold') row.lcpEl = data.lcpEl;
     if (phase === 'cold') {
       if (data.sw) throw Error('Unexpected warm navigation');
       Object.assign(row,{ list:data.list, longTasks:data.longTasks, DCL:data.dcl, load:data.load,
@@ -284,7 +285,7 @@ async function measure(send, targets, n, rate, repeat, row) {
     const t=performance.now();el.click();await bench.paint();return performance.now()-t})()`);
   await shot('archive');
   await safely('idb', async () => {
-    row.idb = await ev(`(async()=>{const {listNotes}=await import('/js/db.js?v=12');
+    row.idb = await ev(`(async()=>{const {listNotes}=await import('/js/db.js?v=13');
       const t=performance.now();const notes=await listNotes();if(notes.length!==`+n+`) throw Error('Seed count');
       return performance.now()-t})()`);
   });
