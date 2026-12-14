@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=23';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=23';
+import { icon } from './icons.js?v=24';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=24';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -107,7 +107,8 @@ export function renderGroupChips(container, groups, selected) {
 
 export function renderGroupColors(container) {
   const names = groupColorNames;
-  container.replaceChildren(...groupColors.map((color, index) => {
+  container.replaceChildren(...groupColorOrder.map((index) => {
+    const color = groupColors[index];
     const label = element('label', 'color-option');
     label.title = names[index];
     const input = element('input', 'sr-only');

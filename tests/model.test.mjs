@@ -7,7 +7,7 @@ import {
 import test from 'node:test';
 import { upgradeSteps } from '../js/db.js';
 import {
-  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, createRoutine, isValidDateKey, recentNotes, routinesForDay, routineStreak, suggestions, todayKey, nextUpdatedAt, upcomingNotes, localDayKey, noteDay, calendarDay, onThisDay, reminderDue, pendingReminders, snoozeTomorrow, statusFields,
+  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, groupColors, groupColorNames, groupColorOrder, createRoutine, isValidDateKey, recentNotes, routinesForDay, routineStreak, suggestions, todayKey, nextUpdatedAt, upcomingNotes, localDayKey, noteDay, calendarDay, onThisDay, reminderDue, pendingReminders, snoozeTomorrow, statusFields,
 } from '../js/model.js';
 
 const stamp = '2024-02-20T12:00:00.000Z';
@@ -210,6 +210,10 @@ test('eski grup rengi ayni siradaki Margin rengine gecer', () => {
   assert.equal(normalizeGroupColor('#A78BFA'), '#E2553F');
   assert.equal(normalizeGroupColor('#3E8E5E'), '#3E8E5E');
   assert.equal(normalizeGroupColor('yok'), '#1F4FE0');
+  assert.equal(normalizeGroupColor('#8E2A3B'), '#8E2A3B');
+  assert.equal(groupColors.length, groupColorNames.length);
+  assert.deepEqual([...groupColorOrder].sort((a, b) => a - b), groupColors.map((_, i) => i));
+  assert.deepEqual(groupColors.slice(0, 7), ['#1F4FE0', '#E2553F', '#3E8E5E', '#405140', '#D7A850', '#D9682B', '#2A2A2A']);
 });
 
 test('grouped check dates preserve streaks across routines and duplicate checks', () => {

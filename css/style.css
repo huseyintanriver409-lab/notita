@@ -52,6 +52,40 @@
 [data-theme="dark"] [data-color="4"] { --group-color: #E9C46A; }
 [data-theme="dark"] [data-color="5"] { --group-color: #F89560; }
 [data-theme="dark"] [data-color="6"] { --group-color: #D8D2C4; }
+[data-color="7"] { --group-color: #23336B; }
+[data-color="8"] { --group-color: #3F7CC4; }
+[data-color="9"] { --group-color: #5A7A8C; }
+[data-color="10"] { --group-color: #2F7F86; }
+[data-color="11"] { --group-color: #4F9A80; }
+[data-color="12"] { --group-color: #7A7F3A; }
+[data-color="13"] { --group-color: #B97C14; }
+[data-color="14"] { --group-color: #B5502F; }
+[data-color="15"] { --group-color: #8E2A3B; }
+[data-color="16"] { --group-color: #C9567A; }
+[data-color="17"] { --group-color: #C27A89; }
+[data-color="18"] { --group-color: #6E3A6B; }
+[data-color="19"] { --group-color: #8A78B8; }
+[data-color="20"] { --group-color: #5B3FA8; }
+[data-color="21"] { --group-color: #7A5236; }
+[data-color="22"] { --group-color: #8C8579; }
+[data-color="23"] { --group-color: #4B4F57; }
+[data-theme="dark"] [data-color="7"] { --group-color: #8FA3E8; }
+[data-theme="dark"] [data-color="8"] { --group-color: #86B4EA; }
+[data-theme="dark"] [data-color="9"] { --group-color: #A3BCC9; }
+[data-theme="dark"] [data-color="10"] { --group-color: #7CC6CC; }
+[data-theme="dark"] [data-color="11"] { --group-color: #8ED3B9; }
+[data-theme="dark"] [data-color="12"] { --group-color: #C2C681; }
+[data-theme="dark"] [data-color="13"] { --group-color: #E5AE50; }
+[data-theme="dark"] [data-color="14"] { --group-color: #E08A6A; }
+[data-theme="dark"] [data-color="15"] { --group-color: #D9788A; }
+[data-theme="dark"] [data-color="16"] { --group-color: #E893AE; }
+[data-theme="dark"] [data-color="17"] { --group-color: #EDB3BE; }
+[data-theme="dark"] [data-color="18"] { --group-color: #C08ABD; }
+[data-theme="dark"] [data-color="19"] { --group-color: #B9ABE2; }
+[data-theme="dark"] [data-color="20"] { --group-color: #A08CE6; }
+[data-theme="dark"] [data-color="21"] { --group-color: #C49A7A; }
+[data-theme="dark"] [data-color="22"] { --group-color: #BDB6A9; }
+[data-theme="dark"] [data-color="23"] { --group-color: #A9AEB8; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
@@ -564,7 +598,7 @@ dialog::backdrop { background: rgb(17 20 19 / 58%); }
 .dialog-actions .accent { border-color: var(--accent); }
 #group-dialog { width: min(320px, calc(100% - 32px)); }
 #group-delete { margin-inline-end: auto; }
-.group-colors { display: flex; flex-wrap: wrap; gap: 3px; margin-block: 12px; }
+.group-colors { display: grid; grid-template-columns: repeat(6, 44px); justify-content: space-between; gap: 3px; margin-block: 12px; }
 .color-option {
   display: grid;
   width: 44px;
