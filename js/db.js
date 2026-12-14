@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=20';
+import { mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=21';
 
 let connection;
 
