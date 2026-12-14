@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=21';
+import { archivesEqual, checkKey, mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=22';
 
 let connection;
 
@@ -8,6 +8,7 @@ const migrations = [
   [{ name: 'routines', keyPath: 'id' },
     { name: 'checks', keyPath: ['routineId', 'date'], indexes: ['routineId', 'date'] }],
   [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }, { name: 'gcal', keyPath: 'key' }],
+  [{ name: 'deleted', keyPath: ['store', 'id'] }],
 ];
 
 export function upgradeSteps(oldVersion) {
@@ -17,7 +18,7 @@ export function upgradeSteps(oldVersion) {
 function openDatabase() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open('notita', 4);
+      const request = indexedDB.open('notita', 5);
       request.onupgradeneeded = ({ oldVersion }) => {
         for (const { name, keyPath, indexes = [] } of upgradeSteps(oldVersion)) {
           const store = request.result.objectStoreNames.contains(name)
@@ -73,11 +74,16 @@ async function transaction(stores, mode, work) {
 }
 
 function withNotes(mode, work) {
-  const stores = mode === 'readwrite' ? ['notes', 'groups'] : 'notes';
+  const stores = mode === 'readwrite' ? ['notes', 'groups', 'deleted'] : 'notes';
   return transaction(stores, mode, (tx, finish) => work(tx.objectStore('notes'), finish, tx));
 }
 
+function markDeleted(tx, store, id, deletedAt = new Date().toISOString()) {
+  tx.objectStore('deleted').put({ store, id, deletedAt });
+}
+
 function writeNote(tx, note, method = 'put') {
+  tx.objectStore('deleted').delete(['notes', note.id]);
   const store = tx.objectStore('notes');
   if (note.groupId == null) {
     store[method](note);
@@ -153,16 +159,19 @@ export function updateNote(previous, note) {
 }
 
 export function deleteNote(id) {
-  return withNotes('readwrite', (store, finish) => {
+  return withNotes('readwrite', (store, finish, tx) => {
     const request = store.get(id);
     request.onsuccess = () => {
-      if (request.result) store.delete(id);
+      if (request.result) {
+        store.delete(id);
+        markDeleted(tx, 'notes', id);
+      }
       finish(request.result);
     };
   });
 }
 
-function mergeLatest(store, records, timestamp, write) {
+function mergeLatest(store, records, timestamp, write, fresh = (record) => record) {
   // Records saved before updatedAt existed (old groups) fall back to createdAt.
   const stamp = (record) => record[timestamp] ?? record.createdAt;
   const latest = new Map();
@@ -174,7 +183,8 @@ function mergeLatest(store, records, timestamp, write) {
     const request = store.get(record.id);
     request.onsuccess = () => {
       const previous = request.result;
-      if (!previous || stamp(record) > stamp(previous)) write(record);
+      if (!previous) write(fresh(record));
+      else if (stamp(record) > stamp(previous)) write(record);
     };
   }
 }
@@ -184,7 +194,7 @@ export function mergeNotes(notes, tx) {
     active.objectStore('notes'), notes, 'updatedAt', (note) => writeNote(active, note),
   );
   if (tx) return merge(tx);
-  return transaction(['notes', 'groups'], 'readwrite', merge);
+  return transaction(['notes', 'groups', 'deleted'], 'readwrite', merge);
 }
 
 // Eski Google Takvim önbelleği; depo şema sürümü değişmesin diye duruyor.
@@ -208,6 +218,7 @@ export function deleteGroup(id) {
     const detached = [];
     finish(detached);
     tx.objectStore('groups').delete(id);
+    markDeleted(tx, 'groups', id);
     const request = store.openCursor();
     request.onsuccess = () => {
       const cursor = request.result;
@@ -226,10 +237,13 @@ export function deleteGroup(id) {
 export function mergeGroups(groups, tx) {
   const merge = (active) => {
     const store = active.objectStore('groups');
-    mergeLatest(store, groups, 'updatedAt', (group) => store.put(group));
+    mergeLatest(store, groups, 'updatedAt', (group) => {
+      store.put(group);
+      active.objectStore('deleted').delete(['groups', group.id]);
+    });
   };
   if (tx) return merge(tx);
-  return transaction('groups', 'readwrite', merge);
+  return transaction(['groups', 'deleted'], 'readwrite', merge);
 }
 
 export function listRoutines() {
@@ -244,14 +258,19 @@ export function putRoutine(routine) {
 }
 
 export function deleteRoutine(id) {
-  return transaction(['routines', 'checks'], 'readwrite', (tx, finish) => {
+  return transaction(['routines', 'checks', 'deleted'], 'readwrite', (tx, finish) => {
     const routines = tx.objectStore('routines');
     const checks = tx.objectStore('checks');
     const routine = routines.get(id);
     routines.delete(id);
+    const deletedAt = new Date().toISOString();
+    markDeleted(tx, 'routines', id, deletedAt);
     const request = checks.index('routineId').getAll(id);
     request.onsuccess = () => {
-      for (const check of request.result) checks.delete([id, check.date]);
+      for (const check of request.result) {
+        checks.delete([id, check.date]);
+        markDeleted(tx, 'checks', checkKey(id, check.date), deletedAt);
+      }
       finish({ routine: routine.result, checks: request.result });
     };
   });
@@ -259,11 +278,15 @@ export function deleteRoutine(id) {
 
 export function restoreRoutine({ routine, checks }) {
   if (!routine) return Promise.resolve();
-  return transaction(['routines', 'checks'], 'readwrite', (tx) => {
+  return transaction(['routines', 'checks', 'deleted'], 'readwrite', (tx) => {
     const store = tx.objectStore('routines');
     mergeLatest(store, [routine], 'updatedAt', (record) => store.put(record));
     const checkStore = tx.objectStore('checks');
-    for (const check of checks) checkStore.put(check);
+    tx.objectStore('deleted').delete(['routines', routine.id]);
+    for (const check of checks) {
+      checkStore.put(check);
+      tx.objectStore('deleted').delete(['checks', checkKey(check.routineId, check.date)]);
+    }
   });
 }
 
@@ -275,8 +298,114 @@ export function listChecks(routineId) {
   });
 }
 
+const recordStores = ['groups', 'routines', 'notes', 'checks'];
+const archiveStores = [...recordStores, 'deleted'];
+
+export function listDeleted() {
+  return transaction('deleted', 'readonly', (tx, finish) => {
+    const request = tx.objectStore('deleted').getAll();
+    request.onsuccess = () => finish(request.result);
+  });
+}
+
+function readStores(tx, ready) {
+  const archive = {};
+  let pending = archiveStores.length;
+  for (const name of archiveStores) {
+    const request = tx.objectStore(name).getAll();
+    request.onsuccess = () => {
+      archive[name] = name === 'notes' ? request.result.map(normalizeNote) : request.result;
+      if (--pending === 0) ready(archive);
+    };
+  }
+}
+
+export function readArchive() {
+  return transaction(archiveStores, 'readonly', readStores);
+}
+
+function recordMap(archive, store) {
+  return new Map((archive?.[store] ?? []).map(row => [
+    store === 'checks' ? checkKey(row.routineId, row.date) : row.id, row,
+  ]));
+}
+
+function markMap(archive, store) {
+  return new Map((archive?.deleted ?? []).filter(mark => mark.store === store).map(mark => [mark.id, mark]));
+}
+
+function sameRow(store, a, b) {
+  return a === b || (!!a && !!b && archivesEqual({ [store]: [a] }, { [store]: [b] }));
+}
+
+// Önce ebeveynleri uygula. Arşiv okunduktan sonra yapılmış yerel silme ve
+// geri almaları eski bir eşitleme sonucuyla tersine çevirmemek için base kullanılır.
+export function replaceArchive(merged, base) {
+  return transaction(archiveStores, 'readwrite', (tx, finish) => readStores(tx, current => {
+    const surviving = {};
+    let changed = false;
+    for (const name of recordStores) {
+      const store = tx.objectStore(name);
+      const before = recordMap(base, name);
+      const local = recordMap(current, name);
+      const incoming = recordMap(merged, name);
+      const oldMarks = markMap(base, name);
+      const localMarks = markMap(current, name);
+      const incomingMarks = markMap(merged, name);
+      const checks = name === 'checks';
+      const stamp = row => {
+        const time = Date.parse(checks ? row?.checkedAt : row?.updatedAt ?? row?.createdAt);
+        return Number.isFinite(time) ? time : -Infinity;
+      };
+      for (const id of new Set([...incoming.keys(), ...incomingMarks.keys(), ...localMarks.keys()])) {
+        const present = local.get(id);
+        const candidate = incoming.get(id);
+        const localMark = localMarks.get(id);
+        const oldMark = oldMarks.get(id);
+        let mark = incomingMarks.get(id);
+        if (mark && oldMark && !localMark && present
+            && Date.parse(mark.deletedAt) <= Date.parse(oldMark.deletedAt)) mark = undefined;
+        if (localMark && (mark || !sameRow('deleted', localMark, oldMark))
+            && (!mark || Date.parse(localMark.deletedAt) > Date.parse(mark.deletedAt))) mark = localMark;
+
+        let row = present;
+        const previous = before.get(id);
+        const deletedSinceRead = previous && !present && stamp(candidate) <= stamp(previous);
+        if (candidate && !deletedSinceRead
+            && (stamp(candidate) > stamp(present)
+              || (stamp(candidate) === stamp(present) && sameRow(name, present, before.get(id))))) {
+          row = candidate;
+        }
+        if (row && mark) {
+          const time = Date.parse(mark.deletedAt);
+          if (time > stamp(row) || (checks && time === stamp(row))) row = undefined;
+          else mark = undefined;
+        }
+        if (row && name === 'notes' && row.groupId != null && !surviving.groups.has(row.groupId)) {
+          row = { ...row, groupId: null };
+        }
+        if (row && checks && !surviving.routines.has(row.routineId)) row = undefined;
+        if (!sameRow(name, row, present)) {
+          if (row) store.put(row);
+          else store.delete(checks ? [present.routineId, present.date] : id);
+          changed = true;
+        }
+        if (row) local.set(id, row);
+        else local.delete(id);
+        if (!sameRow('deleted', mark, localMark)) {
+          if (mark) tx.objectStore('deleted').put(mark);
+          else tx.objectStore('deleted').delete([name, id]);
+          changed = true;
+        }
+      }
+      surviving[name] = local;
+    }
+    finish(changed);
+  }));
+}
+
 export function toggleCheck(routineId, date) {
-  return transaction(['routines', 'checks'], 'readwrite', (tx, finish) => {
+  return transaction(['routines', 'checks', 'deleted'], 'readwrite', (tx, finish) => {
     const routine = tx.objectStore('routines').getKey(routineId);
     const checks = tx.objectStore('checks');
     const key = [routineId, date];
@@ -284,9 +413,11 @@ export function toggleCheck(routineId, date) {
     request.onsuccess = () => {
       if (request.result !== undefined) {
         checks.delete(key);
+        markDeleted(tx, 'checks', checkKey(routineId, date));
         finish(false);
       } else if (routine.result !== undefined) {
-        checks.add({ routineId, date });
+        checks.add({ routineId, date, checkedAt: new Date().toISOString() });
+        tx.objectStore('deleted').delete(['checks', checkKey(routineId, date)]);
         finish(true);
       } else {
         finish(false);
@@ -295,13 +426,31 @@ export function toggleCheck(routineId, date) {
   });
 }
 
-export function mergeArchive({ notes, groups, routines = [], checks = [] }) {
-  return transaction(['notes', 'groups', 'routines', 'checks'], 'readwrite', (tx) => {
-    mergeGroups(groups, tx);
-    mergeNotes(notes, tx);
+export function mergeArchive({ notes, groups, routines = [], checks = [] }, at = new Date().toISOString()) {
+  // İçe aktarmayla yerelde olmayan bir kayıt gelirse damgası içe aktarma anına çekilir;
+  // yoksa Drive'daki daha yeni silme izi onu bir sonraki eşitlemede yeniden siler.
+  const fresh = (record) => ((record.updatedAt ?? record.createdAt) < at ? { ...record, updatedAt: at } : record);
+  return transaction(['notes', 'groups', 'routines', 'checks', 'deleted'], 'readwrite', (tx) => {
+    const groupStore = tx.objectStore('groups');
+    mergeLatest(groupStore, groups, 'updatedAt', (group) => {
+      groupStore.put(group);
+      tx.objectStore('deleted').delete(['groups', group.id]);
+    }, fresh);
+    mergeLatest(tx.objectStore('notes'), notes, 'updatedAt', (note) => writeNote(tx, note), fresh);
     const store = tx.objectStore('routines');
-    mergeLatest(store, routines, 'updatedAt', (routine) => store.put(routine));
+    mergeLatest(store, routines, 'updatedAt', (routine) => {
+      store.put(routine);
+      tx.objectStore('deleted').delete(['routines', routine.id]);
+    }, fresh);
     const checkStore = tx.objectStore('checks');
-    for (const check of checks) checkStore.put(check);
+    for (const check of checks) {
+      // Eski yedekte checkedAt yoksa var olan tikin damgasını koru; yeni gelen tik içe aktarma anını alır.
+      const request = checkStore.get([check.routineId, check.date]);
+      request.onsuccess = () => {
+        if (!request.result) checkStore.put((check.checkedAt ?? '') < at ? { ...check, checkedAt: at } : check);
+        else if ((check.checkedAt ?? '') > (request.result.checkedAt ?? '')) checkStore.put(check);
+        tx.objectStore('deleted').delete(['checks', checkKey(check.routineId, check.date)]);
+      };
+    }
   });
 }

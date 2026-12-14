@@ -163,6 +163,9 @@ h1 {
   white-space: nowrap;
 }
 
+#sync-status { margin: 4px 9px; color: var(--muted); font-size: .82rem; max-width: 24ch; }
+#sync-status:empty { display: none; }
+.menu { max-height: 75dvh; overflow-y: auto; }
 .menu svg { width: 18px; height: 18px; color: var(--muted); }
 .menu button[aria-pressed="true"] svg { color: var(--accent); }
 .search-row { padding: 2px var(--right) 4px var(--left); }

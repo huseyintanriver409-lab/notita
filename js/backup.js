@@ -1,9 +1,9 @@
-import * as db from './db.js?v=21';
+import * as db from './db.js?v=22';
 import {
   detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
   sourceFor, urlDomain, validReminder,
-} from './model.js?v=21';
-import { showMessage } from './ui.js?v=21';
+} from './model.js?v=22';
+import { showMessage } from './ui.js?v=22';
 
 let ctx;
 
@@ -137,6 +137,20 @@ export function makeExport(notes, groups, routines = [], checks = []) {
   };
 }
 
+export function downloadArchive(archive, prefix = 'notita') {
+  const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
+  const href = URL.createObjectURL(blob);
+  const download = document.createElement('a');
+  const date = new Date(archive.exportedAt);
+  const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
+  download.href = href;
+  download.download = `${prefix}-${localDate.toISOString().slice(0, 10)}.json`;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 15_000);
+}
+
 export async function exportNotes() {
   showMessage(ctx.homeMessage, '');
   try {
@@ -144,17 +158,7 @@ export async function exportNotes() {
       db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(),
     ]);
     const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks);
-    const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
-    const href = URL.createObjectURL(blob);
-    const download = document.createElement('a');
-    const date = new Date(archive.exportedAt);
-    const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
-    download.href = href;
-    download.download = `notita-${localDate.toISOString().slice(0, 10)}.json`;
-    document.body.append(download);
-    download.click();
-    download.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 15_000);
+    downloadArchive(archive);
   } catch {
     showMessage(ctx.homeMessage, 'Yedek dışa aktarılamadı.');
   }
@@ -171,6 +175,7 @@ export async function importNotes(file) {
   }
   try {
     await db.mergeArchive(archive);
+    ctx.scheduleSync();
     await ctx.reloadAll();
     if (archive.skipped) showMessage(ctx.homeMessage, `${archive.skipped} geçersiz kayıt atlandı.`);
     ctx.announce('İçe aktarma tamamlandı.');

@@ -1,11 +1,11 @@
-import * as db from './db.js?v=21';
-import { icon } from './icons.js?v=21';
+import * as db from './db.js?v=22';
+import { icon } from './icons.js?v=22';
 import {
   detectNote, isValidDateKey, mediaKinds, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=21';
+} from './model.js?v=22';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=21';
+} from './ui.js?v=22';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -215,6 +215,7 @@ async function submit(event) {
   showMessage(detailMessage, '');
   try {
     const updated = await db.updateNote(original, note);
+    if (updated) ctx.scheduleSync();
     await ctx.refreshNote(draft.original.id);
     if (session !== draft) return;
     if (updated) {
@@ -242,6 +243,7 @@ async function confirmDelete() {
   deleteButton.disabled = true;
   try {
     const removed = await db.deleteNote(draft.original.id);
+    if (removed) ctx.scheduleSync();
     if (removed) ctx.offerUndo({ note: removed });
     await ctx.refreshNote(draft.original.id);
     if (session === draft) ctx.closeDetail();

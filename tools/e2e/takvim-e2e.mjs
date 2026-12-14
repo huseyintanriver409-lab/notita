@@ -4,7 +4,7 @@
 //        E2E_ONLY=1,4,8 (yalnız bu senaryolar).
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -406,6 +406,7 @@ async function withTab(opts, work) {
   const profile = await mkdtemp(path.join(scratch, 'notita-e2e-profile-'));
   const args = ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run',
     '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--no-proxy-server'];
+  if (process.env.E2E_RESTRICTED === '1') args.push('--disable-gpu', '--no-sandbox');
   if (!useFonts) args.push('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost');
   args.push('about:blank');
   const proc = spawn(binaries[0], args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
@@ -444,8 +445,9 @@ async function withTab(opts, work) {
       tab.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
     });
     await tab.send('Page.enable'); await tab.send('Runtime.enable'); await tab.send('Log.enable'); await tab.send('Network.enable');
-    await tab.send('Network.setBlockedURLs', { urls: useFonts ? ['https://accounts.google.com/*']
-      : ['https://fonts.googleapis.com/*', 'https://fonts.gstatic.com/*', 'https://accounts.google.com/*'] });
+    const blockedURLs = useFonts ? [] : ['https://fonts.googleapis.com/*', 'https://fonts.gstatic.com/*'];
+    if (!fetchHandler) blockedURLs.push('https://accounts.google.com/*');
+    await tab.send('Network.setBlockedURLs', { urls: blockedURLs });
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
     await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await tab.send('Emulation.setScrollbarsHidden', { hidden: true });
@@ -477,12 +479,12 @@ const noteById = (dump, id) => dump.stores.notes.rows.find(n => n.id === id);
 // ---------------------------------------------------------------- ana akış
 await mkdir(shotsDir, { recursive: true });
 if (!binaries.length) throw Error('Chrome / Edge bulunamadı');
-await prepareOld();
+if (!only || only.has(1)) await prepareOld();
 const { server, origin } = await startServer();
 console.error('Sunucu', origin, '| eski sürüm', oldDir);
 
-// 1 ---------------------------------------------------------------- v3 -> v4 yükseltme
-await scenario(1, 'v3→v4 yükseltme (gerçek v3 verisi)', async t => {
+// 1 ---------------------------------------------------------------- v3 -> v5 yükseltme
+await scenario(1, 'v3→v5 yükseltme (gerçek v3 verisi)', async t => {
   const v3 = {
     app: 'notita', schema: 3, exportedAt: '2026-12-12T09:00:00.000Z',
     groups: groupsData,
@@ -523,11 +525,14 @@ await scenario(1, 'v3→v4 yükseltme (gerçek v3 verisi)', async t => {
     // Yeni uygulamaya geç
     await tab.openApp('/');
     const dump = await tab.dump();
-    t.eq(dump.version, 4, 'yeni uygulama IndexedDB sürümü');
+    t.eq(dump.version, 5, 'yeni uygulama IndexedDB sürümü');
     t.eq([dump.stores.notes.rows.length, dump.stores.routines.rows.length, dump.stores.checks.rows.length, dump.stores.groups.rows.length],
       [5, 1, 3, 2], 'yükseltme sonrası kayıt sayıları');
     for (const idx of ['createdAt', 'doneAt', 'remindAt']) t.ok(dump.stores.notes.indexes.includes(idx), `notes.${idx} indeksi yok`);
     t.ok('gcal' in dump.stores && dump.stores.gcal.keyPath === 'key', 'gcal deposu (keyPath key) yok');
+    t.eq(dump.stores.deleted?.keyPath, ['store', 'id'], 'silinen kayıtların bileşik anahtarı');
+    t.eq(dump.stores.deleted?.rows, [], 'yükseltmede sahte silme oluşmaz');
+    for (const store of ['groups', 'checks', 'routines']) t.eq(dump.stores[store].rows, oldDump.stores[store].rows, store + ' kayıtları korunur');
     // veri kaybı yok: eski kayıtların alanları aynen duruyor
     const byId = new Map(dump.stores.notes.rows.map(n => [n.id, n]));
     let drift = 0;
@@ -587,7 +592,7 @@ await scenario(1, 'v3→v4 yükseltme (gerçek v3 verisi)', async t => {
     await tab.tap(S.todayTab);
     await tab.until(`!document.getElementById('today').hidden`);
     t.ok((await tab.texts('#today-routines .routine-label')).includes('Yürüyüş'), 'rutin Bugün’de görünmeli');
-    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→4');
+    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→5');
   });
 });
 
@@ -1013,6 +1018,159 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
     await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedilip kapanmalı');
     t.eq(noteById(await tab.dump(), 'eStand').event, null, 'tarihsiz not etkinlik değil');
     t.ok(await tab.ev(`document.documentElement.scrollWidth <= innerWidth`), 'yatay sayfa taşması');
+  });
+});
+
+// 10 --------------------------------------------------------------- İki bağımsız cihaz, ortak appDataFolder.
+await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevrimdışı kullanım', async t => {
+  let remote, version = 0, offline = false;
+  let beforeMediaResponse;
+  const traffic = [];
+  const gis = `window.google = { accounts: { oauth2: {
+    initTokenClient: config => ({requestAccessToken: () => config.callback({access_token:'fake-token', expires_in:3600})}),
+    hasGrantedAllScopes: () => true, revoke: () => {}
+  }}};`;
+  const opts = { origin, fetchPatterns: [
+    { urlPattern: 'https://accounts.google.com/*' }, { urlPattern: 'https://www.googleapis.com/*' },
+  ], fetchHandler: async ({ requestId, request }, tab) => {
+    const url = new URL(request.url);
+    const meta = () => ({ id: 'shared', version: String(version), modifiedTime: new Date(epoch + version).toISOString() });
+    const respond = (body, type = 'application/json', status = 200) => tab.send('Fetch.fulfillRequest', {
+      requestId, responseCode: status, responseHeaders: [
+        { name: 'Content-Type', value: type }, { name: 'Access-Control-Allow-Origin', value: '*' },
+        { name: 'Access-Control-Allow-Headers', value: 'authorization,content-type,if-match' },
+        { name: 'Access-Control-Allow-Methods', value: 'GET,POST,PATCH,OPTIONS' },
+      ], body: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)).toString('base64'),
+    });
+    traffic.push([request.method, url.pathname]);
+    if (url.hostname === 'accounts.google.com') return respond(gis, 'application/javascript');
+    if (offline) return tab.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+    if (request.method === 'OPTIONS') return respond('');
+    if (url.pathname.endsWith('/about')) return respond({ user: { emailAddress: 'test@example.com' } });
+    if (request.headers.Authorization !== 'Bearer fake-token' && request.headers.authorization !== 'Bearer fake-token') return respond({}, 'application/json', 401);
+    if (request.method === 'GET' && url.pathname.endsWith('/files')) return respond({ files: remote ? [meta()] : [] });
+    if (request.method === 'GET' && url.searchParams.get('alt') === 'media' && remote) {
+      const snapshot = structuredClone(remote);
+      const hook = beforeMediaResponse;
+      beforeMediaResponse = undefined;
+      if (hook) await hook();
+      return respond(snapshot);
+    }
+    if (request.method === 'POST' && !remote) {
+      const parts = request.postData.split('\r\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line));
+      if (parts[0]?.name !== 'notita.json' || parts[0]?.parents?.[0] !== 'appDataFolder') return respond({}, 'application/json', 400);
+      remote = parts[1];
+    } else if (request.method === 'PATCH' && remote) remote = JSON.parse(request.postData);
+    else return respond({}, 'application/json', 404);
+    version++;
+    return respond(meta());
+  }};
+  const status = "document.querySelector('#sync-status')?.textContent";
+  const synced = tab => tab.until(status + "?.includes('Eşitlendi')", 8000, 'eşitleme tamamlandı');
+  const click = (tab, id) => tab.ev(`document.querySelector(${JSON.stringify(id)}).click()`);
+  const sync = async tab => {
+    await click(tab, '#sync-now');
+    await synced(tab);
+  };
+  const dbCall = (tab, expr) => tab.ev(`(async () => {
+    const db = await import(performance.getEntriesByType('resource').find(e => /\\/js\\/db\\.js/.test(e.name)).name);
+    return ${expr};
+  })()`);
+  const row = async (tab, id) => noteById(await tab.dump(), id);
+  const edit = (tab, id, title, time) => dbCall(tab, `(async () => {
+    const n = await db.getNote(${JSON.stringify(id)});
+    return db.updateNote(n, {...n, title:${JSON.stringify(title)}, updatedAt:${JSON.stringify(time)}});
+  })()`);
+  const setup = async tab => {
+    await tab.goto(origin + '/css/style.css');
+    await tab.ev("localStorage.setItem('notita.sync.clientId','fake-client-id')");
+    await tab.openApp();
+    await tab.tap('#menu-toggle');
+    await tab.until("document.querySelector('#sync-connect') && !document.querySelector('#sync-connect').disabled");
+    await click(tab, '#sync-connect');
+    await synced(tab);
+  };
+  await withTab(opts, async a => {
+    await a.openApp();
+    await a.tap('#menu-toggle');
+    await click(a, '#sync-connect');
+    await a.until(status + "?.includes('Kurulum bekliyor')");
+    t.eq(traffic.length, 0, 'istemci kimliği yokken GIS ve Drive isteği yok');
+    await a.seed({ notes: [], groups: [], routines: mainSeed().routines, checks: [] });
+    const directory = await mkdtemp(path.join(scratch, 'backup-'));
+    try {
+      await a.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
+      await setup(a);
+      let backup;
+      for (let i = 0; i < 50 && !backup; i++) {
+        const files = await readdir(directory);
+        const file = files.find(name => name.endsWith('.json'));
+        if (file) backup = JSON.parse(await readFile(path.join(directory, file), 'utf8'));
+        else await delay(100);
+      }
+      t.eq(backup?.routines?.map(r => r.id), ['r1','r2'], 'ilk eşitleme öncesi indirilen JSON yerel rutinleri içerir');
+      await withTab(opts, async b => {
+        await b.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+        await setup(b);
+        const n = N('shared-note', { createdAt: '2026-12-11T08:00:00.000Z', title: 'A kaydı' });
+        t.ok(await dbCall(a, `db.addIfMissing(${JSON.stringify(n)})`), 'A not oluşturdu');
+        await sync(a); await sync(b);
+        t.eq((await row(b,n.id))?.title, n.title, 'B yeni notu aldı');
+        t.ok(await edit(b,n.id,'B düzenledi','2026-12-11T09:00:00.000Z'), 'B notu değiştirdi');
+        await sync(b); await sync(a);
+        t.eq((await row(a,n.id))?.title, 'B düzenledi', 'A B düzenlemesini aldı');
+        await edit(a,n.id,'A son','2026-12-11T11:00:00.000Z');
+        await edit(b,n.id,'B önce','2026-12-11T10:00:00.000Z');
+        await sync(a); await sync(b); await sync(a);
+        t.eq([(await row(a,n.id))?.title,(await row(b,n.id))?.title], ['A son','A son'], 'çatışmada zaman damgası daha yeni olan sürüm kazanır');
+        await dbCall(a, "db.deleteNote('shared-note')");
+        await sync(a); await sync(b); await sync(a);
+        t.ok(!await row(b,n.id) && !remote.notes.some(note => note.id === n.id), 'silme sonrasında B ve Drive’da kayıt yok');
+        const checked = async tab => (await tab.dump()).stores.checks.rows.some(c => c.routineId === 'r1' && c.date === today);
+        await dbCall(a, `db.toggleCheck('r1','${today}')`);
+        await sync(a); await sync(b);
+        t.ok(await checked(b), 'B rutin tikini aldı');
+        await b.ev('window.__advanceDay()');
+        await dbCall(b, `db.toggleCheck('r1','${today}')`);
+        await sync(b); await sync(a);
+        t.ok(!await checked(a), 'A rutin tikinin kaldırılmasını aldı');
+        const stale = structuredClone(remote);
+        remote = { schema: 4, notes: 'hatalı' };
+        await click(a, '#sync-now');
+        await a.until(status + "?.includes('Eşitlenemedi')");
+        t.eq(remote, { schema: 4, notes: 'hatalı' }, 'bozuk uzak dosyanın üstüne yazılmaz');
+        t.eq((await a.dump()).stores.routines.rows.length, 2, 'bozuk dosyada yerel rutinler korunur');
+        remote = stale;
+        const first = N('pending', { createdAt: '2026-12-10T09:00:00.000Z', title: 'Bekleyen yazım' });
+        const concurrent = N('concurrent', { createdAt: '2026-12-10T09:00:00.000Z', title: 'Yerel eşzamanlı' });
+        const fromRemote = N('remote-new', { createdAt: '2026-12-10T09:00:00.000Z', title: 'Yeni uzak sürüm' });
+        await dbCall(a, `db.addIfMissing(${JSON.stringify(first)})`);
+        beforeMediaResponse = async () => {
+          await dbCall(a, `db.addIfMissing(${JSON.stringify(concurrent)})`);
+          remote.notes.push(fromRemote);
+          remote.rev++;
+          version++;
+        };
+        await sync(a);
+        t.ok(await row(a, concurrent.id), 'Drive yanıtı beklenirken yapılan yerel kayıt korunur');
+        t.ok(await row(a, fromRemote.id), 'değişen Drive sürümü yeniden okunur');
+        await sync(a); await sync(b);
+        t.ok(await row(b, concurrent.id) && await row(b, fromRemote.id), 'iki eşzamanlı yazım B’ye ulaşır');
+        offline = true;
+        expectedErrors.push(/ERR_INTERNET_DISCONNECTED.*www\.googleapis\.com/);
+        try {
+          await click(a, '#sync-now');
+          await a.until(status + "?.includes('Çevrimdışı, bekliyor')");
+          await click(a, '#capture-toggle');
+          await a.type('#capture-text', 'Çevrimdışı kayıt');
+          await click(a, '#send');
+          await a.until("document.querySelector('#capture-text').value === ''");
+          t.ok((await a.dump()).stores.notes.rows.some(note => note.title === 'Çevrimdışı kayıt'), 'ağ hatasında uygulama not kaydeder');
+        } finally { offline = false; expectedErrors.pop(); }
+        await click(a, '#sync-off');
+        t.eq(await a.ev("JSON.parse(localStorage.getItem('notita.sync')).enabled"), false, 'eşitleme kapatıldı');
+      });
+    } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });
 

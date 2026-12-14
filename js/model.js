@@ -1,4 +1,96 @@
 export const kinds = ['not', 'link', 'tarif', 'film', 'anime', 'kitap'];
+
+const archiveStores = ['notes', 'groups', 'routines', 'checks'];
+
+export function checkKey(routineId, date) {
+  return `${routineId}|${date}`;
+}
+
+function rows(archive, store) {
+  return Array.isArray(archive?.[store]) ? archive[store] : [];
+}
+
+function compareKeys(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function archiveTime(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : -Infinity;
+}
+
+export function mergeArchives(local, remote, now = new Date()) {
+  const result = { notes: [], groups: [], routines: [], checks: [], deleted: [] };
+  const cutoff = +now - 90 * 86_400_000;
+  const marks = new Map(archiveStores.map(store => [store, new Map()]));
+  for (let mark of [...rows(local, 'deleted'), ...rows(remote, 'deleted')]) {
+    const byId = marks.get(mark?.store);
+    if (!byId || typeof mark.id !== 'string' || !mark.id.trim()) continue;
+    if (typeof mark.deletedAt !== 'string' || !isValidDateKey(mark.deletedAt.slice(0, 10))) continue;
+    const clock = mark.deletedAt.slice(10);
+    if (clock && !/^T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/u.test(clock)) continue;
+    let time = archiveTime(mark.deletedAt);
+    if (time < cutoff) continue;
+    // Saati ileri bir cihazın izi sonraki her düzenlemeyi silmesin: gelecek tarih şimdiye çekilir.
+    if (time > +now + 600_000) {
+      time = +now;
+      mark = { ...mark, deletedAt: new Date(time).toISOString() };
+    }
+    const previous = byId.get(mark.id);
+    if (!previous || time > Date.parse(previous.deletedAt)
+        || (time === Date.parse(previous.deletedAt) && mark.deletedAt < previous.deletedAt)) {
+      byId.set(mark.id, mark);
+    }
+  }
+  for (const store of archiveStores) {
+    const checks = store === 'checks';
+    const latest = new Map();
+    const stamp = row => archiveTime(checks ? row.checkedAt : row.updatedAt ?? row.createdAt);
+    for (const row of [...rows(local, store), ...rows(remote, store)]) {
+      const id = checks ? checkKey(row.routineId, row.date) : row.id;
+      const previous = latest.get(id);
+      if (!previous || stamp(row) > stamp(previous)) latest.set(id, row);
+    }
+    for (const [id, row] of latest) {
+      const mark = marks.get(store).get(id);
+      if (mark) {
+        const time = Date.parse(mark.deletedAt);
+        if (time > stamp(row) || (checks && time === stamp(row))) continue;
+        marks.get(store).delete(id);
+      }
+      result[store].push(row);
+    }
+    result[store].sort(checks
+      ? (a, b) => compareKeys(a.routineId, b.routineId) || compareKeys(a.date, b.date)
+      : (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || compareKeys(a.id, b.id));
+    for (const mark of marks.get(store).values()) result.deleted.push(mark);
+  }
+  const groups = new Set(result.groups.map(group => group.id));
+  result.notes = result.notes.map(note => note.groupId != null && !groups.has(note.groupId)
+    ? { ...note, groupId: null } : note);
+  const routines = new Set(result.routines.map(routine => routine.id));
+  result.checks = result.checks.filter(check => routines.has(check.routineId));
+  result.deleted.sort((a, b) => compareKeys(a.store, b.store) || compareKeys(a.id, b.id));
+  return result;
+}
+
+// Arşiv JSON'unda nesne alanlarının sırası önemsiz, kayıt içindeki dizilerin sırası önemlidir.
+function canonicalRow(row) {
+  return JSON.stringify(row, (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+  });
+}
+
+export function archivesEqual(a, b) {
+  return [...archiveStores, 'deleted'].every(store => {
+    const left = rows(a, store);
+    const right = rows(b, store);
+    if (left.length !== right.length) return false;
+    const sorted = right.map(canonicalRow).sort();
+    return left.map(canonicalRow).sort().every((row, index) => row === sorted[index]);
+  });
+}
 export const mediaKinds = ['film', 'anime', 'kitap'];
 // Margin paleti: mavi, mercan, yeşil, orman, hardal, turuncu, mürekkep.
 export const groupColors = ['#1F4FE0', '#E2553F', '#3E8E5E', '#405140', '#D7A850', '#D9682B', '#2A2A2A'];

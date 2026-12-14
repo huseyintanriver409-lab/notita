@@ -1,15 +1,15 @@
-import * as db from './db.js?v=21';
+import * as db from './db.js?v=22';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, mediaKinds, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=21';
+} from './model.js?v=22';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=21';
+} from './ui.js?v=22';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -92,17 +92,19 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=21'),
-  routines: () => import('./routines.js?v=21'),
-  backup: () => import('./backup.js?v=21'),
-  editor: () => import('./editor.js?v=21'),
-  inbox: () => import('./inbox.js?v=21'),
+  calendar: () => import('./calendar.js?v=22'),
+  routines: () => import('./routines.js?v=22'),
+  backup: () => import('./backup.js?v=22'),
+  editor: () => import('./editor.js?v=22'),
+  sync: () => import('./sync.js?v=22'),
+  inbox: () => import('./inbox.js?v=22'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=21', routines: './css/routines.css?v=21', inbox: './css/inbox.css?v=21' };
+const styleFiles = { calendar: './css/calendar.css?v=22', routines: './css/routines.css?v=22', inbox: './css/inbox.css?v=22' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
 const lazyContext = {
+  scheduleSync,
   homeMessage,
   day: () => day,
   ready: () => ready,
@@ -384,10 +386,58 @@ function toggleSearch(open) {
   }
 }
 
+function syncEnabled() {
+  try { return JSON.parse(localStorage.getItem('notita.sync'))?.enabled === true; }
+  catch { return false; }
+}
+
+function scheduleSync() {
+  if (syncEnabled()) loadModule('sync').then(mod => mod.schedule()).catch(() => {});
+}
+
+const syncConnect = byId('sync-connect');
+const syncNow = byId('sync-now');
+const syncOff = byId('sync-off');
+const syncStatus = byId('sync-status');
+let syncSubscribed = false;
+let preparing = false;
+
+function renderSync({ enabled, text, code }) {
+  const reconnect = enabled && code === 'auth';
+  syncConnect.hidden = enabled && !reconnect;
+  syncConnect.disabled = preparing;
+  syncConnect.querySelector('span').textContent = reconnect ? 'Yeniden bağlan' : 'Google Drive ile eşitle';
+  syncNow.hidden = !enabled || reconnect;
+  syncOff.hidden = !enabled;
+  syncStatus.textContent = text;
+}
+
+async function prepareSyncMenu() {
+  if (preparing) return;
+  preparing = true;
+  syncConnect.disabled = true;
+  try {
+    const mod = await loadModule('sync');
+    if (!syncSubscribed) {
+      mod.subscribe(renderSync);
+      syncSubscribed = true;
+    }
+    await mod.prepare();
+  } catch {
+    syncStatus.textContent = 'Eşitleme yüklenemedi. Menüyü yeniden açın.';
+  } finally {
+    preparing = false;
+    syncConnect.disabled = !mods.sync;
+  }
+}
+
 function toggleMenu(open, restoreFocus = false) {
   menu.hidden = !open;
   menuToggle.setAttribute('aria-expanded', String(open));
-  if (open) menu.querySelector('button').focus();
+  if (open) {
+    menu.querySelector('button').focus();
+    prepareSyncMenu();
+  }
   if (restoreFocus) menuToggle.focus();
 }
 
@@ -555,7 +605,7 @@ async function receiveShare() {
     // Keep the same ID if the page reloads between the database commit and URL cleanup.
     history.replaceState({ notitaShareId: id }, '');
     // Acelede paylaşılan bağlantı Gelen kutusuna düşer; gruplama sonra yapılır.
-    await db.addIfMissing({ ...createNote(incoming, 'all', id), inbox: true });
+    if (await db.addIfMissing({ ...createNote(incoming, 'all', id), inbox: true })) scheduleSync();
   }
   address.search = '';
   history.replaceState(null, '', address);
@@ -573,7 +623,7 @@ function clearUndo() {
 
 function offerUndo(item) {
   clearUndo();
-  pendingUndo = item;
+  pendingUndo = { ...item, offeredAt: new Date().toISOString() };
   undoBar.hidden = false;
   undoTimer = setTimeout(clearUndo, 5200);
 }
@@ -595,7 +645,7 @@ async function submitCapture(event) {
     const timeRange = captureEvent;
     if (captureDay && (timeRange || captureDay !== todayKey())) note.date = captureDay;
     if (timeRange) note.event = timeRange;
-    await db.addIfMissing(note);
+    if (await db.addIfMissing(note)) scheduleSync();
     if (timeRange && captureEvent === timeRange) toggleCapture(false);
     if (capture.value === draft) capture.value = '';
     await refreshNote(note.id, true);
@@ -617,6 +667,7 @@ async function toggleCardStatus(button, note) {
   const source = button.closest('ul');
   try {
     const updated = await db.updateNote(note, changed);
+    if (updated) scheduleSync();
     await refreshNote(note.id);
     if (restoreFocus && document.activeElement === document.body && !home.hidden && activeFeed().contains(source)) {
       const replacement = findCard(source, '.card-status', note.id);
@@ -658,6 +709,7 @@ async function changeGroup(action, focusId, errorMessage) {
   showMessage(groupMessage, '');
   try {
     await action();
+    scheduleSync();
     await refreshGroups();
     mods.calendar?.invalidate();
     drawNotes(true);
@@ -713,6 +765,7 @@ async function checkRoutine(button) {
   showMessage(message, '');
   try {
     const checked = await db.toggleCheck(id, date);
+    scheduleSync();
     checks = checks.filter(check => check.routineId !== id || check.date !== date);
     if (checked) checks.push({ routineId: id, date });
     const open = mods.routines?.session;
@@ -741,23 +794,32 @@ async function checkRoutine(button) {
 async function restoreDeleted() {
   if (!pendingUndo || undoButton.disabled) return;
   const item = pendingUndo;
+  const restoredAt = stamp => nextUpdatedAt(stamp > item.offeredAt ? stamp : item.offeredAt);
   undoButton.disabled = true;
   clearTimeout(undoTimer);
   try {
     if (item.routine) {
-      await db.restoreRoutine(item.routine);
+      const { routine, checks } = item.routine;
+      await db.restoreRoutine({
+        routine: { ...routine, updatedAt: restoredAt(routine.updatedAt) },
+        checks: checks.map(check => ({ ...check, checkedAt: restoredAt(check.checkedAt) })),
+      });
+      scheduleSync();
       await refreshRoutines();
       announce('Rutin geri yüklendi.');
     } else if (item.group) {
-      await db.mergeGroups([item.group]);
+      await db.mergeGroups([{ ...item.group, updatedAt: restoredAt(item.group.updatedAt) }]);
+      scheduleSync();
       await Promise.all(item.detached.map((note) => db.updateNote(note, {
         ...note, groupId: item.group.id, updatedAt: nextUpdatedAt(note.updatedAt),
       })));
+      scheduleSync();
       await refreshGroups();
       await refresh();
       announce('Grup geri yüklendi.');
     } else {
-      const restored = await db.addIfMissing(item.note);
+      const restored = await db.addIfMissing({ ...item.note, updatedAt: restoredAt(item.note.updatedAt) });
+      if (restored) scheduleSync();
       await refreshNote(item.note.id);
       announce(restored ? 'Kayıt geri yüklendi.' : 'Kayıt zaten arşivde.');
     }
@@ -809,6 +871,7 @@ async function changeReminder(button) {
   try {
     const changed = button.matches('.reminder-done') ? { ...note, remindDone: true } : snoozeTomorrow(note);
     const saved = await db.updateNote(note, { ...changed, updatedAt: nextUpdatedAt(note.updatedAt) });
+    if (saved) scheduleSync();
     await refreshNote(note.id);
     if (!saved) showMessage(homeMessage, 'Kayıt değişti. Tekrar deneyin.');
   } catch {
@@ -950,6 +1013,9 @@ function attachEvents() {
     toggleMenu(false, true);
     importFile.click();
   });
+  syncConnect.addEventListener('click', () => mods.sync?.connect());
+  syncNow.addEventListener('click', () => mods.sync?.syncNow());
+  syncOff.addEventListener('click', () => mods.sync?.disconnect());
   importFile.addEventListener('change', importNotes);
   home.addEventListener('click', (event) => {
     const statusButton = event.target.closest('.card-status');
@@ -1004,6 +1070,7 @@ async function init() {
     mods.calendar?.draw();
     syncRoute();
     forgetGoogle();
+    if (syncEnabled()) whenIdle(() => loadModule('sync').then(mod => mod.syncNow()).catch(() => {}));
     // Düzenleyici sık açılır: yükleme tamamlandıktan sonra boşta önceden getirilir.
     const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);
     if (document.readyState === 'complete') warm();
