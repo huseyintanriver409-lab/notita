@@ -471,7 +471,7 @@ async function withTab(opts, work) {
 }
 
 const monthLabel = async tab => (await tab.q(S.calMonth))?.trim();
-const dotsOf = (tab, day) => tab.ev(`[...document.querySelectorAll(${JSON.stringify(S.cell(day) + ' .calendar-dot')})].map(d => d.className.replace('calendar-dot ', ''))`);
+const dotsOf = (tab, day) => tab.ev(`[...document.querySelectorAll(${JSON.stringify(S.cell(day) + ' .calendar-dot')})].map(d => d.className.replace('calendar-dot ', '') + (d.dataset.color ? ':' + d.dataset.color : ''))`);
 const noteById = (dump, id) => dump.stores.notes.rows.find(n => n.id === id);
 
 // ---------------------------------------------------------------- ana akış
@@ -589,7 +589,7 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     t.eq(await monthLabel(tab), 'Aralık 2026', 'başlığa dokununca bugüne dönüş');
     t.eq(await tab.ev(`document.querySelector('#calendar-grid [aria-pressed="true"]').dataset.day`), today, 'dönüşte bugün seçili');
     // noktalar
-    t.eq(await dotsOf(tab, '2026-12-05'), ['dot-reminders', 'dot-notes', 'dot-checks'], '5 Aralık noktaları (hatırlatıcı, not, rutin)');
+    t.eq(await dotsOf(tab, '2026-12-05'), ['dot-reminders', 'dot-notes:2', 'dot-checks'], '5 Aralık: grupsuz hatırlatıcı ile grupsuz not tek nötr nokta, Çalışma notu yeşil, rutin');
     t.eq(await dotsOf(tab, '2026-12-02'), [], '2 Aralık noktasız');
     const label = await tab.ev(`document.querySelector('${S.cell('2026-12-05')}').getAttribute('aria-label')`);
     t.ok(['not', 'rutin tiki', 'hatırlatıcı'].every(kind => label.includes(kind)), 'hücre içerik türlerini bildirir');
@@ -722,7 +722,7 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     t.eq(await badge(), 1, 'ertelemeden sonra rozet = 1');
     await tab.tap(S.calTab);
     await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
-    t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-reminders'), 'yarının hücresinde hatırlatıcı noktası');
+    t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-reminders:0'), 'yarının hücresinde Keşif (mavi) hatırlatıcı noktası');
     await tab.tap(S.cell('2026-12-14'));
     t.ok((await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].map(b => b.getAttribute('aria-label'))`)).some(x => x.startsWith('09:00') && x.includes('Bugünkü not')), 'yarının şeridinde hatırlatıcı');
     t.ok((await dotsOf(tab, today)).includes('dot-reminders'), 'bugünün hücresinde gelecek saatli hatırlatıcı noktası (18:00)');
@@ -811,7 +811,7 @@ await scenario(6, 'Rutin ayrıntısı: seri, 7 gün, ısı haritası, tik', asyn
       return id;
     })()`);
     t.eq(clickedRoute, 'r1', 'rutin rotası tıklama sırasında kaydedilir');
-    await tab.ev("import('./js/routines.js?v=17').then(() => true)");
+    await tab.ev("import('./js/routines.js?v=18').then(() => true)");
     t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Arşiv rotasını korur');
     await tab.tap(S.todayTab);
     await tab.tap('#today-routines [data-open-routine="r1"]');
@@ -944,7 +944,9 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
     t.eq(await tab.ev(`document.querySelector('#calendar-timeline .timeline-slot:last-child').dataset.time`), '23:00', '23:30’a uzanan etkinlik için 23:00 satırı');
     t.ok(await tab.ev(`!!document.querySelector('#calendar-timeline .timeline-now')`), 'bugünde şu an çizgisi');
     t.ok(await tab.ev(`document.querySelector('#calendar-timeline [data-id="eReview"]').dataset.color === '2'`), 'grup rengi bloğa geçer');
-    t.ok((await dotsOf(tab, today))[0] === 'dot-events', 'bugünün hücresinde etkinlik çizgisi ilk sırada');
+    const todayDots = await dotsOf(tab, today);
+    t.ok(todayDots[0].startsWith('dot-events'), 'bugünün hücresinde etkinlik çizgisi ilk sırada: ' + todayDots);
+    t.eq(todayDots.filter(d => d.startsWith('dot-events')).sort(), ['dot-events', 'dot-events:2'], 'grupsuz ve Çalışma etkinlikleri iki renkli çizgi, aynı renk tekrarlanmaz');
     t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-events'), 'yarının hücresinde etkinlik çizgisi');
     t.ok(!(await tab.texts(S.calNotes + ' .card-title')).some(x => x.includes('toplantı')), 'etkinlik not kartı olarak tekrar etmez');
     t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Bozuk aralık'), 'geçersiz aralıklı not sıradan not olarak kalır');

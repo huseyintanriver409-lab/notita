@@ -1,5 +1,5 @@
-import { addDays, calendarDay, dayEvents, isValidDateKey, normalizeEvent, todayKey } from './model.js?v=17';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=17';
+import { addDays, calendarDay, dayEvents, isValidDateKey, normalizeEvent, todayKey } from './model.js?v=18';
+import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=18';
 
 const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fullDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full', timeZone: 'UTC' });
@@ -157,6 +157,27 @@ function renderTimeline(day, items, groups) {
   drawNowLine(first);
 }
 
+// Hücre işaretleri kaydın grup rengini taşır: etkinlik uzun çizgi, not ve hatırlatıcı nokta,
+// rutin tiki yeşil nokta. Aynı biçim ve renk bir kez çizilir, en fazla 3 işaret.
+function cellMarks(entry, groups) {
+  if (!entry) return [];
+  const marks = new Map();
+  for (const kind of ['events', 'reminders', 'notes']) {
+    const shape = kind === 'events' ? 'line' : 'dot';
+    for (const note of entry[kind]) {
+      const color = groups.get(note.groupId)?.color || '';
+      if (!marks.has(`${shape}|${color}`)) marks.set(`${shape}|${color}`, { kind, color });
+    }
+  }
+  const list = [...marks.values()].slice(0, entry.checks.length ? 2 : 3);  // rutin tiki için yer ayrılır
+  if (entry.checks.length) list.push({ kind: 'checks', color: '' });
+  return list.map(({ kind, color }) => {
+    const mark = element('i', 'calendar-dot dot-' + kind);
+    groupColor(mark, color);
+    return mark;
+  });
+}
+
 function renderCalendar(cells, days, selected, today, groups) {
   const date = dayDate(selected);
   byId('calendar-month').textContent = monthName.format(date);
@@ -172,7 +193,7 @@ function renderCalendar(cells, days, selected, today, groups) {
     const dots = element('span', 'cell-dots');
     const dotKinds = ['events', 'reminders', 'notes', 'checks'].filter(kind => entry?.[kind].length);
     button.setAttribute('aria-label', [fullDate.format(dayDate(key)), ...dotKinds.map(kind => contentLabels[kind])].join(', '));
-    for (const kind of dotKinds.slice(0, 3)) dots.append(element('i', 'calendar-dot dot-' + kind));
+    dots.append(...cellMarks(entry, groups));
     button.append(dots);
     return button;
   }));

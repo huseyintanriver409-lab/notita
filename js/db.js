@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt, normalizeEvent } from './model.js?v=17';
+import { mediaKinds, nextUpdatedAt, normalizeEvent } from './model.js?v=18';
 
 let connection;
 
