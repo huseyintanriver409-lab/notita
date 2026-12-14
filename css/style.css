@@ -387,8 +387,8 @@ h1 {
 
 .card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
 .card-domain { color: var(--accent); font-size: .76rem; overflow-wrap: anywhere; }
-.card-stars { display: inline-flex; gap: 2px; }
-.card-stars svg { width: 12px; height: 12px; }
+.card-score { display: inline-flex; align-items: baseline; gap: 1px; color: var(--muted); font-size: .75rem; }
+.card-score strong { color: var(--accent); font-size: .875rem; font-weight: 600; }
 
 .empty {
   display: grid;
@@ -529,17 +529,16 @@ h1 {
 .group-option input { flex: none; margin: 0; accent-color: var(--accent); }
 .editor-options .status-button { border-color: var(--border); }
 .field { display: grid; gap: 7px; margin-top: 16px; }
-.field :is(label, #rating-label) { color: var(--muted); font-size: .875rem; font-weight: 500; }
+.field label { color: var(--muted); font-size: .875rem; font-weight: 500; }
 .field textarea { min-height: 92px; line-height: 1.45; }
 .url-row input { min-width: 0; }
 .url-row a { color: var(--accent); }
 .date-row { display: flex; align-items: center; gap: 4px; max-width: 15rem; }
 .date-row input { min-width: 0; }
-.rating { display: flex; flex-wrap: wrap; }
-.star { display: inline-grid; place-items: center; color: var(--muted); }
-.rating .star { width: 44px; height: 44px; border-radius: 8px; }
-.star.filled { color: var(--accent); }
-.star.filled svg { fill: currentColor; }
+.field-hint { font-weight: 400; }
+.score-row { display: flex; align-items: center; gap: 12px; }
+.score-row #score { width: 5.5rem; flex: none; font-size: 1.25rem; font-weight: 600; text-align: center; }
+.score-row #score-range { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
 .editor .footer { border-top: 1px solid var(--border); }
 .save { width: 100%; min-height: 48px; border-radius: 10px; font-weight: 500; }
 .save:disabled { opacity: .75; }
@@ -631,7 +630,7 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 }
 
 @media (hover: hover) {
-  .icon-button:not(.accent):hover, .menu button:hover, .rating button:hover,
+  .icon-button:not(.accent):hover, .menu button:hover, .score-row input:hover,
   .dialog-actions button:hover, .chip[aria-pressed="false"]:hover { border-color: var(--muted); }
   .card:hover, .routine-row:hover, .bottom-nav > button:not(.accent):hover { border-color: var(--muted); }
 }

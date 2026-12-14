@@ -4,7 +4,7 @@ const paths = {
   link: '<path d="M10 13a4 4 0 0 0 5.66 0l4-4A4 4 0 0 0 14 3.34L12 5.4m2 5.6a4 4 0 0 0-5.66 0l-4 4A4 4 0 0 0 10 20.66l2-2.06"/>',
   tarif: '<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18m12-18c-2.8 1.5-4 4.5-4 8v2h4m0-10v18"/>',
   film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4m10-6h4m-4 6h4"/>',
-  anime: '<path d="m13 2-9 12h7l-1 8 10-12h-8z"/>',
+  anime: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 3 4 4 4-4"/><path d="M9 12.5v.01M15 12.5v.01M10 16c1.2.8 2.8.8 4 0"/>',
   kitap: '<path d="M12 6c-2.5-2-5.5-2.5-9-2v14c3.5-.5 6.5 0 9 2 2.5-2 5.5-2.5 9-2V4c-3.5-.5-6.5 0-9 2zm0 0v14"/>',
   youtube: '<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>',
   instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.8" r=".9" fill="currentColor" stroke="none"/>',

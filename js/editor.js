@@ -1,18 +1,19 @@
-import * as db from './db.js?v=19';
-import { icon } from './icons.js?v=19';
+import * as db from './db.js?v=20';
+import { icon } from './icons.js?v=20';
 import {
-  detectNote, isValidDateKey, mediaKinds, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, statusFields, urlDomain,
-} from './model.js?v=19';
+  detectNote, isValidDateKey, mediaKinds, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=20';
 import {
-  dot, element, renderChips, renderStars, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=19';
+  dot, element, renderChips, selectChip, showMessage, updateStatusButton,
+} from './ui.js?v=20';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
 let kinds;
 let groupSummary;
 let noteGroups;
-let rating;
+let scoreInput;
+let scoreRange;
 let detailMessage;
 let save;
 let deleteButton;
@@ -46,13 +47,18 @@ function selectGroup(group) {
   for (const input of noteGroups.querySelectorAll('input')) input.checked = input.value === (group?.id ?? '');
 }
 
+// Puan alanı: sayı kutusu ve kaydırıcı birlikte; kaydırıcıda 0 puansız demektir.
 function updateRating() {
-  if (!rating.children.length) renderStars(rating, session.rating, true);
-  for (const star of rating.children) {
-    const value = Number(star.dataset.rating);
-    star.classList.toggle('filled', value <= session.rating);
-    star.setAttribute('aria-pressed', String(session.rating === value));
-  }
+  if (!scoreInput || !scoreRange) return;
+  if (document.activeElement !== scoreInput) scoreInput.value = session.score ?? '';
+  scoreRange.value = String(session.score ?? 0);
+  scoreRange.setAttribute('aria-valuetext', session.score ? `${session.score}/100` : 'Puansız');
+}
+
+function setScore(value) {
+  session.score = parseScore(value);
+  if (session.score !== null) session.status = 'done';
+  drawEditor();
 }
 
 function drawEditor() {
@@ -101,7 +107,7 @@ function suggestEnd() {
 export function open(note) {
   ctx.saveScroll();
   session = {
-    original: note, kind: note.kind, rating: note.rating,
+    original: note, kind: note.kind, score: note.score ?? null,
     groupId: note.groupId, status: note.status, busy: false,
   };
   byId('title').value = note.title;
@@ -193,7 +199,7 @@ async function submit(event) {
     text: text.value,
     url: href,
     source: sourceFor(href),
-    rating: mediaKinds.includes(draft.kind) ? draft.rating : null,
+    score: mediaKinds.includes(draft.kind) ? draft.score : null,
     ...statusFields(original, draft.status),
     groupId: draft.groupId,
     // Gruba konan paylaşım Gelen kutusundan çıkar.
@@ -255,7 +261,8 @@ export function init(context) {
   kinds = byId('kinds');
   groupSummary = byId('note-group-value');
   noteGroups = byId('note-groups');
-  rating = byId('rating');
+  scoreInput = byId('score');
+  scoreRange = byId('score-range');
   detailMessage = byId('detail-message');
   save = byId('save');
   deleteButton = byId('delete');
@@ -320,13 +327,17 @@ export function init(context) {
     updateReminderFields();
     reminderDate.focus();
   });
-  rating.addEventListener('click', (event) => {
-    const star = event.target.closest('[data-rating]');
-    if (!star || session.busy) return;
-    const value = Number(star.dataset.rating);
-    session.rating = session.rating === value ? null : value;
-    if (session.rating !== null) session.status = 'done';
-    drawEditor();
+  scoreInput?.addEventListener('input', () => {
+    if (session.busy) return;
+    // Boş kutu puanı temizler; sayı 1–100 aralığına yuvarlanıp sıkıştırılır; yarım yazım puanı silmez.
+    if (scoreInput.value === '' && !scoreInput.validity.badInput) return setScore(null);
+    const value = scoreInput.valueAsNumber;
+    if (Number.isFinite(value)) setScore(Math.min(100, Math.max(1, Math.round(value))));
+  });
+  scoreInput?.addEventListener('change', () => { scoreInput.value = session.score ?? ''; });
+  scoreRange?.addEventListener('input', () => {
+    if (session.busy) return;
+    setScore(Number(scoreRange.value));
   });
   deleteButton.addEventListener('click', () => {
     deleteDialog.returnValue = 'cancel';

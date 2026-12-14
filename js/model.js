@@ -6,6 +6,19 @@ export const groupColorNames = ['Mavi', 'Mercan', 'Yeşil', 'Orman', 'Hardal', '
 // Eski paletteki renk, aynı sıradaki yeni renge geçer.
 const legacyGroupColors = ['#5B9BF0', '#A78BFA', '#F472B6', '#F59E42', '#E9C46A', '#EF6461', '#C08457'];
 
+// Puan 100 üzerinden (score, 1–100). Eski kayıtlardaki 5 yıldızlık rating okunurken ×20 çevrilir.
+export function parseScore(value) {
+  const number = typeof value === 'string' && /^\s*\d{1,3}\s*$/u.test(value) ? Number(value) : value;
+  return Number.isInteger(number) && number >= 1 && number <= 100 ? number : null;
+}
+
+export function noteScore(note) {
+  const score = parseScore(note?.score);
+  if (score !== null) return score;
+  const rating = typeof note?.rating === 'string' && /^[1-5]$/u.test(note.rating.trim()) ? Number(note.rating) : note?.rating;
+  return Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating * 20 : null;
+}
+
 export function normalizeGroupColor(color) {
   if (groupColors.includes(color)) return color;
   const legacy = legacyGroupColors.indexOf(color);
@@ -286,7 +299,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     updatedAt: now,
     ...detected,
     text,
-    rating: null,
+    score: null,
     review: '',
     groupId: null,
     date: null,

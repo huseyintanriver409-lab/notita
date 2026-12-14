@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt, normalizeEvent } from './model.js?v=19';
+import { mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=20';
 
 let connection;
 
@@ -90,8 +90,12 @@ function writeNote(tx, note, method = 'put') {
 }
 
 function normalizeNote(note) {
+  const media = mediaKinds.includes(note.kind);
+  const score = media ? noteScore(note) : null;
+  const { rating, ...rest } = note;
   return {
-    ...note,
+    ...rest,
+    score,
     groupId: note.groupId ?? null,
     date: note.date ?? null,
     doneAt: note.doneAt ?? null,
@@ -100,8 +104,8 @@ function normalizeNote(note) {
     event: note.date ? normalizeEvent(note.event) : null,
     inbox: note.inbox === true,
     // Sürüm 1'den kalan medya notunda durum yok: puanlıysa izlendi, değilse izlenecek.
-    status: mediaKinds.includes(note.kind)
-      ? (note.status !== 'todo' && note.status !== 'done' ? (note.rating ? 'done' : 'todo') : note.status)
+    status: media
+      ? (note.status !== 'todo' && note.status !== 'done' ? (score ? 'done' : 'todo') : note.status)
       : null,
   };
 }

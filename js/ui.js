@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=19';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=19';
+import { icon } from './icons.js?v=20';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=20';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -134,20 +134,13 @@ export function updateStatusButton(button, kind, status) {
   button.dataset.status = status ?? '';
 }
 
-export function renderStars(container, rating, interactive) {
-  container.replaceChildren(...Array.from({ length: 5 }, (_, index) => {
-    const value = index + 1;
-    const node = element(interactive ? 'button' : 'span', 'star');
-    node.classList.toggle('filled', value <= rating);
-    node.append(cloneIcon('star'));
-    if (interactive) {
-      node.type = 'button';
-      node.dataset.rating = value;
-      node.setAttribute('aria-label', `${value} yıldız`);
-      node.setAttribute('aria-pressed', String(rating === value));
-    }
-    return node;
-  }));
+// Kartta 100 üzerinden puan: "87" ve soluk "/100". Puansız kayıtta hiçbir şey gösterilmez.
+export function scoreBadge(score) {
+  const badge = element('span', 'card-score');
+  badge.setAttribute('role', 'img');
+  badge.setAttribute('aria-label', `${score}/100 puan`);
+  badge.append(element('strong', '', String(score)), element('span', '', '/100'));
+  return badge;
 }
 
 function timeLabel(iso, today) {
@@ -188,16 +181,10 @@ function noteCard(note, today, group, layout = 'archive') {
     if (summary) info.append(element('span', 'card-summary', summary));
   }
 
-  if (!compact && (note.url || mediaKinds.includes(note.kind))) {
+  if (!compact && (note.url || (mediaKinds.includes(note.kind) && note.score))) {
     const meta = element('span', 'card-meta');
     if (note.url) meta.append(element('span', 'card-domain', urlDomain(note.url)));
-    if (mediaKinds.includes(note.kind)) {
-      const stars = element('span', 'card-stars');
-      stars.setAttribute('role', 'img');
-      stars.setAttribute('aria-label', note.rating ? `${note.rating}/5 yıldız` : 'Puansız');
-      renderStars(stars, note.rating, false);
-      meta.append(stars);
-    }
+    if (mediaKinds.includes(note.kind) && note.score) meta.append(scoreBadge(note.score));
     info.append(meta);
   }
   if (week) {

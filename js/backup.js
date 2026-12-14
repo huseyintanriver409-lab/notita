@@ -1,9 +1,9 @@
-import * as db from './db.js?v=19';
+import * as db from './db.js?v=20';
 import {
-  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl,
+  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
   sourceFor, urlDomain, validReminder,
-} from './model.js?v=19';
-import { showMessage } from './ui.js?v=19';
+} from './model.js?v=20';
+import { showMessage } from './ui.js?v=20';
 
 let ctx;
 
@@ -34,15 +34,13 @@ function normalizeNote(value) {
   const text = typeof value.text === 'string' ? value.text : '';
   const url = normalizeUrl(value.url);
   const title = typeof value.title === 'string' ? value.title.trim() : '';
-  const rating = typeof value.rating === 'string' && /^[1-5]$/u.test(value.rating.trim())
-    ? Number(value.rating) : value.rating;
   return {
     id, createdAt, updatedAt, kind,
     title: title || detectNote(text).title || urlDomain(url),
     text,
     url,
     source: sourceFor(url),
-    rating: mediaKinds.includes(kind) && Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
+    score: mediaKinds.includes(kind) ? noteScore(value) : null,
     review: typeof value.review === 'string' ? value.review : '',
   };
 }
@@ -100,7 +98,7 @@ export function validateImport(value) {
     if (mediaKinds.includes(note.kind)) {
       note.status = !legacy && ['todo', 'done'].includes(incoming.status)
         ? incoming.status
-        : (note.rating === null ? 'todo' : 'done');
+        : (note.score === null ? 'todo' : 'done');
     }
     note.doneAt = value.schema === 4 && note.status === 'done' ? isoDate(incoming.doneAt) : null;
     note.remindAt = value.schema === 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
@@ -120,9 +118,11 @@ export function makeExport(notes, groups, routines = [], checks = []) {
     app: 'notita',
     schema: 4,
     exportedAt: new Date().toISOString(),
+    // notes[].score: 100 üzerinden puan; eski yedeklerdeki rating (1–5) içe aktarırken ×20 çevrilir.
     groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
-    notes: notes.map((note) => ({
+    notes: notes.map(({ rating, ...note }) => ({
       ...note,
+      score: mediaKinds.includes(note.kind) ? noteScore({ score: note.score, rating }) : null,
       doneAt: note.status === 'done' ? isoDate(note.doneAt) : null,
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,
       remindDone: note.remindDone === true,
