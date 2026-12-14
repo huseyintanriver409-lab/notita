@@ -1,15 +1,15 @@
-import * as db from './db.js?v=18';
+import * as db from './db.js?v=19';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
-  combineShare, createNote, groupColors, inboxNotes, normalizeGroupColor,
+  combineShare, createNote, groupColors, inboxNotes, mediaKinds, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=18';
+} from './model.js?v=19';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=18';
+} from './ui.js?v=19';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -20,6 +20,7 @@ const todayTab = byId('today-tab');
 const calendarFeed = byId('calendar');
 const calendarTab = byId('calendar-tab');
 const archiveTab = byId('archive-tab');
+const libraryTab = byId('library-tab');
 const themeToggle = byId('theme-toggle');
 const list = byId('notes');
 const empty = byId('empty');
@@ -66,13 +67,20 @@ const checkingRoutines = new Set();
 let filter = 'all';
 let groupFilter = null;
 let statusFilter = null;
+// Notlar (iç adı archive) ve Kütüphane aynı listeyi kullanır; her biri kendi türlerini ve filtresini tutar.
+const listViews = {
+  archive: { title: 'Notlar', search: 'Notlarda ara', kinds: ['not', 'link', 'tarif'], filter: 'all', status: null },
+  library: { title: 'Kütüphane', search: 'Kütüphanede ara', kinds: mediaKinds, filter: 'all', status: null },
+};
+const isListTab = (tab) => tab in listViews;
+let listTab = 'archive';
 let editingGroup;
 let groupFocusId;
 let groupBusy = false;
 let ready = false;
 let sending = false;
 let previousCard;
-const scrollPositions = { today: 0, calendar: 0, archive: 0 };
+const scrollPositions = { today: 0, calendar: 0, archive: 0, library: Infinity };
 let pendingUndo;
 let undoTimer;
 
@@ -84,13 +92,13 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=18'),
-  routines: () => import('./routines.js?v=18'),
-  backup: () => import('./backup.js?v=18'),
-  editor: () => import('./editor.js?v=18'),
-  inbox: () => import('./inbox.js?v=18'),
+  calendar: () => import('./calendar.js?v=19'),
+  routines: () => import('./routines.js?v=19'),
+  backup: () => import('./backup.js?v=19'),
+  editor: () => import('./editor.js?v=19'),
+  inbox: () => import('./inbox.js?v=19'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=18', routines: './css/routines.css?v=18', inbox: './css/inbox.css?v=18' };
+const styleFiles = { calendar: './css/calendar.css?v=19', routines: './css/routines.css?v=19', inbox: './css/inbox.css?v=19' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -195,10 +203,10 @@ function drawNotes(stickToBottom = false) {
     stickToBottom = true;
   }
   resetArchive ||= stickToBottom;
-  if (resetArchive) scrollPositions.archive = Infinity;
+  if (resetArchive) scrollPositions[listTab] = Infinity;
   archiveDirty = feed.hidden || home.hidden;
   if (archiveDirty) return;
-  renderNotes(list, empty, notes, search.value, filter, groups, groupFilter, statusChip.hidden ? null : statusFilter, resetArchive);
+  renderNotes(list, empty, notes, search.value, filter, groups, groupFilter, statusChip.hidden ? null : statusFilter, resetArchive, listViews[listTab].kinds);
   if (resetArchive) {
     requestAnimationFrame(() => {
       if (!feed.hidden && !home.hidden) feed.scrollTop = Number.MAX_SAFE_INTEGER;
@@ -395,17 +403,48 @@ function applyTheme(dark) {
 
 function activeFeed() {
   if (home.dataset.tab === 'calendar') return calendarFeed;
-  return home.dataset.tab === 'archive' ? feed : todayFeed;
+  return isListTab(home.dataset.tab) ? feed : todayFeed;
+}
+
+function syncStatusChip() {
+  updateStatusFilter(statusChip, filter, statusFilter);
+  if (listTab !== 'library') statusChip.hidden = true;
+}
+
+// Listeyi Notlar ya da Kütüphane kipine geçirir: başlık, tür düğmeleri, durum filtresi.
+function applyListView(tab) {
+  const view = listViews[tab];
+  listTab = tab;
+  filter = view.filter;
+  statusFilter = view.status;
+  byId('app-title').textContent = view.title;
+  search.setAttribute('aria-label', view.search);
+  renderChips(filters, true, view.kinds);
+  filters.append(statusChip);
+  selectChip(filters, filter);
+  syncStatusChip();
 }
 
 function setTab(tab) {
   if (home.dataset.tab === tab) return;
   if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
   home.dataset.tab = tab;
-  feed.hidden = tab !== 'archive';
+  if (isListTab(tab) && tab !== listTab) {
+    Object.assign(listViews[listTab], { filter, status: statusFilter });
+    applyListView(tab);
+    // Liste ve sayfa önbelleği paylaşılır: öteki sekmenin kaydırma konumu bu listede anlamsız,
+    // bu yüzden yeni sekme sıfırdan (en yeni kayıtlar altta) çizilir. Arama da sekmeye özgüdür.
+    search.value = '';
+    byId('search-row').hidden = true;
+    searchToggle.setAttribute('aria-expanded', 'false');
+    resetArchive = true;
+    scrollPositions[tab] = Infinity;
+    archiveDirty = true;
+  }
+  feed.hidden = !isListTab(tab);
   todayFeed.hidden = tab !== 'today';
   calendarFeed.hidden = tab !== 'calendar' || !calReady;
-  for (const button of [todayTab, calendarTab, archiveTab]) button.removeAttribute('aria-current');
+  for (const button of [todayTab, calendarTab, libraryTab, archiveTab]) button.removeAttribute('aria-current');
   byId(tab + '-tab').setAttribute('aria-current', 'page');
   toggleMenu(false);
   toggleCapture(false);
@@ -452,8 +491,10 @@ function closeDetail() {
 }
 
 function routeTab(state) {
-  if (['today', 'calendar', 'archive'].includes(state?.notitaTab)) return state.notitaTab;
-  return state?.notitaNoteId ? 'archive' : 'today';
+  if (['today', 'calendar', 'archive', 'library'].includes(state?.notitaTab)) return state.notitaTab;
+  if (!state?.notitaNoteId) return 'today';
+  const kind = notes.find((item) => item.id === state.notitaNoteId)?.kind;
+  return mediaKinds.includes(kind) ? 'library' : 'archive';
 }
 
 function syncRoute() {
@@ -547,8 +588,10 @@ async function submitCapture(event) {
   showMessage(homeMessage, '');
   try {
     if (day !== todayKey()) syncDay();
-    const archive = home.dataset.tab === 'archive';
-    const note = { ...createNote(draft, archive ? filter : 'all'), groupId: archive ? groupFilter : null };
+    const archive = isListTab(home.dataset.tab);
+    // Kütüphane'de "Tümü" seçiliyken yakalanan kayıt film olur; tür düzenleyicide değiştirilebilir.
+    const kind = !archive ? 'all' : listTab === 'library' && filter === 'all' ? 'film' : filter;
+    const note = { ...createNote(draft, kind), groupId: archive ? groupFilter : null };
     const timeRange = captureEvent;
     if (captureDay && (timeRange || captureDay !== todayKey())) note.date = captureDay;
     if (timeRange) note.event = timeRange;
@@ -798,6 +841,7 @@ function attachEvents() {
   });
   todayTab.addEventListener('click', () => navigateTab('today'));
   archiveTab.addEventListener('click', () => navigateTab('archive'));
+  libraryTab.addEventListener('click', () => navigateTab('library'));
   captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden));
   captureForm.addEventListener('submit', submitCapture);
   capture.addEventListener('input', resizeCapture);
@@ -854,7 +898,7 @@ function attachEvents() {
   });
   statusChip.addEventListener('click', () => {
     statusFilter = statusFilter === 'done' ? null : nextStatus(statusFilter);
-    updateStatusFilter(statusChip, filter, statusFilter);
+    syncStatusChip();
     drawNotes(true);
   });
   filters.addEventListener('click', (event) => {
@@ -862,7 +906,7 @@ function attachEvents() {
     if (!chip) return;
     filter = chip.dataset.kind;
     selectChip(filters, filter);
-    updateStatusFilter(statusChip, filter, statusFilter);
+    syncStatusChip();
     drawNotes(true);
   });
   menuToggle.addEventListener('click', () => toggleMenu(menu.hidden));
@@ -933,13 +977,10 @@ function attachEvents() {
 async function init() {
   setupIcons();
   themeToggle.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
-  renderChips(filters, true);
   statusChip.type = 'button';
   statusChip.className = 'chip status-chip';
-  filters.append(statusChip);
-  updateStatusFilter(statusChip, filter, statusFilter);
+  applyListView(listTab);
   renderGroupColors(byId('group-colors'));
-  selectChip(filters, filter);
   attachEvents();
   attachViewport();
   const route = history.state;
@@ -967,7 +1008,7 @@ async function init() {
     const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);
     if (document.readyState === 'complete') warm();
     else addEventListener('load', warm, { once: true });
-    if (home.dataset.tab === 'archive' && !home.hidden) archiveTab.focus({ preventScroll: true });
+    if (isListTab(home.dataset.tab) && !home.hidden) byId(home.dataset.tab + '-tab').focus({ preventScroll: true });
   } catch (error) {
     showMessage(homeMessage, error?.code === 'blocked' ? error.message : 'Arşiv açılamadı.');
   } finally {

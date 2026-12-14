@@ -32,6 +32,7 @@ const paths = {
   upload: '<path d="M12 15V3m-4 4 4-4 4 4M4 16v4h16v-4"/>',
   external: '<path d="M13 4h7v7m0-7-9 9m8 0v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/>',
   today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>',
+  library: '<path d="M5 4h3v16H5zm5 0h3v16h-3z"/><path d="m15.2 5.1 2.9-.8 3.6 14.6-2.9.8z"/>',
   archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
   check: '<path d="m5 12 5 5L19 7"/>',
   flame: '<path d="M12 22c-4 0-7-2.8-7-6.5 0-3 1.8-4.8 3.5-6.5 0 2 1 3 2 3 2.5-2.5 3-5.5 2-9 4 2.5 6.5 7 6.5 12.5 0 3.7-3 6.5-7 6.5Z"/>',

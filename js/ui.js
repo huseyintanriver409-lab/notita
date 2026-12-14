@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=18';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=18';
+import { icon } from './icons.js?v=19';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=19';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -47,8 +47,8 @@ function labelIcon(button, symbol, label) {
   button.setAttribute('aria-label', label);
 }
 
-export function renderChips(container, iconsOnly = false) {
-  const options = iconsOnly ? ['all', ...kinds] : kinds;
+export function renderChips(container, iconsOnly = false, scope = kinds) {
+  const options = iconsOnly ? ['all', ...scope] : scope;
   container.replaceChildren(...options.map((kind) => {
     const button = element('button', 'chip');
     button.type = 'button';
@@ -278,12 +278,13 @@ export function renderCards(list, items, groups, today, layout, reset = false) {
   }
 }
 
-export function renderNotes(list, empty, notes, query, filter, groupMap, groupId, status, reset) {
+// scope: sekmenin gösterdiği türler (Notlar: not/link/tarif, Kütüphane: film/anime/kitap).
+export function renderNotes(list, empty, notes, query, filter, groupMap, groupId, status, reset, scope = kinds) {
   const needle = query.trim();
   const turkishNeedle = needle.toLocaleLowerCase('tr');
   const defaultNeedle = needle.toLowerCase();
   const visible = notes.filter((note) => (
-    (filter === 'all' || filter === note.kind)
+    (filter === 'all' ? scope.includes(note.kind) : filter === note.kind)
     && (groupId === null || groupId === note.groupId)
     && (status === null || (mediaKinds.includes(note.kind) && status === note.status))
     && (!needle || noteMatches(note, turkishNeedle, defaultNeedle))
@@ -291,7 +292,7 @@ export function renderNotes(list, empty, notes, query, filter, groupMap, groupId
   const today = new Date().toDateString();
   renderCards(list, visible, groupMap, today, 'archive', reset);
   empty.hidden = visible.length !== 0;
-  if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : filter === 'all' ? 'not' : filter));
+  if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : filter === 'all' ? scope[0] : filter));
   empty.setAttribute('aria-label', needle ? 'Sonuç yok' : 'Kayıt yok');
 }
 

@@ -546,9 +546,23 @@ await scenario(1, 'v3→v4 yükseltme (gerçek v3 verisi)', async t => {
     })()`);
     const o1 = appNotes.find(n => n.id === 'o1');
     t.ok(o1 && o1.doneAt === null && o1.remindAt === null && o1.remindDone === false, 'normalize: eski notta doneAt/remindAt null, remindDone false olmalı: ' + JSON.stringify(o1));
-    // Arayüz: arşivde 5 kart, takvimde done not oluşturma gününde, tarihli not kendi gününde
+    // Arayüz: Notlar'da 3 kart (not/link/tarif), Kütüphane'de 2 eser; takvimde done not oluşturma gününde
     await tab.tap(S.archiveTab);
-    t.eq(await tab.count('#notes .card'), 5, 'arşivde kart sayısı');
+    t.eq(await tab.count('#notes .card'), 3, 'Notlar sekmesinde kart sayısı (eserler hariç)');
+    t.eq(await tab.q('#app-title'), 'Notlar', 'Notlar başlığı');
+    t.ok(await tab.ev(`document.querySelector('#filters .status-chip').hidden`), 'Notlar’da durum filtresi gizli');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'not', 'link', 'tarif'], 'Notlar tür düğmeleri');
+    await tab.tap('#library-tab');
+    t.eq(await tab.count('#notes .card'), 2, 'Kütüphane’de eser sayısı');
+    t.eq(await tab.q('#app-title'), 'Kütüphane', 'Kütüphane başlığı');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'film', 'anime', 'kitap'], 'Kütüphane tür düğmeleri');
+    t.ok(!(await tab.ev(`document.querySelector('#filters .status-chip').hidden`)), 'Kütüphane’de durum filtresi görünür');
+    await tab.tap('#filters [data-kind="kitap"]');
+    t.eq(await tab.count('#notes .card'), 1, 'Kütüphane kitap filtresi');
+    await tab.tap(S.archiveTab);
+    t.eq(await tab.ev(`document.querySelector('#filters [aria-pressed="true"]').dataset.kind`), 'all', 'Notlar kendi filtresini korur');
+    await tab.tap('#library-tab');
+    t.eq(await tab.ev(`document.querySelector('#filters [aria-pressed="true"]').dataset.kind`), 'kitap', 'Kütüphane kendi filtresini korur');
     await tab.tap(S.calTab);
     await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
     await tab.tap(S.cell('2026-12-09'));
@@ -811,8 +825,8 @@ await scenario(6, 'Rutin ayrıntısı: seri, 7 gün, ısı haritası, tik', asyn
       return id;
     })()`);
     t.eq(clickedRoute, 'r1', 'rutin rotası tıklama sırasında kaydedilir');
-    await tab.ev("import('./js/routines.js?v=18').then(() => true)");
-    t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Arşiv rotasını korur');
+    await tab.ev("import('./js/routines.js?v=19').then(() => true)");
+    t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Notlar rotasını korur');
     await tab.tap(S.todayTab);
     await tab.tap('#today-routines [data-open-routine="r1"]');
     await tab.until(`!document.getElementById('routine-detail').hidden && document.querySelectorAll('#routine-heatmap .heat-cell').length > 0`, 8000, 'ayrıntı açılmalı');

@@ -13,7 +13,7 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=18">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=19">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -21,19 +21,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=18">
-  <link rel="modulepreload" href="./js/db.js?v=18">
-  <link rel="modulepreload" href="./js/model.js?v=18">
-  <link rel="modulepreload" href="./js/ui.js?v=18">
-  <link rel="modulepreload" href="./js/icons.js?v=18">
-  <script type="module" src="./js/app.js?v=18"></script>
+  <link rel="modulepreload" href="./js/app.js?v=19">
+  <link rel="modulepreload" href="./js/db.js?v=19">
+  <link rel="modulepreload" href="./js/model.js?v=19">
+  <link rel="modulepreload" href="./js/ui.js?v=19">
+  <link rel="modulepreload" href="./js/icons.js?v=19">
+  <script type="module" src="./js/app.js?v=19"></script>
 </head>
 <body>
   <div class="app">
     <div id="home" class="screen" data-tab="today">
       <header class="header home-header">
         <div class="toolbar">
-          <h1 id="app-title" class="archive-only">Arşiv</h1>
+          <h1 id="app-title" class="archive-only">Notlar</h1>
           <div class="toolbar-actions">
             <button id="search-toggle" type="button" class="icon-button archive-only" data-icon="search" aria-label="Ara" aria-expanded="false" aria-controls="search-row"></button>
             <div class="menu-anchor">
@@ -48,7 +48,7 @@
           </div>
         </div>
         <div id="search-row" class="search-row archive-only" hidden>
-          <input id="search" type="search" placeholder="Ara" aria-label="Arşivde ara" autocomplete="off">
+          <input id="search" type="search" placeholder="Ara" aria-label="Notlarda ara" autocomplete="off">
         </div>
         <nav id="group-filters" class="chips filter-row archive-only" aria-label="Grup filtresi"></nav>
         <nav id="filters" class="chips filter-row archive-only" aria-label="Tür ve durum filtresi"></nav>
@@ -118,7 +118,8 @@
         <button id="today-tab" type="button" data-icon="today" aria-controls="today" aria-current="page">Bugün</button>
         <button id="calendar-tab" type="button" data-icon="calendar" aria-controls="calendar">Takvim</button>
         <button id="capture-toggle" type="button" class="icon-button accent" data-icon="plus" aria-label="Yakala" aria-expanded="false" aria-controls="capture"></button>
-        <button id="archive-tab" type="button" data-icon="archive" aria-controls="feed">Arşiv</button>
+        <button id="library-tab" type="button" data-icon="library" aria-controls="feed">Kütüphane</button>
+        <button id="archive-tab" type="button" data-icon="not" aria-controls="feed">Notlar</button>
       </nav>
     </div>
 
