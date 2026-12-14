@@ -1,15 +1,15 @@
-import * as db from './db.js?v=22';
+import * as db from './db.js?v=23';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, mediaKinds, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=22';
+} from './model.js?v=23';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=22';
+} from './ui.js?v=23';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -92,14 +92,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=22'),
-  routines: () => import('./routines.js?v=22'),
-  backup: () => import('./backup.js?v=22'),
-  editor: () => import('./editor.js?v=22'),
-  sync: () => import('./sync.js?v=22'),
-  inbox: () => import('./inbox.js?v=22'),
+  calendar: () => import('./calendar.js?v=23'),
+  routines: () => import('./routines.js?v=23'),
+  backup: () => import('./backup.js?v=23'),
+  editor: () => import('./editor.js?v=23'),
+  sync: () => import('./sync.js?v=23'),
+  inbox: () => import('./inbox.js?v=23'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=22', routines: './css/routines.css?v=22', inbox: './css/inbox.css?v=22' };
+const styleFiles = { calendar: './css/calendar.css?v=23', routines: './css/routines.css?v=23', inbox: './css/inbox.css?v=23' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -293,7 +293,16 @@ function rememberGroup(id) {
 async function refreshGroups() {
   groups = new Map((await db.listGroups()).map((group) => [group.id, group]));
   if (groupFilter !== null && !groups.has(groupFilter)) rememberGroup(null);
+  drawGroupChips();
+}
+
+// Grup yokken "+" ayrı bir satırda tek kalmasın: tür düğmelerinin başına geçer.
+function drawGroupChips() {
+  filters.querySelector('.group-add')?.remove();
   renderGroupChips(groupFilters, [...groups.values()], groupFilter);
+  const empty = groups.size === 0;
+  groupFilters.hidden = empty;
+  if (empty) filters.prepend(groupFilters.querySelector('.group-add'));
 }
 
 async function refresh(stickToBottom = false) {
@@ -469,8 +478,10 @@ function applyListView(tab) {
   statusFilter = view.status;
   byId('app-title').textContent = view.title;
   search.setAttribute('aria-label', view.search);
+  const add = filters.querySelector('.group-add');
   renderChips(filters, true, view.kinds);
   filters.append(statusChip);
+  if (add) filters.prepend(add);
   selectChip(filters, filter);
   syncStatusChip();
 }
@@ -698,7 +709,7 @@ function focusGroup(id, preferEdit = false) {
   const button = Array.from(groupFilters.querySelectorAll('button')).find(
     (item) => id != null && (preferEdit ? item.dataset.editGroup : item.dataset.group) === id,
   );
-  (button ?? groupFilters.querySelector('[data-new-group]'))?.focus();
+  (button ?? byId('home').querySelector('[data-new-group]'))?.focus();
 }
 
 async function changeGroup(action, focusId, errorMessage) {
@@ -932,7 +943,7 @@ function attachEvents() {
     } else {
       const id = button.dataset.group;
       rememberGroup(groupFilter === id ? null : id);
-      renderGroupChips(groupFilters, [...groups.values()], groupFilter);
+      drawGroupChips();
       focusGroup(id);
       drawNotes(true);
     }
@@ -965,6 +976,10 @@ function attachEvents() {
     drawNotes(true);
   });
   filters.addEventListener('click', (event) => {
+    if (event.target.closest('[data-new-group]')) {
+      if (ready) openGroup();
+      return;
+    }
     const chip = event.target.closest('[data-kind]');
     if (!chip) return;
     filter = chip.dataset.kind;

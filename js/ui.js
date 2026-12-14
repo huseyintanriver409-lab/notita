@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=22';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=22';
+import { icon } from './icons.js?v=23';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=23';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -102,7 +102,7 @@ export function renderGroupChips(container, groups, selected) {
   add.type = 'button';
   add.dataset.newGroup = '';
   labelIcon(add, 'plus', 'Yeni grup');
-  container.replaceChildren(...chips, add);
+  container.replaceChildren(add, ...chips);
 }
 
 export function renderGroupColors(container) {
