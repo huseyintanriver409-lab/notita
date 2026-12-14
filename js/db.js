@@ -1,4 +1,4 @@
-import { archivesEqual, checkKey, mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=24';
+import { archivesEqual, checkKey, mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=25';
 
 let connection;
 

@@ -86,6 +86,12 @@
 [data-theme="dark"] [data-color="21"] { --group-color: #C49A7A; }
 [data-theme="dark"] [data-color="22"] { --group-color: #BDB6A9; }
 [data-theme="dark"] [data-color="23"] { --group-color: #A9AEB8; }
+[data-color="24"] { --group-color: #1F5A3A; }
+[data-color="25"] { --group-color: #5E9BD0; }
+[data-color="26"] { --group-color: #4A2E1E; }
+[data-theme="dark"] [data-color="24"] { --group-color: #6FB58C; }
+[data-theme="dark"] [data-color="25"] { --group-color: #A9CFF0; }
+[data-theme="dark"] [data-color="26"] { --group-color: #B08770; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 

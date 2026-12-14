@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=24';
-import { checkKey, isValidDateKey } from './model.js?v=24';
+import { validateImport } from './backup.js?v=25';
+import { checkKey, isValidDateKey } from './model.js?v=25';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';

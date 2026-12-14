@@ -96,12 +96,14 @@ export const mediaKinds = ['film', 'anime', 'kitap'];
 // Sıra kalıcıdır (data-color = indeks): yeni renk yalnız sona eklenir.
 export const groupColors = ['#1F4FE0', '#E2553F', '#3E8E5E', '#405140', '#D7A850', '#D9682B', '#2A2A2A',
   '#23336B', '#3F7CC4', '#5A7A8C', '#2F7F86', '#4F9A80', '#7A7F3A', '#C98A1E', '#B5502F', '#8E2A3B',
-  '#C9567A', '#D98C9A', '#6E3A6B', '#8A78B8', '#5B3FA8', '#7A5236', '#8C8579', '#4B4F57'];
+  '#C9567A', '#D98C9A', '#6E3A6B', '#8A78B8', '#5B3FA8', '#7A5236', '#8C8579', '#4B4F57',
+  '#1F5A3A', '#7FB3E0', '#4A2E1E'];
 export const groupColorNames = ['Mavi', 'Mercan', 'Yeşil', 'Orman', 'Hardal', 'Turuncu', 'Mürekkep',
   'Lacivert', 'Gök', 'Çelik', 'Deniz', 'Nane', 'Zeytin', 'Kehribar', 'Kiremit', 'Vişne',
-  'Gül', 'Pudra', 'Erik', 'Lavanta', 'Mor', 'Kahve', 'Taş', 'Kurşun'];
+  'Gül', 'Pudra', 'Erik', 'Lavanta', 'Mor', 'Kahve', 'Taş', 'Kurşun',
+  'Çam', 'Buz', 'Ceviz'];
 // Renk seçicide gösterim sırası (renk çemberi): groupColors indeksleri.
-export const groupColorOrder = [7, 0, 8, 9, 10, 11, 2, 3, 12, 4, 13, 5, 14, 1, 15, 16, 17, 18, 19, 20, 21, 22, 23, 6];
+export const groupColorOrder = [7, 0, 8, 25, 9, 10, 11, 2, 24, 3, 12, 4, 13, 5, 14, 1, 15, 16, 17, 18, 19, 20, 21, 26, 22, 23, 6];
 // Eski paletteki renk, aynı sıradaki yeni renge geçer.
 const legacyGroupColors = ['#5B9BF0', '#A78BFA', '#F472B6', '#F59E42', '#E9C46A', '#EF6461', '#C08457'];
 

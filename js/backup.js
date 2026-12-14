@@ -1,9 +1,9 @@
-import * as db from './db.js?v=24';
+import * as db from './db.js?v=25';
 import {
   detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
   sourceFor, urlDomain, validReminder,
-} from './model.js?v=24';
-import { showMessage } from './ui.js?v=24';
+} from './model.js?v=25';
+import { showMessage } from './ui.js?v=25';
 
 let ctx;
 

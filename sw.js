@@ -1,9 +1,9 @@
-const CACHE = 'notita-v32';
+const CACHE = 'notita-v33';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './', './index.html', './css/style.css?v=24',
-  './js/app.js?v=24', './js/db.js?v=24', './js/model.js?v=24', './js/ui.js?v=24', './js/icons.js?v=24', './js/calendar.js?v=24', './js/routines.js?v=24', './js/backup.js?v=24', './js/editor.js?v=24', './js/sync.js?v=24', './js/drive.js?v=24',
-  './css/calendar.css?v=24', './css/routines.css?v=24', './js/inbox.js?v=24', './css/inbox.css?v=24',
+  './', './index.html', './css/style.css?v=25',
+  './js/app.js?v=25', './js/db.js?v=25', './js/model.js?v=25', './js/ui.js?v=25', './js/icons.js?v=25', './js/calendar.js?v=25', './js/routines.js?v=25', './js/backup.js?v=25', './js/editor.js?v=25', './js/sync.js?v=25', './js/drive.js?v=25',
+  './css/calendar.css?v=25', './css/routines.css?v=25', './js/inbox.js?v=25', './css/inbox.css?v=25',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
