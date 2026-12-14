@@ -1,11 +1,11 @@
-import * as db from './db.js?v=15';
-import { icon } from './icons.js?v=15';
+import * as db from './db.js?v=16';
+import { icon } from './icons.js?v=16';
 import {
-  detectNote, isValidDateKey, mediaKinds, nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, statusFields, urlDomain,
-} from './model.js?v=15';
+  detectNote, isValidDateKey, mediaKinds, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, statusFields, urlDomain,
+} from './model.js?v=16';
 import {
   dot, element, renderChips, renderStars, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=15';
+} from './ui.js?v=16';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -20,6 +20,9 @@ let deleteDialog;
 let reminderDate;
 let reminderTime;
 let clearReminder;
+let eventStart;
+let eventEnd;
+let clearEvent;
 
 // Açık kayıt oturumu; ayrıntı kapalıyken tanımsız.
 export let session;
@@ -72,6 +75,29 @@ function updateReminderFields() {
   clearReminder.hidden = !reminderDate.value && !reminderDate.validity.badInput;
 }
 
+// Güncelleme anında önbellekteki eski HTML'de Saat alanı olmayabilir.
+function updateEventFields() {
+  if (!eventStart) return;
+  const noDate = !byId('note-date').value;
+  eventStart.disabled = noDate;
+  eventEnd.disabled = noDate;
+  if (noDate) {
+    eventStart.value = '';
+    eventEnd.value = '';
+  }
+  clearEvent.hidden = !eventStart.value && !eventEnd.value;
+}
+
+// Başlangıç girilince boş bitişi bir saat sonrası yapar (gece yarısını aşmaz).
+function suggestEnd() {
+  if (!eventStart) return;
+  if (!eventStart.value || eventEnd.value) return updateEventFields();
+  const [hour, minute] = eventStart.value.split(':').map(Number);
+  const end = Math.min(hour * 60 + minute + 60, 23 * 60 + 59);
+  eventEnd.value = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`;
+  updateEventFields();
+}
+
 export function open(note) {
   ctx.saveScroll();
   session = {
@@ -83,6 +109,11 @@ export function open(note) {
   byId('url').value = note.url ?? '';
   byId('note-date').value = note.date ?? '';
   byId('clear-date').hidden = !note.date;
+  if (eventStart) {
+    eventStart.value = note.event?.start ?? '';
+    eventEnd.value = note.event?.end ?? '';
+  }
+  updateEventFields();
   reminderDate.value = note.remindAt?.slice(0, 10) ?? '';
   reminderTime.value = note.remindAt?.slice(11) ?? '';
   updateReminderFields();
@@ -143,6 +174,15 @@ async function submit(event) {
     reminderTime.reportValidity();
     return;
   }
+  let timeRange = eventStart ? null : original.event ?? null;
+  if (eventStart && (eventStart.value || eventEnd.value)) {
+    timeRange = normalizeEvent({ start: eventStart.value, end: eventEnd.value });
+    if (!timeRange) {
+      showMessage(detailMessage, 'Bitiş saati başlangıçtan sonra olmalı');
+      (eventStart.value ? eventEnd : eventStart).focus();
+      return;
+    }
+  }
   const remindAt = reminderDate.value ? reminderDate.value + (reminderTime.value ? 'T' + reminderTime.value : '') : null;
   const note = {
     ...original,
@@ -159,6 +199,7 @@ async function submit(event) {
     // Gruba konan paylaşım Gelen kutusundan çıkar.
     inbox: original.inbox === true && !draft.groupId,
     date: noteDate.value || null,
+    event: noteDate.value ? timeRange : null,
     review: byId('review').value,
     updatedAt: nextUpdatedAt(original.updatedAt),
   };
@@ -222,6 +263,9 @@ export function init(context) {
   reminderDate = byId('reminder-date');
   reminderTime = byId('reminder-time');
   clearReminder = byId('clear-reminder');
+  eventStart = byId('event-start');
+  eventEnd = byId('event-end');
+  clearEvent = byId('clear-event');
   const noteDate = byId('note-date');
   const clearDate = byId('clear-date');
   const noteStatus = byId('note-status');
@@ -252,11 +296,23 @@ export function init(context) {
     updateStatusButton(noteStatus, session.kind, session.status);
   });
   byId('url').addEventListener('input', drawEditor);
-  noteDate.addEventListener('input', () => { clearDate.hidden = !noteDate.value && !noteDate.validity.badInput; });
+  noteDate.addEventListener('input', () => {
+    clearDate.hidden = !noteDate.value && !noteDate.validity.badInput;
+    updateEventFields();
+  });
   clearDate.addEventListener('click', () => {
     noteDate.value = '';
     clearDate.hidden = true;
+    updateEventFields();
     noteDate.focus();
+  });
+  eventStart?.addEventListener('change', suggestEnd);
+  eventEnd?.addEventListener('input', updateEventFields);
+  clearEvent?.addEventListener('click', () => {
+    eventStart.value = '';
+    eventEnd.value = '';
+    updateEventFields();
+    eventStart.focus();
   });
   reminderDate.addEventListener('input', updateReminderFields);
   clearReminder.addEventListener('click', () => {

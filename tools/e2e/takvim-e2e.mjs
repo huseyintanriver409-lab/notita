@@ -1,4 +1,4 @@
-// Notita takvim / hatırlatıcı / geçmişte bugün / rutin / Google Takvim uçtan uca testi.
+// Notita takvim / etkinlik / hatırlatıcı / geçmişte bugün / rutin uçtan uca testi.
 // Node 22+, paket yok. Çalıştır: node tools/e2e/takvim-e2e.mjs
 // Ortam: E2E_SCRATCH (çıktı klasörü), E2E_FONTS=1 (Google Fonts'u gerçekten yükle), E2E_CLICK=1 (dokunma yerine el.click()),
 //        E2E_ONLY=1,4,8 (yalnız bu senaryolar).
@@ -589,7 +589,7 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     t.eq(await monthLabel(tab), 'Aralık 2026', 'başlığa dokununca bugüne dönüş');
     t.eq(await tab.ev(`document.querySelector('#calendar-grid [aria-pressed="true"]').dataset.day`), today, 'dönüşte bugün seçili');
     // noktalar
-    t.eq(await dotsOf(tab, '2026-12-05'), ['dot-notes', 'dot-checks', 'dot-reminders'], '5 Aralık noktaları (not, rutin, hatırlatıcı)');
+    t.eq(await dotsOf(tab, '2026-12-05'), ['dot-reminders', 'dot-notes', 'dot-checks'], '5 Aralık noktaları (hatırlatıcı, not, rutin)');
     t.eq(await dotsOf(tab, '2026-12-02'), [], '2 Aralık noktasız');
     const label = await tab.ev(`document.querySelector('${S.cell('2026-12-05')}').getAttribute('aria-label')`);
     t.ok(['not', 'rutin tiki', 'hatırlatıcı'].every(kind => label.includes(kind)), 'hücre içerik türlerini bildirir');
@@ -605,7 +605,8 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     t.eq((await tab.texts(S.calDate)).join(''), '5Cmt'.replace('Cmt', await tab.ev(`new Intl.DateTimeFormat('tr-TR',{weekday:'short',timeZone:'UTC'}).format(new Date('2026-12-05T00:00:00Z'))`)), 'gün bloğu (numara + kısa gün adı)');
     t.eq((await tab.texts(S.calNotes + ' .card-title')).sort(), ['Beş Aralık bağlantısı', 'Beş Aralık notu'], '5 Aralık not listesi');
     const items = await tab.texts(S.calItems + ' li');
-    t.ok(items.some(x => x.includes('14:00') && x.includes('Randevu')), '5 Aralık hatırlatıcı satırı (saat · başlık): ' + JSON.stringify(items));
+    const blocks = await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].map(b => b.getAttribute('aria-label'))`);
+    t.eq(blocks, ['14:00, Randevu, hatırlatıcı'], '5 Aralık saatli hatırlatıcı şeritte');
     t.ok(items.some(x => x.includes('Yürüyüş')), '5 Aralık rutin tik satırı: ' + JSON.stringify(items));
     await tab.ev(`document.getElementById('calendar').scrollTop = document.getElementById('calendar').scrollHeight`);
     await tab.shot('takvim-gun.png');
@@ -624,7 +625,8 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     await tab.ev('history.back()');
     await tab.until(`document.getElementById('detail').hidden && !document.getElementById('home').hidden`);
     t.eq(await tab.ev(`document.getElementById('home').dataset.tab`), 'calendar', 'geri dönünce takvim sekmesi');
-    // kaydırma (swipe)
+    // kaydırma (swipe): ızgara ekranda olmalı
+    await tab.ev(`document.getElementById('calendar').scrollTop = 0`);
     await tab.swipe(S.calGrid, -160);
     t.eq(await monthLabel(tab), 'Ocak 2027', 'sola kaydırınca sonraki ay');
     await tab.swipe(S.calGrid, 160);
@@ -722,7 +724,7 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
     t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-reminders'), 'yarının hücresinde hatırlatıcı noktası');
     await tab.tap(S.cell('2026-12-14'));
-    t.ok((await tab.texts(S.calItems + ' li')).some(x => x.includes('09:00') && x.includes('Bugünkü not')), 'yarının listesinde hatırlatıcı satırı');
+    t.ok((await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].map(b => b.getAttribute('aria-label'))`)).some(x => x.startsWith('09:00') && x.includes('Bugünkü not')), 'yarının şeridinde hatırlatıcı');
     t.ok((await dotsOf(tab, today)).includes('dot-reminders'), 'bugünün hücresinde gelecek saatli hatırlatıcı noktası (18:00)');
     // Tamam
     await tab.tap(S.todayTab);
@@ -809,7 +811,7 @@ await scenario(6, 'Rutin ayrıntısı: seri, 7 gün, ısı haritası, tik', asyn
       return id;
     })()`);
     t.eq(clickedRoute, 'r1', 'rutin rotası tıklama sırasında kaydedilir');
-    await tab.ev("import('./js/routines.js?v=15').then(() => true)");
+    await tab.ev("import('./js/routines.js?v=16').then(() => true)");
     t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Arşiv rotasını korur');
     await tab.tap(S.todayTab);
     await tab.tap('#today-routines [data-open-routine="r1"]');
@@ -907,139 +909,80 @@ await scenario(7, 'Koyu tema: Bugün ve Takvim', async t => {
   });
 });
 
-// 8 ---------------------------------------------------------------- Google Takvim (sahte)
-function googleItems(url) {
-  const page2 = url.searchParams.get('pageToken') === 'page-2';
-  const first = [
-    { summary: 'Tüm gün tatil', start: { date: today }, end: { date: '2026-12-14' } },
-    { summary: 'Toplantı <b>kalın</b>', start: { dateTime: '2026-12-13T15:30:00+03:00' }, end: { dateTime: '2026-12-13T16:30:00+03:00' } },
-    { summary: 'İptal edilen', status: 'cancelled', start: { date: today }, end: { date: '2026-12-14' } },
-  ];
-  const second = [
-    { summary: 'Konferans', start: { date: '2026-12-16' }, end: { date: '2026-12-19' } },
-    { summary: 'Gece nöbeti', start: { dateTime: '2026-12-20T22:00:00+03:00' }, end: { dateTime: '2026-12-21T02:00:00+03:00' } },
-  ];
-  return page2 ? { items: second } : { items: first, nextPageToken: 'page-2' };
-}
-const fakeGis = `(() => {
-  const state = window.__gis = { inits: [], requests: [], revoked: [] };
-  window.google = { accounts: { oauth2: {
-    initTokenClient(cfg) {
-      state.inits.push({ client_id: cfg.client_id, scope: cfg.scope });
-      return { requestAccessToken(opts) {
-        state.requests.push(opts ?? {});
-        setTimeout(() => cfg.callback({ access_token: 'fake-token-123', expires_in: 3600, scope: cfg.scope, token_type: 'Bearer' }), 0);
-      } };
-    },
-    revoke(token, done) { state.revoked.push(token); if (done) done({ successful: true }); },
-  } } };
-})()`;
-await scenario(8, 'Google Takvim (sahte GIS + googleapis)', async t => {
-  const hits = [];
-  const handler = async (p, tab) => {
-    const { request } = p;
-    const url = new URL(request.url);
-    const cors = [{ name: 'Access-Control-Allow-Origin', value: origin }, { name: 'Access-Control-Allow-Headers', value: 'authorization' },
-      { name: 'Access-Control-Allow-Methods', value: 'GET' }];
-    if (request.method === 'OPTIONS') {
-      hits.push({ method: 'OPTIONS', url: request.request?.url ?? request.url, preflight: true });
-      await tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 204, responseHeaders: cors });
-      return;
-    }
-    hits.push({ method: request.method, url: request.url, auth: request.headers.Authorization ?? request.headers.authorization, body: request.postData ?? null });
-    await tab.send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200,
-      responseHeaders: [...cors, { name: 'Content-Type', value: 'application/json' }],
-      body: Buffer.from(JSON.stringify(googleItems(url))).toString('base64') });
-  };
-  await withTab({ origin, fetchHandler: handler, fetchPatterns: [{ urlPattern: '*googleapis.com/calendar/*' }] }, async tab => {
-    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: fakeGis });
-    await tab.seed(mainSeed({ extras: true }));
+// 8 ---------------------------------------------------------------- Uygulama içi etkinlikler (saatlik gün şeridi)
+await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekleme', async t => {
+  await withTab({ origin }, async tab => {
+    const seed = mainSeed();
+    seed.notes.push(
+      N('eStand', { createdAt: '2026-12-10T09:00:00.000Z', title: 'Günlük toplantı', date: today, event: { start: '09:00', end: '09:30' } }),
+      N('eReview', { createdAt: '2026-12-10T09:01:00.000Z', title: 'Tasarım <b>incelemesi</b>', date: today, event: { start: '09:15', end: '10:30' }, groupId: 'g2' }),
+      N('eLate', { createdAt: '2026-12-10T09:02:00.000Z', title: 'Gece dersi', date: today, event: { start: '22:30', end: '23:30' } }),
+      N('eOther', { createdAt: '2026-12-10T09:03:00.000Z', title: 'Yarınki iş', date: '2026-12-14', event: { start: '10:00', end: '11:00' } }),
+      N('eBad', { createdAt: '2026-12-10T09:04:00.000Z', title: 'Bozuk aralık', date: today, event: { start: '12:00', end: '11:00' } }),
+    );
+    await tab.seed(seed);
+    // Eski Google bağlantısından kalan iz silinmeli.
+    await tab.ev(`localStorage.setItem('notita.gcal', '1')`);
     await tab.openApp();
-    t.eq(hits.length, 0, 'bağlanmadan önce googleapis isteği olmamalı');
-    t.eq(await tab.ev(`localStorage.getItem('notita.gcal')`), null, 'bağlanmadan bayrak yok');
-    await tab.tap('#menu-toggle');
-    t.eq(await tab.ev(`document.getElementById('gcal-menu').getAttribute('aria-pressed')`), 'false', 'menü bağlı değil');
-    await tab.tap('#gcal-menu');
-    await tab.until(`document.querySelectorAll('#today-events .event-row').length === 2`, 10000, 'Bugün etkinlikleri');
-    const ev = await tab.texts('#today-events .event-row');
-    t.eq(ev, ['Tüm gün tatil', '15:30 · Toplantı <b>kalın</b>'], 'Bugün etkinlikleri (tüm gün, saatli, HTML metin olarak, iptal yok)');
-    t.eq(await tab.count('#today-events b'), 0, 'etkinlik başlığında HTML enjeksiyonu yok');
-    t.ok(await tab.visible(S.todayEvents), 'today-events görünür');
-    t.eq(await tab.ev(`[...document.querySelectorAll('#today > *')].slice(0, 3).map(e => e.id || e.className)`),
-      ['due-reminders', 'today-events', 'day-header'], 'Bugün sırası: hatırlatıcılar, Google etkinlikleri, gün başlığı');
-    await tab.ev(`document.getElementById('today').scrollTop = 0`);
-    await tab.shot('takvim-google-bugun.png');
-    await tab.audit('takvim-google-bugun');
-    t.eq(await tab.ev(`document.getElementById('gcal-menu').getAttribute('aria-pressed')`), 'true', 'menü bağlı görünümü');
-    // GIS çağrıları
-    const gis = await tab.ev('window.__gis');
-    t.eq(gis.inits.map(i => [i.client_id, i.scope]), [['680474357315-tc6glk62rcpg0662397lnbjjmuccsa35.apps.googleusercontent.com',
-      'https://www.googleapis.com/auth/calendar.events.readonly']], 'istemci kimliği ve kapsam');
-    t.eq(gis.requests.map(r => r.prompt), ['consent'], 'ilk bağlanmada prompt');
-    // googleapis istekleri
-    const calls = hits.filter(h => !h.preflight);
-    t.ok(calls.length >= 2, 'en az 2 sayfa GET beklenir: ' + calls.length);
-    t.ok(calls.every(h => h.method === 'GET' && h.body === null), 'yalnız gövdesiz GET istekleri: ' + JSON.stringify(calls.map(h => h.method)));
-    t.ok(hits.every(h => h.method === 'GET' || h.preflight), 'GET dışı yalnız CORS ön kontrolü (OPTIONS) olabilir');
-    const u = new URL(calls[0].url);
-    t.eq(u.pathname, '/calendar/v3/calendars/primary/events', 'uç nokta');
-    t.eq([u.searchParams.get('singleEvents'), u.searchParams.get('orderBy'), u.searchParams.get('maxResults')], ['true', 'startTime', '2500'], 'sorgu parametreleri');
-    t.ok(u.searchParams.get('timeMin') && u.searchParams.get('timeMax') && u.searchParams.get('timeMin') < u.searchParams.get('timeMax'), 'timeMin/timeMax');
-    t.eq(u.searchParams.get('timeMin'), '2026-11-29T21:00:00.000Z', 'timeMin = ızgara başı (30 Kasım 00:00 yerel)');
-    t.ok(calls.some(h => new URL(h.url).searchParams.get('pageToken') === 'page-2'), 'nextPageToken ile ikinci sayfa istendi');
-    t.ok(calls.every(h => h.auth === 'Bearer fake-token-123'), 'Authorization başlığı Bearer');
-    t.ok(!tab.requests.some(r => /accounts\.google\.com/.test(r.url)), 'sahte yüklüyken gerçek GIS betiği istenmemeli');
-    // depolama: token yok
-    const storage = await tab.ev(`(() => ({ local: Object.fromEntries(Object.entries(localStorage)), session: Object.fromEntries(Object.entries(sessionStorage)) }))()`);
-    t.ok(!JSON.stringify(storage).includes('fake-token'), 'localStorage/sessionStorage’da token olmamalı: ' + JSON.stringify(storage));
-    t.eq(storage.local['notita.gcal'], '1', 'localStorage’da yalnız bağlı bayrağı');
-    const idb = await tab.dump();
-    t.ok(!JSON.stringify(idb).includes('fake-token'), 'IndexedDB’de token olmamalı');
-    t.ok(idb.stores.gcal.rows.some(r => r.key === 'primary:2026-12' && r.events.length === 5 - 0), 'gcal önbelleği: primary:2026-12 kaydı (5 ham etkinlik): ' + JSON.stringify(idb.stores.gcal.rows.map(r => [r.key, r.events.length])));
-    // SW önbelleği
-    await tab.until(`navigator.serviceWorker.ready.then(r => !!r.active)`, 10000, 'service worker');
-    const cached = await tab.ev(`(async () => { const out = []; for (const k of await caches.keys()) for (const r of await (await caches.open(k)).keys()) out.push(r.url); return out; })()`);
-    t.ok(cached.length > 0, 'SW önbelleği dolu olmalı');
-    t.ok(!cached.some(x => /google|gstatic/.test(x)), 'SW önbelleğinde google/googleapis/gstatic yok');
-    // Takvim sekmesi
+    await tab.until(`localStorage.getItem('notita.gcal') === null`, 5000, 'eski Google bayrağı silinmeli');
+    t.eq(await tab.count('#gcal-menu'), 0, 'menüde Google Takvim yok');
+    // Bugün
+    await tab.until(`document.querySelectorAll('#today-events .event-row').length === 3`, 8000, 'Bugünün planı');
+    t.eq(await tab.texts('#today-events .event-row'),
+      ['09:00–09:30 · Günlük toplantı', '09:15–10:30 · Tasarım <b>incelemesi</b>', '22:30–23:30 · Gece dersi'], 'Bugünün planı sırası');
+    t.eq(await tab.count('#today-events b'), 0, 'başlıkta HTML enjeksiyonu yok');
+    t.ok(await tab.visible('#events-title'), 'Bugünün planı başlığı görünür');
+    t.ok(!(await tab.texts('#week-notes .card-title')).some(x => x.includes('toplantı')), 'bugünün etkinliği "Bu hafta"da tekrar etmez');
+    // Takvim
     await tab.tap(S.calTab);
-    await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
-    for (const d of ['2026-12-13', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-20', '2026-12-21']) {
-      t.ok((await dotsOf(tab, d)).includes('dot-event'), `${d} etkinlik noktası`);
-    }
-    t.ok(!(await dotsOf(tab, '2026-12-19')).includes('dot-event'), '19 Aralık (çok günlü tüm gün etkinliğin bitiş günü hariç) nokta yok');
-    await tab.tap(S.cell('2026-12-17'));
-    t.eq(await tab.texts(S.calItems + ' .event-row'), ['Konferans'], 'çok günlü etkinlik ortadaki günde');
-    await tab.tap(S.cell('2026-12-21'));
-    t.eq(await tab.texts(S.calItems + ' .event-row'), ['22:00 · Gece nöbeti'], 'gece yarısını aşan saatli etkinlik ikinci günde');
-    await tab.tap(S.cell(today));
-    t.eq(await tab.texts(S.calItems + ' .event-row'), ['Tüm gün tatil', '15:30 · Toplantı <b>kalın</b>'], 'bugünün gün listesindeki etkinlikler');
-    await tab.ev(`document.getElementById('calendar').scrollTop = 0`);
-    await tab.shot('takvim-google.png');
-    await tab.audit('takvim-google');
-    // yeniden yükle: önbellek hemen, token yok, istek yok
-    const before = hits.length;
-    await tab.openApp();                 // history durumu takvim sekmesini geri yükler
-    await tab.tap(S.todayTab);
-    await tab.until(`document.querySelectorAll('#today-events .event-row').length === 2`, 8000, 'önbellekten etkinlikler');
-    t.eq(hits.length, before, 'yeniden açılışta (token yok) ağ isteği olmamalı, önbellek gösterilir');
-    await tab.tap(S.calTab); // kullanıcı hareketiyle sessiz yenileme
-    await tab.until(`window.__gis.requests.length === 1`, 5000, 'sessiz yenileme');
-    t.eq(await tab.ev('window.__gis.requests[0].prompt'), '', 'sessiz yenilemede prompt boş');
-    await tab.until(`document.getElementById('gcal-refresh').hidden`, 5000, 'token alınınca yenile ikonu gizli');
-    // koparma
-    await tab.tap('#menu-toggle');
-    await tab.tap('#gcal-menu');
-    await tab.until(`localStorage.getItem('notita.gcal') === null`, 5000, 'bayrak silinmeli');
-    t.ok(tab.dialogs.some(d => d.type === 'confirm'), 'koparmadan önce onay soruldu: ' + JSON.stringify(tab.dialogs));
-    await tab.until(`document.querySelectorAll('#calendar-grid .dot-event').length === 0`, 5000, 'etkinlik noktaları kaybolmalı');
-    t.eq(await tab.count(S.calItems + ' .event-row'), 0, 'gün listesinde etkinlik kalmadı');
-    t.eq(await tab.ev('window.__gis.revoked'), ['fake-token-123'], 'revoke çağrıldı');
-    t.eq((await tab.dump()).stores.gcal.rows.length, 0, 'gcal önbelleği silindi');
-    await tab.tap(S.todayTab);
-    t.ok(!(await tab.visible(S.todayEvents)), 'Bugün etkinlikleri kayboldu');
-    t.ok(hits.every(h => h.method === 'GET' || h.preflight), 'tüm oturumda yalnız GET');
-    t.info(`googleapis: ${calls.length} GET (+${hits.filter(h => h.preflight).length} ön kontrol)`);
+    await tab.until(`document.querySelectorAll('#calendar-timeline .timeline-block').length === 3`, 8000, 'şeritte 3 blok');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].map(b => b.getAttribute('aria-label'))`),
+      ['09:00–09:30, Günlük toplantı', '09:15–10:30, Tasarım <b>incelemesi</b>', '22:30–23:30, Gece dersi'], 'blok etiketleri');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-item')].map(li => li.style.width)`),
+      ['50%', '50%', '100%'], 'çakışan iki blok yan yana');
+    t.eq(await tab.ev(`document.querySelector('#calendar-timeline .timeline-label').textContent`), '08:00', 'şerit 08:00’de başlar');
+    t.eq(await tab.ev(`document.querySelector('#calendar-timeline .timeline-slot:last-child').dataset.time`), '23:00', '23:30’a uzanan etkinlik için 23:00 satırı');
+    t.ok(await tab.ev(`!!document.querySelector('#calendar-timeline .timeline-now')`), 'bugünde şu an çizgisi');
+    t.ok(await tab.ev(`document.querySelector('#calendar-timeline [data-id="eReview"]').dataset.color === '2'`), 'grup rengi bloğa geçer');
+    t.ok((await dotsOf(tab, today))[0] === 'dot-events', 'bugünün hücresinde etkinlik çizgisi ilk sırada');
+    t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-events'), 'yarının hücresinde etkinlik çizgisi');
+    t.ok(!(await tab.texts(S.calNotes + ' .card-title')).some(x => x.includes('toplantı')), 'etkinlik not kartı olarak tekrar etmez');
+    t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Bozuk aralık'), 'geçersiz aralıklı not sıradan not olarak kalır');
+    await tab.ev(`document.getElementById('calendar-timeline').scrollIntoView()`);
+    await tab.shot('takvim-serit.png');
+    await tab.audit('takvim-serit');
+    // Boş saate dokununca etkinlik
+    await tab.tap('#calendar-timeline .timeline-slot[data-time="15:00"]');
+    await tab.until(`!document.getElementById('capture').hidden`, 5000, 'yakalama açılmalı');
+    t.ok((await tab.ev(`document.getElementById('capture-text').placeholder`)).includes('için başlık'), 'yakalama saat ipucu gösterir');
+    await tab.type('#capture-text', 'Diş hekimi');
+    await tab.ev(`document.getElementById('send').click()`);
+    await tab.until(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].some(b => b.textContent.includes('Diş hekimi'))`, 8000, 'yeni blok');
+    const added = (await tab.dump()).stores.notes.rows.find(row => row.title === 'Diş hekimi');
+    t.eq([added?.date, added?.event?.end], [today, added?.event ? String(Number(added.event.start.slice(0, 2)) + 1).padStart(2, '0') + added.event.start.slice(2) : null], 'yeni etkinlik bugünde, bir saatlik');
+    t.ok(/^15:(00|30)$/.test(added?.event?.start ?? ''), 'dokunulan saatte başlar: ' + added?.event?.start);
+    t.ok(await tab.ev(`document.getElementById('capture').hidden`), 'etkinlik eklenince yakalama kapanır');
+    t.eq(await tab.ev(`document.getElementById('capture-text').placeholder`), 'Yaz…', 'ipucu sıfırlanır');
+    // Düzenleyicide saat
+    await tab.tap('#calendar-timeline [data-id="eStand"]');
+    await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.q('#event-start', 'value'), await tab.q('#event-end', 'value')], ['09:00', '09:30'], 'düzenleyici saatleri');
+    await tab.setValue('#event-end', '08:00');
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`!document.getElementById('detail-message').hidden`, 3000, 'hata mesajı');
+    t.eq((await tab.texts('#detail-message'))[0], 'Bitiş saati başlangıçtan sonra olmalı', 'ters aralık reddedilir');
+    await tab.setValue('#event-end', '11:00');
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedilip kapanmalı');
+    t.eq(noteById(await tab.dump(), 'eStand').event, { start: '09:00', end: '11:00' }, 'bitiş kaydedildi');
+    await tab.tap('#calendar-timeline [data-id="eStand"]');
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.tap('#clear-date');
+    t.ok(await tab.ev(`document.getElementById('event-start').disabled && document.getElementById('event-start').value === ''`), 'tarih silinince saat de silinir');
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedilip kapanmalı');
+    t.eq(noteById(await tab.dump(), 'eStand').event, null, 'tarihsiz not etkinlik değil');
+    t.ok(await tab.ev(`document.documentElement.scrollWidth <= innerWidth`), 'yatay sayfa taşması');
   });
 });
 

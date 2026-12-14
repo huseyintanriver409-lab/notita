@@ -2,14 +2,12 @@
 
 Kişisel, özel not yakalama ve film/anime/kitap arşivi; bağımlılıksız PWA, veri tamamen cihazda (IndexedDB).
 
-Takvim’de güne not ekleyebilir, Bugün’de hatırlatıcıları ve geçmiş yılların notlarını görebilirsin. Rutin adına dokunarak seri sayılarını açabilir ve son 26 haftanın tiklerini düzenleyebilirsin.
+Takvim, uygulamanın kendi takvimidir; Google hesabı gerekmez. Ayın altında seçili günün saatlik şeridi durur. Boş bir saate dokununca o saatte bir saatlik etkinlik yazılır. Etkinliğe dokununca notu açılır; saat aralığı düzenleyicideki Saat alanından değişir. Bugün’ün etkinlikleri “Bugünün planı”nda görünür. Takvim’de güne not ekleyebilir, Bugün’de hatırlatıcıları ve geçmiş yılların notlarını görebilirsin. Rutin adına dokunarak seri sayılarını açabilir ve son 26 haftanın tiklerini düzenleyebilirsin.
 
 ## Çalıştırma
 
 Klasörde `py -3 -m http.server 8080` ya da `npx serve -l 8080` çalıştır, sonra http://localhost:8080 adresini aç.
 Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
-
-Google Takvim’i ••• menüsünden bağla. Google Takvim bağlantısı yayındaki adreste çalışır; localhost’ta çalışmayabilir.
 
 ## Yapı
 
@@ -19,8 +17,7 @@ Google Takvim’i ••• menüsünden bağla. Google Takvim bağlantısı yay
 - `js/db.js`: IndexedDB katmanı
 - `js/model.js`: veri modeli, tarih ve hatırlatıcı mantığı, link/tür tespiti
 - `js/ui.js`: ortak arayüz parçaları
-- `js/calendar.js`: Takvim sekmesi ve Bugün'ün Google etkinlikleri (tembel yüklenir)
-- `js/gcal.js`: Google Takvim bağlantısı ve etkinlik önbelleği (calendar.js ile birlikte yüklenir)
+- `js/calendar.js`: Takvim sekmesi, ay ızgarası ve saatlik gün şeridi (tembel yüklenir)
 - `js/routines.js`: rutin ayrıntısı ve rutin yönetimi (tembel)
 - `js/editor.js`: not düzenleyici (tembel, açılıştan sonra boşta önceden getirilir)
 - `js/backup.js`: içe/dışa aktarma ve yedek doğrulama (tembel)
@@ -31,9 +28,9 @@ Google Takvim’i ••• menüsünden bağla. Google Takvim bağlantısı yay
 
 ## Veri
 
-Her not alanları tek satırda: `id`, `createdAt`, `updatedAt`, `kind` (not | link | tarif | film | anime | kitap), `title`, `text`, `url`, `source`, `rating` (1-5 ya da null), `review`, `groupId`, `date` (seçilen gün, `YYYY-MM-DD` ya da null), `status` (todo | done ya da null), `doneAt` (izlendiği/bitirildiği an ya da null), `remindAt` (`YYYY-MM-DD` ya da yerel `YYYY-MM-DDTHH:MM`; ya da null), `remindDone` (boolean).
+Her not alanları tek satırda: `id`, `createdAt`, `updatedAt`, `kind` (not | link | tarif | film | anime | kitap), `title`, `text`, `url`, `source`, `rating` (1-5 ya da null), `review`, `groupId`, `date` (seçilen gün, `YYYY-MM-DD` ya da null), `status` (todo | done ya da null), `doneAt` (izlendiği/bitirildiği an ya da null), `remindAt` (`YYYY-MM-DD` ya da yerel `YYYY-MM-DDTHH:MM`; ya da null), `remindDone` (boolean), `event` (`date` gününde `{ start: 'HH:MM', end: 'HH:MM' }` saat aralığı ya da null), `inbox` (boolean).
 
-IndexedDB ve JSON yedeği şema 4 kullanır. Yedek notları, grupları, rutinleri ve tikleri içerir. Eski şema 1–3 yedekleri de içe aktarılabilir. Google etkinlikleri cihazda ayrı önbellekte tutulur.
+IndexedDB ve JSON yedeği şema 4 kullanır. Yedek notları, grupları, rutinleri ve tikleri içerir. Eski şema 1–3 yedekleri de içe aktarılabilir. Eski sürümün Google Takvim önbelleği (`gcal` deposu) açılışta boşaltılır; depo şema sürümü değişmesin diye durur.
 
 ## Paylaş
 
@@ -43,6 +40,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v23`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v24`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

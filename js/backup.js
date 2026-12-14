@@ -1,9 +1,9 @@
-import * as db from './db.js?v=15';
+import * as db from './db.js?v=16';
 import {
-  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeGroupColor, normalizeUrl,
+  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl,
   sourceFor, urlDomain, validReminder,
-} from './model.js?v=15';
-import { showMessage } from './ui.js?v=15';
+} from './model.js?v=16';
+import { showMessage } from './ui.js?v=16';
 
 let ctx;
 
@@ -106,6 +106,7 @@ export function validateImport(value) {
     note.remindAt = value.schema === 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
     note.remindDone = value.schema === 4 && incoming.remindDone === true;
     note.inbox = value.schema === 4 && incoming.inbox === true && note.groupId === null;
+    note.event = value.schema === 4 && note.date ? normalizeEvent(incoming.event) : null;
     notes.push(note);
   }
   const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
@@ -126,6 +127,7 @@ export function makeExport(notes, groups, routines = [], checks = []) {
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,
       remindDone: note.remindDone === true,
       inbox: note.inbox === true,
+      event: isValidDateKey(note.date) ? normalizeEvent(note.event) : null,
       groupId: groupIds.has(note.groupId) ? note.groupId : null,
       date: isValidDateKey(note.date) ? note.date : null,
       status: mediaKinds.includes(note.kind) ? note.status ?? null : null,

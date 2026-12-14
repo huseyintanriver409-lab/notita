@@ -13,7 +13,7 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=15">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=16">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -21,12 +21,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=15">
-  <link rel="modulepreload" href="./js/db.js?v=15">
-  <link rel="modulepreload" href="./js/model.js?v=15">
-  <link rel="modulepreload" href="./js/ui.js?v=15">
-  <link rel="modulepreload" href="./js/icons.js?v=15">
-  <script type="module" src="./js/app.js?v=15"></script>
+  <link rel="modulepreload" href="./js/app.js?v=16">
+  <link rel="modulepreload" href="./js/db.js?v=16">
+  <link rel="modulepreload" href="./js/model.js?v=16">
+  <link rel="modulepreload" href="./js/ui.js?v=16">
+  <link rel="modulepreload" href="./js/icons.js?v=16">
+  <script type="module" src="./js/app.js?v=16"></script>
 </head>
 <body>
   <div class="app">
@@ -41,7 +41,6 @@
               <div id="archive-menu" class="menu" hidden>
                 <button id="theme-toggle" type="button" data-icon="moon" aria-pressed="false">Tema</button>
                 <button id="routines-menu" type="button" data-icon="routine">Rutinler</button>
-                <button id="gcal-menu" type="button" data-icon="cloudCalendar" aria-pressed="false">Google Takvim<span data-icon="check" hidden></span></button>
                 <button id="export" type="button" data-icon="download">Dışa aktar</button>
                 <button id="import" type="button" data-icon="upload">İçe aktar</button>
               </div>
@@ -57,11 +56,16 @@
       </header>
       <main id="today" class="feed today" aria-label="Bugün" tabindex="0" aria-busy="true">
         <ul id="due-reminders" class="compact-list" aria-label="Hatırlatıcılar" hidden></ul>
-        <ul id="today-events" class="compact-list" aria-label="Etkinlikler" hidden></ul>
         <header class="day-header">
           <h1 id="day-name"></h1>
           <time id="day-date" class="eyebrow"></time>
         </header>
+        <section class="today-section" aria-labelledby="events-title" hidden>
+          <div class="section-heading">
+            <h2 id="events-title" class="eyebrow">Bugünün planı</h2>
+          </div>
+          <ul id="today-events" class="compact-list"></ul>
+        </section>
         <section class="today-section" aria-labelledby="inbox-title" hidden>
           <div class="section-heading">
             <h2 id="inbox-title" class="eyebrow">Gelen</h2>
@@ -152,6 +156,15 @@
             <div class="date-row">
               <input id="note-date" type="date">
               <button id="clear-date" type="button" class="icon-button" data-icon="close" aria-label="Tarihi temizle" hidden></button>
+            </div>
+          </div>
+          <div class="field" id="event-field">
+            <label for="event-start" data-icon="calendar">Saat</label>
+            <div class="event-inputs">
+              <input id="event-start" type="time" aria-label="Başlangıç saati" disabled>
+              <span aria-hidden="true">–</span>
+              <input id="event-end" type="time" aria-label="Bitiş saati" disabled>
+              <button id="clear-event" type="button" class="icon-button" data-icon="close" aria-label="Saati temizle" hidden></button>
             </div>
           </div>
           <div class="field" id="reminder-field">

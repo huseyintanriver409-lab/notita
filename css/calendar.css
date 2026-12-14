@@ -15,10 +15,29 @@
 .calendar-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
 .dot-reminders { background: var(--accent); }
 .dot-checks { background: var(--forest); }
-.dot-event { background: var(--muted); }
+.dot-events { background: var(--text); width: 14px; border-radius: 3px; }
+.dot-notes { background: var(--muted); }
 #calendar-day { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 #calendar-date { display: grid; gap: 4px; }
 .date-number { font: 400 2.8rem/1 var(--serif); }
 #calendar-day .calendar-heading { margin-bottom: 14px; }
 #calendar-notes { min-height: 0; }
 #calendar-items:not(:empty) { margin-bottom: 12px; }
+#calendar-items:empty { display: none; }
+.timeline { position: relative; height: var(--timeline-height); margin: 4px 0 18px; }
+.timeline-hours { position: absolute; inset: 0; display: grid; grid-auto-rows: var(--hour); }
+.timeline-slot { position: relative; display: block; width: 100%; padding: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: transparent; text-align: start; cursor: copy; }
+.timeline-slot:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.timeline-label { position: absolute; top: 2px; left: 0; width: 44px; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.timeline-events { position: absolute; inset: 0 0 0 48px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.timeline-item { position: absolute; padding: 1px 2px; box-sizing: border-box; pointer-events: auto; }
+.timeline .timeline-block { display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; width: 100%; height: 100%; min-height: 0; padding: 5px 8px; overflow: hidden; border: 0; border-inline-start: 3px solid var(--group-color, var(--accent)); border-radius: 8px; color: var(--text); background: color-mix(in srgb, var(--group-color, var(--accent)) 16%, var(--background)); text-align: start; }
+.timeline .timeline-reminder { border-inline-start-style: dashed; background: color-mix(in srgb, var(--accent) 7%, var(--background)); }
+.timeline-title { font-weight: 600; font-size: .86rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-time { flex: none; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.timeline-title { min-width: 0; max-width: 100%; }
+.timeline-item.short .timeline-block { flex-direction: row; align-items: center; gap: 6px; padding-block: 0 }
+.timeline-now { position: absolute; left: 44px; right: 0; height: 2px; background: #E2553F; pointer-events: none; }
+.timeline-now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #E2553F; }
+.timeline .timeline-block[data-color]::before { content: none; }
+.timeline-item.narrow .timeline-time { display: none; }

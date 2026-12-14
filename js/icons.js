@@ -1,6 +1,4 @@
 const paths = {
-  refresh: '<path d="M20 9a8 8 0 1 0 .2 5M20 3v6h-6"/>',
-  cloudCalendar: '<rect x="3" y="5" width="15" height="15" rx="2"/><path d="M7 3v4m7-4v4M3 10h15"/><path d="M13 21a3 3 0 1 1 0-6 4 4 0 0 1 7.5.8A2.7 2.7 0 0 1 20 21Z" fill="var(--surface)"/>',
   all: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   not: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/>',
   link: '<path d="M10 13a4 4 0 0 0 5.66 0l4-4A4 4 0 0 0 14 3.34L12 5.4m2 5.6a4 4 0 0 0-5.66 0l-4 4A4 4 0 0 0 10 20.66l2-2.06"/>',

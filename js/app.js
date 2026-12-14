@@ -1,15 +1,15 @@
-import * as db from './db.js?v=15';
+import * as db from './db.js?v=16';
 import {
-  calendarDay, onThisDay, pendingReminders, snoozeTomorrow,
+  calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=15';
+} from './model.js?v=16';
 import {
-  renderDue, renderAnniversaries, renderInbox,
+  renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=15';
+} from './ui.js?v=16';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -58,6 +58,7 @@ let checks = [];
 let day;
 let clockTimer;
 let captureDay;
+let captureEvent = null;
 let calReady = false;
 const reminderNotes = new Map();
 let due = [];
@@ -83,13 +84,13 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=15'),
-  routines: () => import('./routines.js?v=15'),
-  backup: () => import('./backup.js?v=15'),
-  editor: () => import('./editor.js?v=15'),
-  inbox: () => import('./inbox.js?v=15'),
+  calendar: () => import('./calendar.js?v=16'),
+  routines: () => import('./routines.js?v=16'),
+  backup: () => import('./backup.js?v=16'),
+  editor: () => import('./editor.js?v=16'),
+  inbox: () => import('./inbox.js?v=16'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=15', routines: './css/routines.css?v=15', inbox: './css/inbox.css?v=15' };
+const styleFiles = { calendar: './css/calendar.css?v=16', routines: './css/routines.css?v=16', inbox: './css/inbox.css?v=16' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -104,7 +105,7 @@ const lazyContext = {
   captureDay: () => captureDay,
   homeHidden: () => home.hidden,
   todayVisible: () => !todayFeed.hidden && !home.hidden,
-  toggleCapture: (open, targetDay) => toggleCapture(open, targetDay),
+  toggleCapture: (open, targetDay, timeRange) => toggleCapture(open, targetDay, timeRange),
   closeMenu: () => toggleMenu(false, !menu.hidden),
   closeDetail: () => closeDetail(),
   checkRoutine: (button) => checkRoutine(button),
@@ -175,18 +176,15 @@ function whenIdle(work) {
   else setTimeout(run, 1500);
 }
 
-function googleConnected() {
+// Eski Google Takvim bağlantısından kalan yerel izleri temizler.
+function forgetGoogle() {
   try {
-    return localStorage.getItem('notita.gcal') === '1';
+    if (localStorage.getItem('notita.gcal') === null) return;
+    localStorage.removeItem('notita.gcal');
   } catch {
-    return false;
+    return;
   }
-}
-
-function syncGoogleMenu() {
-  const connected = googleConnected();
-  byId('gcal-menu').setAttribute('aria-pressed', String(connected));
-  byId('gcal-menu').querySelector('span').hidden = !connected;
+  db.clearGoogleEvents().catch(() => {});
 }
 
 function drawNotes(stickToBottom = false) {
@@ -216,7 +214,8 @@ function drawTodayNotes() {
     renderAnniversaries(byId('anniversaries'), onThisDay(notes, day));
     anniversariesRendered = { day, version: noteVersion };
   }
-  mods.calendar?.drawTodayEvents();
+  const eventList = byId('today-events');
+  if (eventList) renderTodayEvents(eventList, dayEvents(notes, day));
   // Güncelleme anında önbellekteki eski HTML'de Gelen bölümü olmayabilir.
   const inboxList = byId('inbox-notes');
   if (inboxList) renderInbox(inboxList, inboxNotes(notes));
@@ -239,7 +238,6 @@ function syncDay() {
     day = key;
     renderDayHeader(byId('day-name'), byId('day-date'), key);
     if (ready) {
-      void mods.calendar?.update();
       drawTodayNotes();
       drawTodayRoutines();
       mods.routines?.draw();
@@ -335,8 +333,10 @@ function resizeCapture() {
   send.disabled = !ready || sending || !capture.value.trim();
 }
 
-function toggleCapture(open, targetDay = null) {
+function toggleCapture(open, targetDay = null, timeRange = null) {
   captureDay = open ? targetDay : null;
+  captureEvent = open && targetDay && timeRange ? timeRange : null;
+  capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : 'Yaz…';
   captureForm.hidden = !open;
   captureToggle.setAttribute('aria-expanded', String(open));
   if (open) {
@@ -416,14 +416,12 @@ function setTab(tab) {
       if (home.dataset.tab !== 'calendar') return;
       calendarFeed.hidden = false;
       restoreScroll();
-      void mods.calendar.update();
     }).catch(() => {
       if (home.dataset.tab !== 'calendar') return;
       setTab('today');
       showMessage(homeMessage, 'Takvim yüklenemedi.');
     });
   }
-  void mods.calendar?.update();
 }
 
 function restoreScroll() {
@@ -551,8 +549,11 @@ async function submitCapture(event) {
     if (day !== todayKey()) syncDay();
     const archive = home.dataset.tab === 'archive';
     const note = { ...createNote(draft, archive ? filter : 'all'), groupId: archive ? groupFilter : null };
-    if (captureDay && captureDay !== todayKey()) note.date = captureDay;
+    const timeRange = captureEvent;
+    if (captureDay && (timeRange || captureDay !== todayKey())) note.date = captureDay;
+    if (timeRange) note.event = timeRange;
     await db.addIfMissing(note);
+    if (timeRange && captureEvent === timeRange) toggleCapture(false);
     if (capture.value === draft) capture.value = '';
     await refreshNote(note.id, true);
     announce('Kaydedildi.');
@@ -780,9 +781,8 @@ async function changeReminder(button) {
 function attachEvents() {
   calendarTab.addEventListener('click', async () => {
     const from = home.dataset.tab;
-    let mod;
     try {
-      mod = await loadView('calendar');
+      await loadView('calendar');
       calReady = true;
     } catch {
       showMessage(homeMessage, 'Takvim yüklenemedi.');
@@ -790,13 +790,7 @@ function attachEvents() {
     }
     // The user moved elsewhere while the module was loading.
     if (home.dataset.tab !== from && home.dataset.tab !== 'calendar') return;
-    mod.tabTap();
-    if (home.dataset.tab === 'calendar') void mod.update();
-    else navigateTab('calendar');
-  });
-  byId('gcal-menu').addEventListener('click', () => {
-    toggleMenu(false, true);
-    loadModule('calendar').then(mod => mod.toggleConnection()).catch(() => {});
+    if (home.dataset.tab !== 'calendar') navigateTab('calendar');
   });
   byId('due-reminders').addEventListener('click', event => {
     const button = event.target.closest('.reminder-done, .reminder-snooze');
@@ -931,7 +925,7 @@ function attachEvents() {
   document.addEventListener('visibilitychange', () => {
     const previousDay = day;
     syncDay();
-    if (!document.hidden && previousDay === day) mods.calendar?.visible();
+    if (!document.hidden && previousDay === day && !calendarFeed.hidden) mods.calendar?.restore();
   });
   undoButton.addEventListener('click', restoreDeleted);
 }
@@ -968,14 +962,11 @@ async function init() {
     syncDay();
     mods.calendar?.draw();
     syncRoute();
-    syncGoogleMenu();
+    forgetGoogle();
     // Düzenleyici sık açılır: yükleme tamamlandıktan sonra boşta önceden getirilir.
     const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);
     if (document.readyState === 'complete') warm();
     else addEventListener('load', warm, { once: true });
-    if (googleConnected() && !mods.calendar) {
-      whenIdle(() => loadModule('calendar').then(mod => mod.update()).catch(() => {}));
-    }
     if (home.dataset.tab === 'archive' && !home.hidden) archiveTab.focus({ preventScroll: true });
   } catch (error) {
     showMessage(homeMessage, error?.code === 'blocked' ? error.message : 'Arşiv açılamadı.');

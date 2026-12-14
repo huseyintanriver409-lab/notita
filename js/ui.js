@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=15';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=15';
+import { icon } from './icons.js?v=16';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=16';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -67,7 +67,7 @@ export function selectChip(container, selected) {
   }
 }
 
-function groupColor(node, color) {
+export function groupColor(node, color) {
   if (!color) return;
   node.dataset.color = groupColors.indexOf(normalizeGroupColor(color));
 }
@@ -316,9 +316,11 @@ export function renderInbox(list, items) {
 }
 
 export function renderTodayNotes(week, recent, suggested, notes, groups, key) {
-  const upcoming = upcomingNotes(notes, key);
   // Gelen kutusundakiler kendi bölümünde durur, "Kaldığın yer"i doldurmaz.
-  const shown = new Set([...upcoming, ...notes.filter((note) => note.inbox === true)].map(({ id }) => id));
+  // Bugünün saatli etkinlikleri de "Bugünün planı"nda durur.
+  const upcoming = upcomingNotes(notes, key).filter((note) => !(note.event && note.date === key));
+  const shown = new Set([...upcoming, ...notes.filter((note) => note.inbox === true || (note.event && note.date === key))]
+    .map(({ id }) => id));
   const rest = notes.filter(({ id }) => !shown.has(id));
   const latest = recentNotes(rest);
   for (const { id } of latest) shown.add(id);
@@ -376,6 +378,16 @@ export function compactRow(symbol, label, note) {
   body.append(cloneIcon(symbol), element('span', '', label));
   row.append(body);
   return row;
+}
+
+// Bugün'ün uygulama içi etkinlikleri: saat aralığı ve başlık, dokununca not açılır.
+export function renderTodayEvents(list, events) {
+  (list.closest('.today-section') ?? list).hidden = !events.length;
+  list.replaceChildren(...events.map(note => {
+    const row = compactRow('calendar', `${note.event.start}–${note.event.end} · ${note.title || 'Başlıksız'}`, note);
+    row.classList.add('event-row');
+    return row;
+  }));
 }
 
 const renderedDue = new WeakMap();

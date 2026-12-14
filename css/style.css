@@ -639,15 +639,18 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 }
 
 .compact-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-#today-events:not(:empty), #due-reminders:not(:empty) { margin-bottom: 12px; }
-#due-reminders:not(:empty) > :first-child, #due-reminders:empty + #today-events:not(:empty) > :first-child { margin-top: 24px; }
+#due-reminders:not(:empty) { margin-bottom: 12px; }
+#due-reminders:not(:empty) > :first-child { margin-top: 24px; }
 .compact-row { display: flex; align-items: center; gap: 3px; min-width: 0; border-radius: 10px; background: var(--surface); }
 .compact-row .compact-body { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 8px; overflow-wrap: anywhere; }
 .compact-row .card { min-height: 42px; border: 0; background: transparent; }
-.compact-body svg, #reminder-field label svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.compact-body svg, #reminder-field label svg, #event-field label svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
 .event-row { color: var(--muted); }
 .inbox-more { padding: 2px 8px; color: var(--muted); font-size: .8rem; }
 .reminder-snooze { min-width: 42px; min-height: 42px; color: var(--accent); }
-#reminder-field label { display: flex; align-items: center; gap: 6px; }
+#reminder-field label, #event-field label { display: flex; align-items: center; gap: 6px; }
 .reminder-inputs { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 5px; }
 .reminder-inputs input { min-width: 0; width: 100%; min-height: 44px; }
+.event-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 5px; }
+.event-inputs input { min-width: 0; width: 100%; min-height: 44px; }
+.event-inputs input:disabled { opacity: .5; }

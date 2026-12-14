@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt } from './model.js?v=15';
+import { mediaKinds, nextUpdatedAt, normalizeEvent } from './model.js?v=16';
 
 let connection;
 
@@ -97,6 +97,7 @@ function normalizeNote(note) {
     doneAt: note.doneAt ?? null,
     remindAt: note.remindAt ?? null,
     remindDone: note.remindDone === true,
+    event: note.date ? normalizeEvent(note.event) : null,
     inbox: note.inbox === true,
     // Sürüm 1'den kalan medya notunda durum yok: puanlıysa izlendi, değilse izlenecek.
     status: mediaKinds.includes(note.kind)
@@ -182,18 +183,8 @@ export function mergeNotes(notes, tx) {
   return transaction(['notes', 'groups'], 'readwrite', merge);
 }
 
-export function getGcal(key) {
-  return transaction('gcal', 'readonly', (tx, finish) => {
-    const request = tx.objectStore('gcal').get(key);
-    request.onsuccess = () => finish(request.result);
-  });
-}
-
-export function putGcal(record) {
-  return transaction('gcal', 'readwrite', (tx) => tx.objectStore('gcal').put(record));
-}
-
-export function clearGcal() {
+// Eski Google Takvim önbelleği; depo şema sürümü değişmesin diye duruyor.
+export function clearGoogleEvents() {
   return transaction('gcal', 'readwrite', (tx) => tx.objectStore('gcal').clear());
 }
 

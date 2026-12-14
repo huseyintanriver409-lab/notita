@@ -64,6 +64,21 @@ export function validReminder(value) {
     && /^T(?:[01]\d|2[0-3]):[0-5]\d$/u.test(value.slice(10));
 }
 
+const clockPattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
+
+// Etkinlik: notun tarihindeki saat aralığı ({ start: 'HH:MM', end: 'HH:MM' }, bitiş başlangıçtan sonra).
+export function normalizeEvent(event) {
+  if (!event || typeof event !== 'object') return null;
+  const { start, end } = event;
+  return clockPattern.test(start) && clockPattern.test(end) && end > start ? { start, end } : null;
+}
+
+export function dayEvents(notes, day) {
+  return notes.filter(note => note.date === day && normalizeEvent(note.event))
+    .sort((a, b) => a.event.start.localeCompare(b.event.start) || a.event.end.localeCompare(b.event.end)
+      || a.id.localeCompare(b.id));
+}
+
 export function reminderDue(note, now = new Date()) {
   if (note.remindDone || !validReminder(note.remindAt)) return false;
   return note.remindAt.length === 10 ? localDayKey(now) >= note.remindAt
@@ -278,6 +293,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     doneAt: null,
     remindAt: null,
     remindDone: false,
+    event: null,
     inbox: false,
     status: mediaKinds.includes(detected.kind) ? 'todo' : null,
   };
