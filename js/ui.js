@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=11';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=11';
+import { icon } from './icons.js?v=12';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=12';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -377,6 +377,10 @@ export function renderDue(list, notes) {
     });
     return;
   }
+  const focused = document.activeElement;
+  const focusedRow = list.contains(focused) ? focused.closest('.reminder-card') : null;
+  const rowIndex = Array.from(list.children).indexOf(focusedRow);
+  const actionIndex = focusedRow ? Array.from(focusedRow.children).indexOf(focused) : -1;
   list.hidden = !notes.length;
   list.replaceChildren(...notes.map(note => {
     const row = compactRow('bell', note.title || 'Başlıksız', note);
@@ -389,6 +393,11 @@ export function renderDue(list, notes) {
     row.append(done, later);
     return row;
   }));
+  if (actionIndex >= 0) {
+    const same = notes.findIndex(note => note.id === focused.dataset.id);
+    const row = list.children[same >= 0 ? same : Math.min(rowIndex, notes.length - 1)];
+    (row?.children[actionIndex] ?? document.getElementById('today')).focus();
+  }
 }
 
 export function renderAnniversaries(list, matches) {

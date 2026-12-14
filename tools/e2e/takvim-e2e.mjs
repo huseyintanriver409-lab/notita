@@ -131,10 +131,10 @@ async function startServer() {
 async function prepareOld() {
   await rm(oldDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   await mkdir(oldDir, { recursive: true });
-  execFileSync('git', ['-C', repo, 'archive', 'HEAD', '-o', path.join(oldDir, 'head.tar')]);
+  execFileSync('git', ['-C', repo, 'archive', process.env.E2E_OLD_REF ?? '6084e6f', '-o', path.join(oldDir, 'head.tar')]);
   execFileSync('tar', ['-xf', 'head.tar'], { cwd: oldDir });
   await rm(path.join(oldDir, 'head.tar'));
-  if (!existsSync(path.join(oldDir, 'index.html'))) throw Error('HEAD kopyası çıkarılamadı');
+  if (!existsSync(path.join(oldDir, 'index.html'))) throw Error('v3 kopyası çıkarılamadı');
 }
 
 // ---------------------------------------------------------------- CDP
@@ -297,6 +297,7 @@ class Tab {
 
 // Sayfa içinde, yeni belge öncesi çalışır: saati dondur, rozet API'sini izle.
 function instrument(base) {
+  window.__advanceDay = () => { base += 86400000; };
   const NativeDate = Date;
   window.Date = class extends NativeDate {
     constructor(...args) { super(...(args.length ? args : [base])); }
@@ -590,6 +591,8 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     // noktalar
     t.eq(await dotsOf(tab, '2026-12-05'), ['dot-notes', 'dot-checks', 'dot-reminders'], '5 Aralık noktaları (not, rutin, hatırlatıcı)');
     t.eq(await dotsOf(tab, '2026-12-02'), [], '2 Aralık noktasız');
+    const label = await tab.ev(`document.querySelector('${S.cell('2026-12-05')}').getAttribute('aria-label')`);
+    t.ok(['not', 'rutin tiki', 'hatırlatıcı'].every(kind => label.includes(kind)), 'hücre içerik türlerini bildirir');
     t.ok((await dotsOf(tab, '2026-12-09')).includes('dot-notes'), '9 Aralık: date alanlı not noktası');
     t.ok((await dotsOf(tab, '2026-12-16')).includes('dot-reminders'), '16 Aralık hatırlatıcı noktası');
     t.ok((await dotsOf(tab, '2026-12-07')).includes('dot-notes'), '7 Aralık: doneAt günü film noktası');
@@ -657,7 +660,13 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     await tab.until(`[...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Bugüne eklenen not')`, 8000, 'bugünün listesinde');
     dump = await tab.dump();
     t.eq(dump.stores.notes.rows.find(n => n.title === 'Bugüne eklenen not')?.date ?? null, null, 'bugün için date boş kalmalı');
-    // başka güne geçince yakalama kapanıyor
+    // Açık form gece yarısında seçili günle birlikte ilerler.
+    await tab.tap(S.calAdd);
+    await tab.type('#capture-text', 'Gece yarısından sonra');
+    await tab.ev("window.__advanceDay(); document.dispatchEvent(new Event('visibilitychange'))");
+    await tab.tap('#send');
+    await tab.until("document.querySelector('#calendar-date').dateTime === '2026-12-14' && [...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Gece yarısından sonra')");
+    // Başka bir günü elle seçince yakalama kapanır.
     await tab.tap(S.calAdd);
     t.ok(await tab.visible('#capture'), 'form tekrar açık');
     await tab.tap(S.cell('2026-12-04'));
@@ -702,10 +711,11 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     await tab.shot('takvim-bugun-hatirlatici.png');
     await tab.audit('takvim-bugun-hatirlatici');
     // Yarın
-    await tab.tap(`.reminder-snooze[data-id="nToday"]`);
+    await tab.ev(`document.querySelector('.reminder-snooze[data-id="nToday"]').focus(); document.activeElement.click()`);
     await tab.until(`document.querySelectorAll('#due-reminders .reminder-card').length === 1`, 8000, 'ertelenince kart kaybolmalı');
     let dump = await tab.dump();
     const snoozed = noteById(dump, 'nToday');
+    t.ok(await tab.ev(`document.activeElement.matches('.reminder-snooze[data-id="nDec5a"]')`), 'odak kalan ertele düğmesinde');
     t.eq([snoozed.remindAt, snoozed.remindDone], ['2026-12-14T09:00', false], 'ertelenen not (saat korunur)');
     t.eq(await badge(), 1, 'ertelemeden sonra rozet = 1');
     await tab.tap(S.calTab);
@@ -716,9 +726,10 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     t.ok((await dotsOf(tab, today)).includes('dot-reminders'), 'bugünün hücresinde gelecek saatli hatırlatıcı noktası (18:00)');
     // Tamam
     await tab.tap(S.todayTab);
-    await tab.tap(`.reminder-done[data-id="nDec5a"]`);
+    await tab.ev(`document.querySelector('.reminder-done[data-id="nDec5a"]').focus(); document.activeElement.click()`);
     await tab.until(`document.querySelectorAll('#due-reminders .reminder-card').length === 0`, 8000, 'tamamlanınca kart kaybolmalı');
     t.ok(!(await tab.visible(S.due)), 'kart kalmayınca liste gizli');
+    t.eq(await tab.ev('document.activeElement.id'), 'today', 'son kart kalkınca odak Bugün bölümünde');
     dump = await tab.dump();
     t.eq(noteById(dump, 'nDec5a').remindDone, true, 'remindDone true');
     t.eq(await badge(), 0, 'tamamdan sonra rozet temizlendi (0)');
@@ -791,6 +802,16 @@ await scenario(6, 'Rutin ayrıntısı: seri, 7 gün, ısı haritası, tik', asyn
     await tab.openApp();
     const has = await tab.count('#today-routines [data-open-routine]');
     if (!has) return { skip: 'Bugün’de rutin adı dokunulabilir değil ([data-open-routine] yok) — rutin ayrıntısı henüz yok' };
+    const clickedRoute = await tab.ev(`(() => {
+      document.querySelector('[data-open-routine="r1"]').click();
+      const id = history.state?.notitaRoutineId;
+      document.querySelector('#archive-tab').click();
+      return id;
+    })()`);
+    t.eq(clickedRoute, 'r1', 'rutin rotası tıklama sırasında kaydedilir');
+    await tab.ev("import('./js/routines.js?v=12').then(() => true)");
+    t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Arşiv rotasını korur');
+    await tab.tap(S.todayTab);
     await tab.tap('#today-routines [data-open-routine="r1"]');
     await tab.until(`!document.getElementById('routine-detail').hidden && document.querySelectorAll('#routine-heatmap .heat-cell').length > 0`, 8000, 'ayrıntı açılmalı');
     t.eq(await tab.q('#routine-detail-title'), 'Yürüyüş', 'ad');

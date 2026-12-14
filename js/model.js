@@ -46,11 +46,8 @@ export function onThisDay(notes, todayKey, limit = 3) {
   const year = Number(todayKey.slice(0, 4));
   const anniversary = todayKey.slice(5);
   const includeLeapDay = anniversary === '02-28' && !isValidDateKey(`${todayKey.slice(0, 4)}-02-29`);
-  const near = new Set([-1, 0, 1].map((n) => addDays(`2024-${anniversary}`, n)?.slice(5)));
   const matches = [];
   for (const note of notes) {
-    // Yerel gün UTC damgasından bir gün sapabilir; ucuz ay-gün süzmesi komşu günleri de geçirir.
-    if (!near.has(note.createdAt?.slice(5, 10)) && !near.has(note.date?.slice(5, 10)) && !near.has(note.doneAt?.slice(5, 10))) continue;
     const day = calendarDay(note);
     if (!day) continue;
     const yearsAgo = year - Number(day.slice(0, 4));

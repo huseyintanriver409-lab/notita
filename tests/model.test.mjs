@@ -257,6 +257,18 @@ test('note and calendar days use local instants and explicit dates', () => {
   assert.equal(calendarDay({ ...dated, doneAt, status: 'todo' }), dated.date);
 });
 
+test('onThisDay uses the Istanbul date across a non-leap February boundary', t => {
+  const previous = process.env.TZ;
+  process.env.TZ = 'Europe/Istanbul';
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+  const note = { createdAt: '2025-02-28T22:30:00Z' };
+  assert.deepEqual(onThisDay([note], '2026-03-01'), [{ note, yearsAgo: 1 }]);
+  assert.deepEqual(onThisDay([note], '2026-02-28'), []);
+});
+
 test('onThisDay orders previous anniversaries and observes leap days', () => {
   const notes = [2022, 2025, 2021, 2023].map(year => ({ date: year + '-02-28' }));
   const leap = { status: 'done', doneAt: new Date(2024, 1, 29, 12).toISOString() };

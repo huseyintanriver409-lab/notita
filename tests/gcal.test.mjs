@@ -33,6 +33,7 @@ test('timed events span local days and exclude a midnight end', () => {
 
 test('a cached month survives failure, pagination and an obsolete in-flight request', async t => {
   const flags = new Map();
+  let credential = 'test-token';
   let promptUsed, revoked;
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('unexpected fetch'); });
   const windowBefore = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -42,7 +43,7 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
       assert.equal(options.scope, 'https://www.googleapis.com/auth/calendar.events.readonly');
       return { requestAccessToken({ prompt }) {
         promptUsed = prompt;
-        options.callback({ access_token: 'test-token', expires_in: 120 });
+        options.callback({ access_token: credential, expires_in: 3600 });
       } };
     },
     revoke(value, callback) { revoked = value; callback({}); },
@@ -60,7 +61,7 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
   });
   assert.equal(await authorizeGoogle('consent'), true);
   assert.equal(promptUsed, 'consent');
-  assert.deepEqual([...flags], [['notita.gcal', '1']]);
+  assert.equal(flags.get('notita.gcal'), '1');
   let finishObsolete, obsoleteSignal, ready;
   const started = new Promise(resolve => { ready = resolve; });
   const pages = [];
@@ -99,11 +100,9 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
   assert.deepEqual(cachedRows, [received[1]]);
   const later = Date.now() + 16 * 60 * 1000;
   t.mock.method(Date, 'now', () => later);
-  assert.equal(hasToken(), false);
-  assert.equal(await authorizeGoogle(''), true);
-  fetch.mock.mockImplementation(async () => ({ ok: false, status: 429 }));
+  fetch.mock.mockImplementation(async () => ({ ok: false, status: 503 }));
   const offlineRows = [];
-  await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => offlineRows.push(rows));
+  assert.equal(await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => offlineRows.push(rows)), true);
   assert.equal(fetch.mock.callCount(), fetchCount + 1);
   assert.deepEqual(offlineRows, [received[1]]);
   assert.equal(hasToken(), true);
@@ -112,10 +111,27 @@ test('a cached month survives failure, pagination and an obsolete in-flight requ
   assert.equal(hasToken(), false);
   assert.equal(isConnected(), true);
   assert.deepEqual(await cachedGoogleDay('2026-01-14'), received[1]);
+  // A silent refresh continues the same account, so the offline cache stays.
   assert.equal(await authorizeGoogle(''), true);
   assert.equal(promptUsed, '');
+  assert.deepEqual(await cachedGoogleDay('2026-01-14'), received[1]);
+  // The consent flow can pick another account, so the cache is dropped.
+  credential = 'second-account-token';
+  assert.equal(await authorizeGoogle('consent'), true);
+  assert.equal(promptUsed, 'consent');
+  assert.deepEqual(await cachedGoogleDay('2026-01-14'), []);
+  fetch.mock.mockImplementation(async () => ({ ok: false, status: 403 }));
+  const switchedRows = [];
+  assert.equal(await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => switchedRows.push(rows)), true);
+  assert.deepEqual(switchedRows, [[]]);
+  fetch.mock.mockImplementation(async (_, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer second-account-token');
+    return { ok: true, json: async () => ({ items: [allDay('2026-01-14', '2026-01-15', 'Yeni hesap')] }) };
+  });
+  await loadGoogleMonth('2026-01', '2025-12-29', '2026-02-08', rows => switchedRows.push(rows));
+  assert.deepEqual(switchedRows.at(-1).map(row => row.title), ['Yeni hesap']);
   await disconnectGoogle();
-  assert.equal(revoked, 'test-token');
+  assert.equal(revoked, 'second-account-token');
   assert.equal(isConnected(), false);
   assert.deepEqual(await cachedGoogleDay('2026-01-14'), []);
 });

@@ -1,10 +1,12 @@
-import * as gcal from './gcal.js?v=11';
-import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=11';
-import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=11';
+import * as gcal from './gcal.js?v=12';
+import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=12';
+import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=12';
 
 const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fullDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full', timeZone: 'UTC' });
 const shortWeekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
+
+const contentLabels = { notes: 'not', checks: 'rutin tiki', reminders: 'hatırlatıcı', event: 'etkinlik' };
 
 const markup = `
 <header class="calendar-heading">
@@ -30,6 +32,7 @@ let feed;
 let grid;
 let googleRows = [];
 let googleMonth;
+let googleFailed = false;
 let googleViewVersion = 0;
 let silentAttempted = false;
 let authorizing = false;
@@ -69,12 +72,12 @@ function renderCalendar(cells, days, selected, today, groups, events) {
     button.classList.toggle('outside', !inMonth);
     if (key === today) button.setAttribute('aria-current', 'date');
     button.setAttribute('aria-pressed', String(key === selected));
-    button.setAttribute('aria-label', fullDate.format(dayDate(key)));
     button.append(element('span', 'cell-number', String(Number(key.slice(-2)))));
     const entry = days.get(key);
     const dots = element('span', 'cell-dots');
     const dotKinds = ['notes', 'checks', 'reminders'].filter(kind => entry?.[kind].length);
     if (events.some(event => event.day === key)) dotKinds.push('event');
+    button.setAttribute('aria-label', [fullDate.format(dayDate(key)), ...dotKinds.map(kind => contentLabels[kind])].join(', '));
     for (const kind of dotKinds.slice(0, 3)) dots.append(element('i', 'calendar-dot dot-' + kind));
     button.append(dots);
     return button;
@@ -98,7 +101,7 @@ function updateGoogleControls() {
   const button = byId('gcal-menu');
   button.setAttribute('aria-pressed', String(connected));
   button.querySelector('span').hidden = !connected;
-  byId('gcal-refresh').hidden = !connected || gcal.hasToken() || authorizing;
+  byId('gcal-refresh').hidden = !connected || (gcal.hasToken() && !googleFailed) || authorizing;
 }
 
 export function drawTodayEvents() {
@@ -118,6 +121,7 @@ export async function update() {
   const month = (calendar ? selectedDay ?? day : day).slice(0, 7);
   if (month !== googleMonth || !gcal.isConnected()) {
     googleRows = [];
+    googleFailed = false;
     googleMonth = month;
     drawGoogleRows();
   }
@@ -137,7 +141,8 @@ export async function update() {
   } else {
     const [year, number] = month.split('-').map(Number);
     const cells = monthGrid(year, number).flat();
-    await gcal.loadGoogleMonth(month, cells[0].key, cells.at(-1).key, show);
+    const failed = await gcal.loadGoogleMonth(month, cells[0].key, cells.at(-1).key, show);
+    if (version === googleViewVersion) googleFailed = Boolean(failed);
   }
   updateGoogleControls();
 }
@@ -147,6 +152,9 @@ async function authorize(prompt) {
   authorizing = true;
   try {
     if (await gcal.authorizeGoogle(prompt)) {
+      googleRows = [];
+      googleMonth = undefined;
+      drawTodayEvents();
       silentAttempted = false;
       await update();
     }
@@ -247,7 +255,7 @@ export function init(context) {
   feed.innerHTML = markup;
   setupIcons(feed);
   grid = byId('calendar-grid');
-  byId('gcal-refresh').addEventListener('click', () => authorize(''));
+  byId('gcal-refresh').addEventListener('click', () => gcal.hasToken() ? update() : authorize(''));
   byId('calendar-month').addEventListener('click', () => selectDay(todayKey()));
   byId('calendar-prev').addEventListener('click', () => moveMonth(-1));
   byId('calendar-next').addEventListener('click', () => moveMonth(1));

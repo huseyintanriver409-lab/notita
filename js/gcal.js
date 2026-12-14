@@ -1,5 +1,5 @@
-import { getGcal, putGcal, clearGcal } from './db.js?v=11';
-import { addDays, isValidDateKey, localDayKey } from './model.js?v=11';
+import { getGcal, putGcal, clearGcal } from './db.js?v=12';
+import { addDays, isValidDateKey, localDayKey } from './model.js?v=12';
 
 const clientId = '680474357315-tc6glk62rcpg0662397lnbjjmuccsa35.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/calendar.events.readonly';
@@ -13,6 +13,9 @@ let gisLoad;
 let authorization;
 let session = 0;
 let activeMonth;
+let cacheOwner;
+const ownerKey = 'notita.gcal.owner';
+const storedOwner = () => { try { return localStorage.getItem(ownerKey) || undefined; } catch { return undefined; } };
 
 export function isConnected() {
   try { return localStorage.getItem(flag) === '1'; } catch { return false; }
@@ -56,7 +59,19 @@ async function requestToken(prompt, started) {
     const duration = Number(response?.expires_in);
     if (session !== started || response?.error || !response?.access_token
       || !Number.isFinite(duration) || duration <= 0) return false;
-    localStorage.setItem(flag, '1');
+    // Hesap seçtiren (consent) akış başka bir hesap getirebilir: önbelleği sıfırla.
+    // Sessiz yenileme aynı oturumu sürdürür; önbellek çevrimdışı kullanım için kalır.
+    cacheOwner ??= storedOwner();
+    if (prompt || !cacheOwner) {
+      cancelGoogleMonth();
+      token = undefined;
+      months.clear();
+      cacheOwner = crypto.randomUUID();
+      try { localStorage.setItem(ownerKey, cacheOwner); } catch { /* owner stays in memory */ }
+      await clearGcal().catch(() => {}); // Sahip denetimi silinemeyen eski kayıtları da dışlar.
+      if (session !== started) return false;
+    }
+    try { localStorage.setItem(flag, '1'); } catch { /* connection lasts this session */ }
     token = { value: response.access_token, expiresAt: Date.now() + duration * 1000 };
     return true;
   } catch { return false; }
@@ -84,7 +99,8 @@ export async function disconnectGoogle() {
   const previous = token;
   token = undefined;
   months.clear();
-  try { localStorage.removeItem(flag); } catch { /* storage unavailable */ }
+  cacheOwner = undefined;
+  try { localStorage.removeItem(flag); localStorage.removeItem(ownerKey); } catch { /* storage unavailable */ }
   try {
     if (previous) window.google?.accounts?.oauth2?.revoke(previous.value, () => {});
   } catch { /* local disconnection still completes */ }
@@ -128,11 +144,14 @@ function remember(record) {
 }
 
 async function cachedMonth(key) {
+  cacheOwner ??= storedOwner();
+  if (!cacheOwner) return undefined;
+  const owner = cacheOwner;
   if (months.has(key)) return remember(months.get(key));
   const started = session;
   const record = await getGcal(key).catch(() => undefined);
-  if (started !== session) return undefined;
-  if (record && !months.has(key)) remember(record);
+  if (started !== session || owner !== cacheOwner) return undefined;
+  if (record?.owner === owner && !months.has(key)) remember(record);
   return months.get(key);
 }
 
@@ -158,7 +177,7 @@ async function fetchEvents(firstDay, lastDay, credential, signal) {
     });
     if (signal.aborted) return;
     if (response.status === 401 && token === credential) token = undefined;
-    if (!response.ok) return;
+    if (!response.ok) throw new Error('Google Takvim HTTP ' + response.status);
     const body = await response.json();
     if (signal.aborted) return;
     for (const { start, end, status, summary } of body.items ?? []) {
@@ -182,11 +201,11 @@ export async function loadGoogleMonth(month, firstDay, lastDay, onRows) {
     if (controller.signal.aborted || !hasToken() || Date.now() - new Date(cached?.fetchedAt).getTime() < lifetime) return;
     const events = await fetchEvents(firstDay, lastDay, token, controller.signal);
     if (!events || controller.signal.aborted) return;
-    const record = { key, events, fetchedAt: Date.now() };
+    const record = { key, owner: cacheOwner, events, fetchedAt: Date.now() };
     remember(record);
     const saved = putGcal(record).catch(() => {});
     onRows(spreadGoogleEvents(events, firstDay, lastDay));
     await saved;
-  } catch { /* The cached calendar stays usable offline or without permission. */ }
+  } catch { return !controller.signal.aborted; }
   finally { if (activeMonth === controller) activeMonth = undefined; }
 }

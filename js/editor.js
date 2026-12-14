@@ -1,11 +1,11 @@
-import * as db from './db.js?v=11';
-import { icon } from './icons.js?v=11';
+import * as db from './db.js?v=12';
+import { icon } from './icons.js?v=12';
 import {
   detectNote, isValidDateKey, mediaKinds, nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, statusFields, urlDomain,
-} from './model.js?v=11';
+} from './model.js?v=12';
 import {
   dot, element, renderChips, renderStars, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=11';
+} from './ui.js?v=12';
 
 const byId = (id) => document.getElementById(id);
 let ctx;

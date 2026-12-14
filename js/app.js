@@ -1,15 +1,15 @@
-import * as db from './db.js?v=11';
+import * as db from './db.js?v=12';
 import {
   calendarDay, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=11';
+} from './model.js?v=12';
 import {
   renderDue, renderAnniversaries,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=11';
+} from './ui.js?v=12';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -83,12 +83,12 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=11'),
-  routines: () => import('./routines.js?v=11'),
-  backup: () => import('./backup.js?v=11'),
-  editor: () => import('./editor.js?v=11'),
+  calendar: () => import('./calendar.js?v=12'),
+  routines: () => import('./routines.js?v=12'),
+  backup: () => import('./backup.js?v=12'),
+  editor: () => import('./editor.js?v=12'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=11', routines: './css/routines.css?v=11' };
+const styleFiles = { calendar: './css/calendar.css?v=12', routines: './css/routines.css?v=12' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -227,6 +227,7 @@ function syncDay() {
   const now = new Date();
   const key = todayKey(now);
   if (key !== day) {
+    if (day && captureDay === day) captureDay = key;
     mods.calendar?.dayChanged(day, key);
     day = key;
     renderDayHeader(byId('day-name'), byId('day-date'), key);
@@ -539,6 +540,7 @@ async function submitCapture(event) {
   resizeCapture();
   showMessage(homeMessage, '');
   try {
+    if (day !== todayKey()) syncDay();
     const archive = home.dataset.tab === 'archive';
     const note = { ...createNote(draft, archive ? filter : 'all'), groupId: archive ? groupFilter : null };
     if (captureDay && captureDay !== todayKey()) note.date = captureDay;
@@ -746,9 +748,12 @@ function importNotes() {
 
 async function changeReminder(button) {
   const note = notes.find(item => item.id === button.dataset.id);
-  if (!note || button.disabled) return;
+  if (!note || button.getAttribute('aria-disabled') === 'true') return;
   const controls = button.parentElement.querySelectorAll('button');
-  controls.forEach(control => { control.disabled = true; });
+  controls.forEach(control => {
+    control.setAttribute('aria-disabled', 'true');
+    control.disabled = control !== document.activeElement;
+  });
   try {
     const changed = button.matches('.reminder-done') ? { ...note, remindDone: true } : snoozeTomorrow(note);
     const saved = await db.updateNote(note, { ...changed, updatedAt: nextUpdatedAt(note.updatedAt) });
@@ -757,7 +762,10 @@ async function changeReminder(button) {
   } catch {
     showMessage(homeMessage, 'Hatırlatma kaydedilemedi.');
   } finally {
-    controls.forEach(control => { control.disabled = false; });
+    controls.forEach(control => {
+      control.removeAttribute('aria-disabled');
+      control.disabled = false;
+    });
   }
 }
 
@@ -871,10 +879,8 @@ function attachEvents() {
     if (button) checkRoutine(button);
     const name = event.target.closest('[data-open-routine]');
     if (name && ready) {
-      loadView('routines').then(() => {
-        history.pushState({ notitaTab: 'today', notitaRoutineId: name.dataset.openRoutine }, '');
-        syncRoute();
-      }).catch(() => {});
+      history.pushState({ notitaTab: 'today', notitaRoutineId: name.dataset.openRoutine }, '');
+      syncRoute();
     }
   });
   document.addEventListener('click', (event) => {
