@@ -811,7 +811,7 @@ await scenario(6, 'Rutin ayrıntısı: seri, 7 gün, ısı haritası, tik', asyn
       return id;
     })()`);
     t.eq(clickedRoute, 'r1', 'rutin rotası tıklama sırasında kaydedilir');
-    await tab.ev("import('./js/routines.js?v=16').then(() => true)");
+    await tab.ev("import('./js/routines.js?v=17').then(() => true)");
     t.eq(await tab.ev('history.state.notitaTab'), 'archive', 'geç yükleme Arşiv rotasını korur');
     await tab.tap(S.todayTab);
     await tab.tap('#today-routines [data-open-routine="r1"]');

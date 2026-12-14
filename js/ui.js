@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=16';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=16';
+import { icon } from './icons.js?v=17';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=17';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',

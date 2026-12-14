@@ -10,7 +10,8 @@
 .calendar-cell.outside { color: var(--muted); }
 .cell-number { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; }
 .calendar-cell[aria-pressed="true"] .cell-number { color: var(--background); background: var(--text); }
-.calendar-cell[aria-current="date"] .cell-number { outline: 2px solid var(--accent); outline-offset: 1px; }
+.calendar-cell[aria-current="date"] .cell-number { color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.calendar-cell[aria-current="date"][aria-pressed="true"] .cell-number { color: var(--background); background: var(--accent); box-shadow: none; }
 .cell-dots { height: 5px; margin-top: 3px; display: flex; align-items: center; gap: 3px; }
 .calendar-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
 .dot-reminders { background: var(--accent); }

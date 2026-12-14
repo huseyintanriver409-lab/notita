@@ -1,15 +1,15 @@
-import * as db from './db.js?v=16';
+import * as db from './db.js?v=17';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=16';
+} from './model.js?v=17';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=16';
+} from './ui.js?v=17';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -84,13 +84,13 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=16'),
-  routines: () => import('./routines.js?v=16'),
-  backup: () => import('./backup.js?v=16'),
-  editor: () => import('./editor.js?v=16'),
-  inbox: () => import('./inbox.js?v=16'),
+  calendar: () => import('./calendar.js?v=17'),
+  routines: () => import('./routines.js?v=17'),
+  backup: () => import('./backup.js?v=17'),
+  editor: () => import('./editor.js?v=17'),
+  inbox: () => import('./inbox.js?v=17'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=16', routines: './css/routines.css?v=16', inbox: './css/inbox.css?v=16' };
+const styleFiles = { calendar: './css/calendar.css?v=17', routines: './css/routines.css?v=17', inbox: './css/inbox.css?v=17' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();

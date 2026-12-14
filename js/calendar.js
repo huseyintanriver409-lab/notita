@@ -1,5 +1,5 @@
-import { addDays, calendarDay, dayEvents, isValidDateKey, normalizeEvent, todayKey } from './model.js?v=16';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=16';
+import { addDays, calendarDay, dayEvents, isValidDateKey, normalizeEvent, todayKey } from './model.js?v=17';
+import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=17';
 
 const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fullDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full', timeZone: 'UTC' });
