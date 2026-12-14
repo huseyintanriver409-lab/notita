@@ -1,6 +1,6 @@
-import * as gcal from './gcal.js?v=14';
-import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=14';
-import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=14';
+import * as gcal from './gcal.js?v=15';
+import { addDays, calendarDay, isValidDateKey, todayKey } from './model.js?v=15';
+import { compactRow, dayDate, element, renderCards, setupIcons } from './ui.js?v=15';
 
 const monthName = new Intl.DateTimeFormat('tr-TR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fullDate = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'full', timeZone: 'UTC' });

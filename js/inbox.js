@@ -1,7 +1,7 @@
 // Gelen kutusu: paylaşım menüsünden gelen kayıtları toplu olarak gruplara ayırır.
-import * as db from './db.js?v=14';
-import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=14';
-import { cloneIcon, element, showMessage } from './ui.js?v=14';
+import * as db from './db.js?v=15';
+import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=15';
+import { cloneIcon, element, showMessage } from './ui.js?v=15';
 
 const byId = (id) => document.getElementById(id);
 const KEEP = '';

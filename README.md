@@ -43,6 +43,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v22`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v23`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

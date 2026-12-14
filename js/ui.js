@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=14';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=14';
+import { icon } from './icons.js?v=15';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=15';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -304,7 +304,8 @@ export function renderDayHeader(name, date, key) {
 
 export function renderInbox(list, items) {
   const limit = 4;
-  const rows = items.slice(0, limit).map((note) => compactRow(note.kind === 'link' ? note.source ?? 'link' : note.kind, note.title || 'Başlıksız', note));
+  // En son paylaşılan en üstte: az önce atılan kayıt hemen görünsün.
+  const rows = items.slice(-limit).reverse().map((note) => compactRow(note.kind === 'link' ? note.source ?? 'link' : note.kind, note.title || 'Başlıksız', note));
   if (items.length > limit) {
     const more = element('li', 'inbox-more', '+' + (items.length - limit));
     more.setAttribute('aria-label', (items.length - limit) + ' kayıt daha');
