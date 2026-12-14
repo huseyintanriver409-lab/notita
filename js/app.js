@@ -1,15 +1,15 @@
-import * as db from './db.js?v=13';
+import * as db from './db.js?v=14';
 import {
   calendarDay, onThisDay, pendingReminders, snoozeTomorrow,
-  combineShare, createNote, groupColors, normalizeGroupColor,
+  combineShare, createNote, groupColors, inboxNotes, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=13';
+} from './model.js?v=14';
 import {
-  renderDue, renderAnniversaries,
+  renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=13';
+} from './ui.js?v=14';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -83,12 +83,13 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=13'),
-  routines: () => import('./routines.js?v=13'),
-  backup: () => import('./backup.js?v=13'),
-  editor: () => import('./editor.js?v=13'),
+  calendar: () => import('./calendar.js?v=14'),
+  routines: () => import('./routines.js?v=14'),
+  backup: () => import('./backup.js?v=14'),
+  editor: () => import('./editor.js?v=14'),
+  inbox: () => import('./inbox.js?v=14'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=13', routines: './css/routines.css?v=13' };
+const styleFiles = { calendar: './css/calendar.css?v=14', routines: './css/routines.css?v=14', inbox: './css/inbox.css?v=14' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -124,6 +125,9 @@ const lazyContext = {
     home.hidden = true;
   },
   refreshNote: (id) => refreshNote(id),
+  reloadNotes: () => refresh(),
+  openGroup: () => openGroup(),
+  groupDialog,
   toggleMenu: (open) => toggleMenu(open),
 };
 
@@ -213,6 +217,9 @@ function drawTodayNotes() {
     anniversariesRendered = { day, version: noteVersion };
   }
   mods.calendar?.drawTodayEvents();
+  // Güncelleme anında önbellekteki eski HTML'de Gelen bölümü olmayabilir.
+  const inboxList = byId('inbox-notes');
+  if (inboxList) renderInbox(inboxList, inboxNotes(notes));
   renderTodayNotes(byId('week-notes'), byId('recent-notes'), byId('suggested-notes'), notes, groups, day);
 }
 
@@ -508,7 +515,8 @@ async function receiveShare() {
     const id = history.state?.notitaShareId ?? crypto.randomUUID();
     // Keep the same ID if the page reloads between the database commit and URL cleanup.
     history.replaceState({ notitaShareId: id }, '');
-    await db.addIfMissing({ ...createNote(incoming, 'all', id), groupId: groupFilter });
+    // Acelede paylaşılan bağlantı Gelen kutusuna düşer; gruplama sonra yapılır.
+    await db.addIfMissing({ ...createNote(incoming, 'all', id), inbox: true });
   }
   address.search = '';
   history.replaceState(null, '', address);
@@ -874,6 +882,10 @@ function attachEvents() {
   };
   byId('routines-menu').addEventListener('click', openRoutines);
   byId('manage-routines').addEventListener('click', openRoutines);
+  byId('sort-inbox')?.addEventListener('click', () => {
+    if (!ready) return;
+    loadView('inbox').then(mod => mod.open()).catch(() => showMessage(homeMessage, 'Açılamadı.'));
+  });
   todayRoutines.addEventListener('click', (event) => {
     const button = event.target.closest('[data-check-routine]');
     if (button) checkRoutine(button);
@@ -887,7 +899,7 @@ function attachEvents() {
     if (!menu.hidden && !event.target.closest('.menu-anchor')) toggleMenu(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || deleteDialog.open || groupDialog.open || routineDialog.open) return;
+    if (event.key !== 'Escape' || deleteDialog.open || groupDialog.open || routineDialog.open || byId('inbox-dialog')?.open) return;
     if (!menu.hidden) toggleMenu(false, true);
     else if (!detail.hidden || !routineDetail.hidden) closeDetail();
     else if (!captureForm.hidden) {

@@ -13,7 +13,7 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=13">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=14">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -21,12 +21,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=13">
-  <link rel="modulepreload" href="./js/db.js?v=13">
-  <link rel="modulepreload" href="./js/model.js?v=13">
-  <link rel="modulepreload" href="./js/ui.js?v=13">
-  <link rel="modulepreload" href="./js/icons.js?v=13">
-  <script type="module" src="./js/app.js?v=13"></script>
+  <link rel="modulepreload" href="./js/app.js?v=14">
+  <link rel="modulepreload" href="./js/db.js?v=14">
+  <link rel="modulepreload" href="./js/model.js?v=14">
+  <link rel="modulepreload" href="./js/ui.js?v=14">
+  <link rel="modulepreload" href="./js/icons.js?v=14">
+  <script type="module" src="./js/app.js?v=14"></script>
 </head>
 <body>
   <div class="app">
@@ -62,6 +62,13 @@
           <h1 id="day-name"></h1>
           <time id="day-date" class="eyebrow"></time>
         </header>
+        <section class="today-section" aria-labelledby="inbox-title" hidden>
+          <div class="section-heading">
+            <h2 id="inbox-title" class="eyebrow">Gelen</h2>
+            <button id="sort-inbox" type="button" class="icon-button" data-icon="folder" aria-label="Gruplara ayır"></button>
+          </div>
+          <ul id="inbox-notes" class="compact-list"></ul>
+        </section>
         <section class="today-section" aria-labelledby="routines-title" hidden>
           <div class="section-heading">
             <h2 id="routines-title" class="eyebrow">Rutinler</h2>
@@ -236,6 +243,20 @@
       <div class="dialog-actions">
         <button type="submit" value="cancel" autofocus>İptal</button>
         <button type="submit" value="delete" class="danger">Sil</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="inbox-dialog" aria-labelledby="inbox-dialog-title">
+    <form id="inbox-form" class="dialog-content">
+      <div class="dialog-heading">
+        <h2 id="inbox-dialog-title">Gruplara ayır</h2>
+        <select id="inbox-all" aria-label="Hepsini şu gruba koy"></select>
+      </div>
+      <ul id="inbox-rows" class="inbox-rows"></ul>
+      <p id="inbox-message" class="message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="inbox-cancel" type="button">İptal</button>
+        <button type="submit" class="accent">Kaydet</button>
       </div>
     </form>
   </dialog>

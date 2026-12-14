@@ -1,4 +1,4 @@
-import { mediaKinds, nextUpdatedAt } from './model.js?v=13';
+import { mediaKinds, nextUpdatedAt } from './model.js?v=14';
 
 let connection;
 
@@ -97,6 +97,7 @@ function normalizeNote(note) {
     doneAt: note.doneAt ?? null,
     remindAt: note.remindAt ?? null,
     remindDone: note.remindDone === true,
+    inbox: note.inbox === true,
     // Sürüm 1'den kalan medya notunda durum yok: puanlıysa izlendi, değilse izlenecek.
     status: mediaKinds.includes(note.kind)
       ? (note.status !== 'todo' && note.status !== 'done' ? (note.rating ? 'done' : 'todo') : note.status)

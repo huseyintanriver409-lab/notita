@@ -278,6 +278,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     doneAt: null,
     remindAt: null,
     remindDone: false,
+    inbox: false,
     status: mediaKinds.includes(detected.kind) ? 'todo' : null,
   };
 }
@@ -296,6 +297,44 @@ export function nextUpdatedAt(updatedAt) {
   const previous = Date.parse(updatedAt);
   const base = Number.isFinite(previous) ? previous + 1 : 0;
   return new Date(Math.max(Date.now(), base)).toISOString();
+}
+
+// Paylaşım menüsünden gelen, henüz gruplanmamış kayıtlar; eskiden yeniye.
+export function inboxNotes(notes) {
+  return notes.filter((note) => note.inbox === true)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+const fold = (value) => (value ?? '').toLocaleLowerCase('tr').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/gu, 'i');
+
+// Grup önerisi: önce başlıkta veya metinde geçen grup adı (en uzun eşleşme),
+// sonra aynı siteden daha önce en çok hangi gruba kayıt konduysa o.
+export function suggestGroup(note, notes, groups) {
+  const haystack = fold(`${note.title ?? ''}\n${note.text ?? ''}`);
+  let named = null;
+  for (const group of groups.values()) {
+    const name = fold(group.name).trim();
+    if (name.length < 2 || (named && name.length <= fold(named.name).length)) continue;
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(haystack)) named = group;
+  }
+  if (named) return named.id;
+  const domain = note.url ? urlDomain(note.url) : '';
+  if (!domain) return null;
+  const counts = new Map();
+  for (const other of notes) {
+    if (other.id === note.id || other.inbox === true || !other.url || !groups.has(other.groupId)) continue;
+    if (urlDomain(other.url) !== domain) continue;
+    const entry = counts.get(other.groupId) ?? { count: 0, last: '' };
+    entry.count++;
+    if (other.updatedAt > entry.last) entry.last = other.updatedAt;
+    counts.set(other.groupId, entry);
+  }
+  let best = null;
+  for (const [id, entry] of counts) {
+    if (!best || entry.count > best.count || (entry.count === best.count && entry.last > best.last)) best = { id, ...entry };
+  }
+  return best?.id ?? null;
 }
 
 export function combineShare(params) {

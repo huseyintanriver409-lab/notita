@@ -39,8 +39,10 @@ IndexedDB ve JSON yedeği şema 4 kullanır. Yedek notları, grupları, rutinler
 
 Android'de uygulama yüklenince paylaş menüsünde görünür (manifest `share_target`, GET ile `title`, `text`, `url`).
 
+Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen** bölümüne düşer. Klasör düğmesi (`js/inbox.js`, tembel) hepsini tek ekranda gruplara ayırır; öneri `suggestGroup`: önce metinde geçen grup adı, sonra aynı siteden en çok kullanılan grup. Düzenleyicide gruba konan kayıt da Gelen'den çıkar. iOS Safari paylaşım hedefini desteklemez.
+
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v19`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v22`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

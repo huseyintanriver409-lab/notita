@@ -1,5 +1,5 @@
-import { getGcal, putGcal, clearGcal } from './db.js?v=13';
-import { addDays, isValidDateKey, localDayKey } from './model.js?v=13';
+import { getGcal, putGcal, clearGcal } from './db.js?v=14';
+import { addDays, isValidDateKey, localDayKey } from './model.js?v=14';
 
 const clientId = '680474357315-tc6glk62rcpg0662397lnbjjmuccsa35.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/calendar.events.readonly';

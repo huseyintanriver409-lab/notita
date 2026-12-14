@@ -1,11 +1,11 @@
-import * as db from './db.js?v=13';
-import { icon } from './icons.js?v=13';
+import * as db from './db.js?v=14';
+import { icon } from './icons.js?v=14';
 import {
   detectNote, isValidDateKey, mediaKinds, nextStatus, nextUpdatedAt, normalizeUrl, sourceFor, statusFields, urlDomain,
-} from './model.js?v=13';
+} from './model.js?v=14';
 import {
   dot, element, renderChips, renderStars, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=13';
+} from './ui.js?v=14';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -156,6 +156,8 @@ async function submit(event) {
     rating: mediaKinds.includes(draft.kind) ? draft.rating : null,
     ...statusFields(original, draft.status),
     groupId: draft.groupId,
+    // Gruba konan paylaşım Gelen kutusundan çıkar.
+    inbox: original.inbox === true && !draft.groupId,
     date: noteDate.value || null,
     review: byId('review').value,
     updatedAt: nextUpdatedAt(original.updatedAt),

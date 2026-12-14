@@ -1,5 +1,5 @@
-import { icon } from './icons.js?v=13';
-import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=13';
+import { icon } from './icons.js?v=14';
+import { groupChecks, noteMatches, groupColorNames, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=14';
 
 const labels = {
   all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
@@ -302,9 +302,22 @@ export function renderDayHeader(name, date, key) {
   date.dateTime = key;
 }
 
+export function renderInbox(list, items) {
+  const limit = 4;
+  const rows = items.slice(0, limit).map((note) => compactRow(note.kind === 'link' ? note.source ?? 'link' : note.kind, note.title || 'Başlıksız', note));
+  if (items.length > limit) {
+    const more = element('li', 'inbox-more', '+' + (items.length - limit));
+    more.setAttribute('aria-label', (items.length - limit) + ' kayıt daha');
+    rows.push(more);
+  }
+  list.replaceChildren(...rows);
+  list.closest('section').hidden = !items.length;
+}
+
 export function renderTodayNotes(week, recent, suggested, notes, groups, key) {
   const upcoming = upcomingNotes(notes, key);
-  const shown = new Set(upcoming.map(({ id }) => id));
+  // Gelen kutusundakiler kendi bölümünde durur, "Kaldığın yer"i doldurmaz.
+  const shown = new Set([...upcoming, ...notes.filter((note) => note.inbox === true)].map(({ id }) => id));
   const rest = notes.filter(({ id }) => !shown.has(id));
   const latest = recentNotes(rest);
   for (const { id } of latest) shown.add(id);
