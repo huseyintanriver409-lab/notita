@@ -48,7 +48,8 @@ export function attachDayDrag(root, api) {
     if (event.key !== 'Escape' || !drag?.started) return;
     event.preventDefault();
     event.stopPropagation();
-    muteClick();
+    // Düğme hâlâ basılı: bırakılınca gelecek tıklama yutulur, sonrakiler yutulmaz.
+    document.addEventListener('pointerup', muteClick(), { capture: true, once: true });
     clear();
   }
 

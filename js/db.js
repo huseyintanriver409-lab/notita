@@ -234,11 +234,13 @@ export function applyChange(previous, { update, create, remove }) {
   });
 }
 
-export function undoChange(before, created) {
+// before yoksa yalnız açılan kopya silinir. Kayıt bu arada yeniden değiştiyse (written) üstüne yazılmaz.
+export function undoChange(before, created, written = null) {
   return withNotes('readwrite', (store, finish, tx) => {
-    const request = store.get(before.id);
+    const request = store.get(before?.id ?? created);
     request.onsuccess = () => {
-      writeNote(tx, { ...before, updatedAt: nextUpdatedAt(request.result?.updatedAt ?? before.updatedAt) });
+      if (before && written && request.result?.updatedAt !== written) return finish(false);
+      if (before) writeNote(tx, { ...before, updatedAt: nextUpdatedAt(request.result?.updatedAt ?? before.updatedAt) });
       if (created) {
         store.delete(created);
         markDeleted(tx, 'notes', created);

@@ -45,7 +45,7 @@ const timeTokens = tokenize([
 
 function quantity(match) {
   // "sayfa 5-6", "bölüm 3.10" saat değildir.
-  if (/(?:^|\s)(?:sayfa|sayfalar|bölüm|ünite|konu|soru|madde|sürüm)\s+$/u.test(match.input.slice(0, match.index))) return true;
+  if (/^\d/u.test(match[0]) && /(?:^|\s)(?:sayfa|sayfalar|bölüm|ünite|konu|soru|madde|sürüm)\s+$/u.test(match.input.slice(0, match.index))) return true;
   return /^\d/u.test(match[0]) && /^\s*(?:₺|(?:tl|lira|kişi|yaş|adet|kg|km)(?!\p{L}))/u
     .test(match.input.slice(match.index + match[0].length));
 }

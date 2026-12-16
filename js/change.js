@@ -37,7 +37,7 @@ export async function copy(ctx, note, changes) {
   await db.addIfMissing(row);
   ctx.scheduleSync();
   await ctx.refreshNote(row.id);
-  ctx.offerUndo({ change: { before: note, created: row.id }, label: 'Kopyalandı' });
+  ctx.offerUndo({ change: { before: null, created: row.id }, label: 'Kopyalandı' });
   ctx.announce('Kopyalandı');
   return row;
 }
@@ -56,7 +56,7 @@ export async function change(ctx, note, date, changes, { title = 'Tekrarlanan et
   }
   ctx.scheduleSync();
   for (const id of [note.id, result.create?.id]) if (id) await ctx.refreshNote(id);
-  if (undo) ctx.offerUndo({ change: { before: note, created: result.create?.id ?? null }, label });
+  if (undo) ctx.offerUndo({ change: { before: note, created: result.create?.id ?? null, written: result.update?.updatedAt ?? null }, label });
   ctx.announce(label);
   return result;
 }

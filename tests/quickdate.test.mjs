@@ -62,5 +62,6 @@ test('tek başına sayı aralığı ve cümle içindeki noktalı sayı tarih san
   assert.equal(parse('3.10 dişçi')?.date, '2027-10-03');
   assert.equal(parse('yarın 5-6 ders')?.event.start, '05:00');
   assert.equal(parse('yarın sayfa 5-6 oku')?.event, null);
+  assert.equal(parse('konu yarın toplantı')?.date, '2026-12-17');
   assert.equal(parse('yarın 15:00 dişçi\nröntgen  getir')?.title, 'dişçi\nröntgen getir');
 });

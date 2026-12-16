@@ -1798,6 +1798,11 @@ await scenario(17, 'Takvim: ayda ve tüm gün şeridinde sürükleme, sil, kopya
     await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1, modifiers: 2 });
     await tab.settle(200);
     t.eq((await title('Diş hekimi')).map(n => n.date).sort(), ['2026-12-15', '2026-12-18'], 'kopya');
+    // Kopyayı geri almak aslına dokunmaz
+    const source = (await rowOf(tab, 'wBugun')).updatedAt;
+    await tab.ev(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Geri al' && b.offsetParent).click()`);
+    await tab.settle(250);
+    t.eq([(await title('Diş hekimi')).length, (await rowOf(tab, 'wBugun')).updatedAt], [1, source], 'kopya geri alındı');
     // Tüm gün şeridi: oluşturma ve uç
     await tab.setValue('#calendar-goto', '2026-12-16');
     await view(tab, 'week');
@@ -1812,7 +1817,7 @@ await scenario(17, 'Takvim: ayda ve tüm gün şeridinde sürükleme, sil, kopya
     await focus('wBugun');
     await key(tab, 'c', 2);
     await key(tab, 'v', 2);
-    t.eq((await title('Diş hekimi')).length, 3, 'yapıştırıldı');
+    t.eq((await title('Diş hekimi')).length, 2, 'yapıştırıldı');
     await focus('wBugun');
     await key(tab, 'Delete');
     t.eq(await rowOf(tab, 'wBugun') ?? null, null, 'Delete siler');

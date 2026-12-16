@@ -898,11 +898,11 @@ async function restoreDeleted() {
       await refreshRoutines();
       announce('Rutin geri yüklendi.');
     } else if (item.change) {
-      const { before, created } = item.change;
-      await db.undoChange(before, created);
+      const { before, created, written } = item.change;
+      const undone = await db.undoChange(before, created, written);
       scheduleSync();
-      for (const id of [before.id, created]) if (id) await refreshNote(id);
-      announce('Geri alındı.');
+      for (const id of [before?.id, created]) if (id) await refreshNote(id);
+      announce(undone ? 'Geri alındı.' : 'Kayıt yeniden değişti, geri alınmadı.');
     } else if (item.group) {
       await db.mergeGroups([{ ...item.group, updatedAt: restoredAt(item.group.updatedAt) }]);
       scheduleSync();

@@ -51,7 +51,9 @@ export function attachDrag(root, api) {
     const stop = (event) => { event.preventDefault(); event.stopPropagation(); };
     root.addEventListener('click', stop, { capture: true, once: true });
     document.addEventListener('pointerdown', () => root.removeEventListener('click', stop, true), { capture: true, once: true });
-    if (drag?.up) setTimeout(() => root.removeEventListener('click', stop, true), 60);
+    const release = () => setTimeout(() => root.removeEventListener('click', stop, true), 60);
+    if (drag?.up) release();
+    else document.addEventListener('pointerup', release, { capture: true, once: true });
   }
 
   function start() {
