@@ -606,6 +606,7 @@ dialog::backdrop { background: rgb(17 20 19 / 58%); }
 #group-delete { margin-inline-end: auto; }
 .group-colors { display: grid; grid-template-columns: repeat(6, 44px); justify-content: space-between; gap: 3px; margin-block: 12px; }
 .color-option {
+  position: relative;
   display: grid;
   width: 44px;
   height: 44px;
@@ -688,11 +689,11 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .compact-row { display: flex; align-items: center; gap: 3px; min-width: 0; border-radius: 10px; background: var(--surface); }
 .compact-row .compact-body { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 8px; overflow-wrap: anywhere; }
 .compact-row .card { min-height: 42px; border: 0; background: transparent; }
-.compact-body svg, #reminder-field label svg, #event-field label svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.compact-body svg, #reminder-field label svg, #event-field label svg, .schedule label[data-icon] svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
 .event-row { color: var(--muted); }
 .inbox-more { padding: 2px 8px; color: var(--muted); font-size: .8rem; }
 .reminder-snooze { min-width: 42px; min-height: 42px; color: var(--accent); }
-#reminder-field label, #event-field label { display: flex; align-items: center; gap: 6px; }
+#reminder-field label, #event-field label, .schedule label[data-icon] { display: flex; align-items: center; gap: 6px; }
 .reminder-inputs { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 5px; }
 .reminder-inputs input { min-width: 0; width: 100%; min-height: 44px; }
 .event-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 5px; }
@@ -724,3 +725,24 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .cover-option { min-width: 0; min-height: 44px; padding: 4px; overflow-wrap: anywhere; }
 .cover-option img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: contain; margin-bottom: 4px; }
 #covers-dialog [aria-pressed="true"] { border-color: var(--accent); }
+.quick-date { max-width: 100%; margin-bottom: 8px; }
+.quick-date span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field select { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; text-overflow: ellipsis; }
+.field-label { color: var(--muted); font-size: .875rem; font-weight: 500; }
+.repeat-every { display: flex; align-items: center; gap: 8px; }
+.repeat-every input { width: 5rem; }
+.repeat-every select { flex: 1; }
+.repeat-custom { display: grid; gap: 8px; }
+.repeat-end { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; }
+.event-more { margin-top: 14px; }
+.event-more > summary::-webkit-details-marker { display: none; }
+.event-more > summary svg { width: 16px; height: 16px; margin-inline-start: 4px; }
+.event-more[open] > summary svg { rotate: 180deg; }
+.schedule .day-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; }
+.schedule .day-chips .chip { justify-content: center; padding: 0; }
+#scope-dialog .dialog-actions { margin-top: 10px; }
+.event-more > summary { display: flex; align-items: center; min-height: 44px; color: var(--muted); font-size: .875rem; font-weight: 500; cursor: pointer; }
+.event-more > .field:first-of-type { margin-top: 4px; }
+.event-more > .chip { margin-top: 16px; }
+.scope-options { display: grid; gap: 6px; }
+.scope-options button { min-height: 46px; border-color: var(--border); border-radius: 10px; }

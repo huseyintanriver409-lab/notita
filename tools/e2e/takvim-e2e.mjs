@@ -623,8 +623,8 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     await tab.tap(S.calNext);
     t.eq(await monthLabel(tab), 'Ocak 2027', 'sonraki ay (Ocak)');
     t.eq(await tab.count('#calendar-grid .calendar-cell'), 42, 'Ocak hücre sayısı');
-    await tab.tap(S.calMonth);
-    t.eq(await monthLabel(tab), 'Aralık 2026', 'başlığa dokununca bugüne dönüş');
+    await tab.tap('#calendar-today');
+    t.eq(await monthLabel(tab), 'Aralık 2026', 'Bugün düğmesiyle dönüş');
     t.eq(await tab.ev(`document.querySelector('#calendar-grid [aria-pressed="true"]').dataset.day`), today, 'dönüşte bugün seçili');
     // noktalar
     t.eq(await dotsOf(tab, '2026-12-05'), ['dot-reminders', 'dot-notes:2', 'dot-checks'], '5 Aralık: grupsuz hatırlatıcı ile grupsuz not tek nötr nokta, Çalışma notu yeşil, rutin');
@@ -693,7 +693,7 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     t.ok(added?.createdAt === new Date(epoch).toISOString(), 'createdAt bugünün saatinde kalmalı (gün date alanıyla taşınır): ' + added?.createdAt);
     t.ok((await dotsOf(tab, '2026-12-03')).includes('dot-notes'), '3 Aralık hücresinde not noktası');
     // bugüne ekleme: date boş
-    await tab.tap(S.calMonth);
+    await tab.tap('#calendar-today');
     await tab.tap(S.calAdd);
     await tab.type('#capture-text', 'Bugüne eklenen not');
     await tab.tap('#send');
@@ -724,6 +724,7 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
       await tab.tap(S.archiveTab);
       await tab.tap(`#notes .card[data-id="${id}"]`);
       await tab.until(`!document.getElementById('detail').hidden`);
+      if (!await tab.ev(`document.getElementById('remind-before').hidden || document.getElementById('remind-before').value === 'custom'`)) await tab.setValue('#remind-before', 'custom');
       await tab.setValue('#reminder-date', date);
       if (time) {
         await tab.until(`!document.getElementById('reminder-time').disabled`, 3000, 'saat alanı açılmalı');
@@ -1010,7 +1011,7 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
     await tab.setValue('#event-end', '08:00');
     await tab.ev(`document.getElementById('save').click()`);
     await tab.until(`!document.getElementById('detail-message').hidden`, 3000, 'hata mesajı');
-    t.eq((await tab.texts('#detail-message'))[0], 'Bitiş saati başlangıçtan sonra olmalı', 'ters aralık reddedilir');
+    t.eq((await tab.texts('#detail-message'))[0], 'Bitiş saati başlangıçtan sonra olmalı; ertesi güne sarkıyorsa bitiş günü seçin', 'ters aralık reddedilir');
     await tab.setValue('#event-end', '11:00');
     await tab.ev(`document.getElementById('save').click()`);
     await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedilip kapanmalı');
@@ -1212,7 +1213,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=27');
+      const { icon } = await import('/js/icons.js?v=28');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#feed .card-icon svg'));
@@ -1365,6 +1366,412 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
     t.eq(await tab.audit('defterler 320'), [], '320 px görsel denetim');
     await tab.ev(`document.documentElement.dataset.theme = 'dark'`);
     await tab.shot('12-defter-kapaklari-320-koyu.png');
+  });
+});
+
+// 13-15 ------------------------------------------------------------ Takvim görünümleri, etkileşim, seçenekler
+const rule = (freq, more = {}) => ({ freq, interval: 1, days: [], until: null, count: null, except: [], ...more });
+const weekSeed = () => ({
+  app: 'notita', schema: 5, exportedAt: '2026-12-13T09:00:00.000Z', groups: groupsData, routines: [{ id: 'r1', name: 'Yürüyüş', days: [0, 1, 2, 3, 4, 5, 6], createdAt: '2026-09-01T09:00:00.000Z', updatedAt: '2026-09-01T09:00:00.000Z' }],
+  checks: dateChecks('r1', ['2026-12-12', '2026-12-08']),
+  notes: [
+    N('wSeri', { title: 'Kültürel çalışma ve düşünce atölyesi', date: '2026-12-08', event: { start: '10:00', end: '11:30' }, repeat: rule('week', { days: [2, 4] }), groupId: 'g2' }),
+    N('wDers', { title: 'Ders', date: '2026-12-08', event: { start: '10:30', end: '12:00' }, groupId: 'g1' }),
+    N('wGece', { title: 'Gece treni', date: '2026-12-11', endDate: '2026-12-12', event: { start: '23:00', end: '02:00' } }),
+    N('wGezi', { title: 'Kapadokya gezisi', date: '2026-12-09', endDate: '2026-12-11', groupId: 'g2' }),
+    N('wDogum', { title: 'Ece’nin doğum günü', date: '2025-12-10', repeat: rule('year') }),
+    N('wUzun', { title: 'Nöbet', date: '2026-12-07', endDate: '2026-12-08', event: { start: '08:00', end: '09:00' } }),
+    N('wBugun', { title: 'Diş hekimi', date: '2026-12-13', event: { start: '14:00', end: '15:00' }, location: 'Kadıköy' }),
+    N('wSabah', { title: 'Kahvaltı', date: '2026-12-13', event: { start: '09:00', end: '10:00' } }),
+    N('wHatir', { title: 'İlaç', remindAt: '2026-12-13T18:00' }),
+  ],
+});
+const openCalendar = async (tab, data, prefs) => {
+  data.notes = data.notes.map(n => ({ ...n, createdAt: n.createdAt ?? '2026-10-01T09:00:00.000Z', updatedAt: '2026-10-01T09:00:00.000Z' }));
+  await tab.seed(data);
+  if (prefs) await tab.ev(`localStorage.setItem('notita.calendar', ${JSON.stringify(JSON.stringify(prefs))})`);
+  await tab.openApp();
+  await tab.tap(S.calTab);
+  await tab.until(`!document.getElementById('calendar').hidden && !!document.getElementById('calendar').dataset.view`);
+};
+const view = async (tab, id) => { await tab.ev(`document.querySelector('[data-view="${id}"]').click()`); await tab.settle(40); };
+const size = (tab, width, height = 812, mobile = true) => tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+const block = (id, extra = '') => `#calendar-week-view .timeline-block[data-id="${id}"]${extra}`;
+const overflow = tab => tab.ev(`(() => { const bad = []; for (const el of document.querySelectorAll('#calendar button, #calendar .tg-day, #calendar header')) {
+  const r = el.getBoundingClientRect(); if (r.width && (r.left < -1 || r.right > innerWidth + 1)) bad.push(el.id || el.className || el.textContent); }
+  return { page: document.documentElement.scrollWidth > innerWidth, bad }; })()`);
+const pointOf = (tab, selector, fy = .4) => tab.ev(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView({ block: 'center' });
+  const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * ${fy}, bottom: r.bottom, width: r.width }; })()`);
+const mouse = (tab, type, x, y, buttons = 1) => tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+const dragMouse = async (tab, from, to) => {
+  await mouse(tab, 'mousePressed', from.x, from.y);
+  for (let i = 1; i <= 6; i++) await mouse(tab, 'mouseMoved', from.x + (to.x - from.x) * i / 6, from.y + (to.y - from.y) * i / 6);
+  await mouse(tab, 'mouseReleased', to.x, to.y, 0);
+  await tab.settle(120);
+};
+const dragTouch = async (tab, from, to, hold = 450) => {
+  await tab.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x, y: from.y }] });
+  await delay(hold);
+  for (let i = 1; i <= 6; i++) await tab.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 }] });
+  await tab.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await tab.settle(120);
+};
+const key = async (tab, name, modifiers = 0) => {
+  const base = { key: name, code: name.length === 1 ? 'Key' + name.toUpperCase() : name, modifiers };
+  await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(name.length === 1 && !modifiers ? { text: name } : {}) });
+  await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  await tab.settle(120);
+};
+const rowOf = async (tab, id) => noteById(await tab.dump(), id);
+
+await scenario(13, 'Takvim görünümleri: Hafta, 3 Gün, Gün, Program, Yıl', async t => {
+  await withTab({ origin }, async tab => {
+    await openCalendar(tab, weekSeed());
+    t.eq(await tab.ev(`document.getElementById('calendar').dataset.view`), 'month', 'ilk açılış Ay');
+    await view(tab, 'week');
+    t.eq(await tab.ev(`[...document.querySelectorAll('.tg-day')].map(d => d.dataset.openDay)`), ['07', '08', '09', '10', '11', '12', '13'].map(d => '2026-12-' + d), 'hafta Pazartesi başlar');
+    t.eq(await tab.ev(`document.querySelector('.tg-day[aria-current]').dataset.openDay`), today, 'bugün işaretli');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#calendar-week-view .tg-col')].map(c => [...c.querySelectorAll('.timeline-block')].map(b => b.dataset.id).join())`),
+      ['', 'wSeri,wDers', '', 'wSeri', 'wGece', 'wGece', 'wSabah,wBugun,wHatir'], 'günlere düşen etkinlikler (tekrar ve gece yarısını aşan dahil)');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#calendar-week-view .tg-col[data-day="2026-12-08"] .timeline-item')].map(li => li.style.width)`), ['50%', '50%'], 'çakışanlar yan yana');
+    t.eq(await tab.ev(`[...document.querySelectorAll('.tg-bar')].map(b => [b.dataset.id, b.style.gridArea])`),
+      [['wUzun', '1 / 1 / auto / span 2'], ['wGezi', '1 / 3 / auto / span 3'], ['wDogum', '2 / 4 / auto / span 1']], 'tüm gün çubukları');
+    t.eq(await tab.count('.tg-check'), 2, 'rutin tikleri');
+    t.ok(await tab.ev(`document.querySelector('${block('wBugun')}').getAttribute('aria-label').includes('Kadıköy')`), 'etikette konum');
+    t.ok(await tab.ev(`document.querySelector('${block('wSabah')}').closest('li').classList.contains('past')`), 'geçmiş etkinlik soluk');
+    t.ok(await tab.ev(`(() => { const s = document.querySelector('.tg-scroll'), l = s.querySelector('.timeline-now'); const y = l.getBoundingClientRect().top - s.getBoundingClientRect().top; return s.scrollTop > 0 && y > 60 && y < s.offsetHeight; })()`), 'şu ana kaydırıldı, çizgi görünür');
+    for (const [width, theme] of [[320, 'paper'], [390, 'paper'], [390, 'dark'], [768, 'paper']]) {
+      await size(tab, width);
+      await tab.ev(`document.documentElement.dataset.theme = '${theme}'`);
+      await tab.settle(80);
+      t.eq(await overflow(tab), { page: false, bad: [] }, `hafta ${width} taşma`);
+      await tab.shot(`13-hafta-${width}-${theme}.png`);
+      await tab.audit(`hafta-${width}-${theme}`);
+    }
+    await tab.ev(`document.documentElement.dataset.theme = 'paper'`);
+    await size(tab, 390);
+    await tab.swipe('.tg-scroll', -160);
+    await tab.tap('.tg-corner'); // öykünmede kaydırmadan sonraki ilk dokunuş yalnız savrulmayı durdurur (ay görünümünde de böyle)
+    t.eq(await tab.ev(`document.querySelector('.tg-day').dataset.openDay`), '2026-12-14', 'kaydırınca sonraki hafta');
+    t.ok(await tab.visible('#calendar-today'), 'Bugün düğmesi çıkar');
+    await tab.tap('#calendar-today');
+    t.eq(await tab.ev(`document.querySelector('.tg-day').dataset.openDay`), '2026-12-07', 'bu haftaya döner');
+    await tab.tap('.tg-day[data-open-day="2026-12-08"]');
+    t.eq(await tab.ev(`[document.getElementById('calendar').dataset.view, document.querySelector('[data-view="day"]').getAttribute('aria-pressed'), document.querySelectorAll('#calendar-week-view .tg-col').length]`), ['week', 'true', 1], 'başlığa dokununca gün');
+    await tab.shot('13-gun-390.png');
+    await view(tab, 'days3');
+    t.eq(await tab.count('#calendar-week-view .tg-col'), 3, '3 gün');
+    await tab.tap('#calendar-next');
+    t.eq(await tab.ev(`document.querySelector('.tg-day').dataset.openDay`), '2026-12-11', 'üç gün ileri');
+    await tab.shot('13-uc-gun-390.png');
+    // Kayıttan dönünce yer korunur, görünüm hatırlanır
+    await tab.ev(`document.querySelector('.tg-scroll').scrollTop = 700`);
+    await tab.settle(60);
+    await tab.ev(`document.querySelector('${block('wBugun')}').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.tap('#back');
+    await tab.until(`document.getElementById('detail').hidden`);
+    t.eq(await tab.ev(`document.querySelector('.tg-scroll').scrollTop`), 700, 'kaydırma yeri korunur');
+    await tab.openApp();
+    await tab.tap(S.calTab);
+    await tab.until(`document.querySelectorAll('#calendar-week-view .tg-col').length === 3`, 5000, 'görünüm hatırlanır');
+    await view(tab, 'agenda');
+    t.eq(await tab.ev(`document.querySelector('.agenda-day').dataset.day`), today, 'Program bugünden başlar');
+    t.eq(await tab.ev(`[...document.querySelector('.agenda-day').querySelectorAll('.agenda-item')].map(b => b.dataset.id)`), ['wSabah', 'wBugun', 'wHatir'], 'bugünün programı');
+    t.ok(await tab.ev(`[...document.querySelectorAll('.agenda-day')].some(d => d.dataset.day === '2026-12-15' && d.textContent.includes('atölyesi'))`), 'tekrar Programda');
+    await tab.shot('13-program-390.png');
+    const before = await tab.count('.agenda-day');
+    await tab.ev(`document.getElementById('calendar').scrollTop = 1e6`);
+    await tab.until(`document.querySelectorAll('.agenda-day').length > ${before}`, 5000, 'aşağı indikçe devamı gelir');
+    await tab.ev(`document.querySelector('.agenda-earlier').click()`);
+    t.ok(await tab.ev(`document.querySelector('.agenda-day').dataset.day < '${today}'`), 'önceki günler');
+    await view(tab, 'year');
+    t.eq(await tab.count('.year-month'), 12, '12 ay');
+    t.ok(await tab.ev(`document.querySelector('[data-month="2026-12"]').getAttribute('aria-label').includes('dolu gün')`), 'yılda dolu günler');
+    await size(tab, 320);
+    t.eq(await overflow(tab), { page: false, bad: [] }, 'yıl 320 taşma');
+    await tab.shot('13-yil-320.png');
+    await tab.tap('[data-month="2026-11"]');
+    t.eq([await tab.ev(`document.getElementById('calendar').dataset.view`), await monthLabel(tab)], ['month', 'Kasım 2026'], 'aya dokununca Ay');
+    for (const id of ['week', 'month', 'year', 'agenda']) {
+      await size(tab, 1280, 860, false);
+      await view(tab, id);
+      await tab.ev(`document.getElementById('calendar-today').hidden || document.getElementById('calendar-today').click()`);
+      await tab.settle(80);
+      t.eq(await overflow(tab), { page: false, bad: [] }, `${id} 1280 taşma`);
+      await tab.shot(`13-genis-${id}.png`);
+      await tab.audit(`genis-${id}`);
+    }
+  });
+});
+
+await scenario(14, 'Takvim etkileşimi: oluşturma, taşıma, süre, seri kapsamı, geri al', async t => {
+  await withTab({ origin }, async tab => {
+    await openCalendar(tab, weekSeed(), { view: 'week' });
+    await size(tab, 1280, 860, false);
+    await tab.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await tab.settle(80);
+    // Fareyle aralık seçerek oluşturma
+    let col = await pointOf(tab, '#calendar-week-view .tg-col[data-day="2026-12-09"] .timeline-events', .5);
+    const base = await tab.ev(`(() => { const r = document.querySelector('#calendar-week-view .tg-col[data-day="2026-12-09"]').getBoundingClientRect(); return { x: r.left + r.width / 2, top: r.top, width: r.width }; })()`);
+    const at = (hour, dx = 0) => ({ x: base.x + dx * base.width, y: base.top + hour * 56 });
+    await dragMouse(tab, at(12.02), at(13.5));
+    t.ok(await tab.ev(`!document.getElementById('capture').hidden && !!document.querySelector('.tg-draft')`), 'sürükleyince yakalama ve taslak');
+    await tab.type('#capture-text', 'Öğle arası');
+    await tab.ev(`document.getElementById('send').click()`);
+    await tab.until(`[...document.querySelectorAll('#calendar-week-view .tg-col[data-day="2026-12-09"] .timeline-title')].some(e => e.textContent === 'Öğle arası')`, 5000, 'yeni blok');
+    const created = (await tab.dump()).stores.notes.rows.find(n => n.title === 'Öğle arası');
+    t.eq([created.date, created.event], ['2026-12-09', { start: '12:00', end: '13:30' }], 'seçilen aralık');
+    // Tek tıklama: bir saat
+    const spot = await tab.ev(`(() => { const r = document.querySelector('#calendar-week-view .tg-col[data-day="2026-12-07"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 13.1 * 56 }; })()`);
+    await mouse(tab, 'mousePressed', spot.x, spot.y); await mouse(tab, 'mouseReleased', spot.x, spot.y, 0); await tab.settle(80);
+    t.ok((await tab.q('#capture-text', 'placeholder')).startsWith('13:00'), 'tıklanan saat');
+    await tab.ev(`document.getElementById('capture-toggle').click()`);
+    // Taşıma: yan güne ve bir saat sonraya
+    let p = await pointOf(tab, block('wDers'));
+    await dragMouse(tab, p, { x: p.x + base.width, y: p.y + 56 });
+    t.eq([(await rowOf(tab, 'wDers')).date, (await rowOf(tab, 'wDers')).event], ['2026-12-09', { start: '11:30', end: '13:00' }], 'taşındı');
+    t.ok(await tab.ev(`document.getElementById('detail').hidden`), 'sürükleme kaydı açmaz');
+    t.ok((await tab.texts('#undo-bar'))[0].includes('Taşındı'), 'geri al çubuğu');
+    await tab.ev(`document.getElementById('undo').click()`);
+    await tab.settle(120);
+    t.eq([(await rowOf(tab, 'wDers')).date, (await rowOf(tab, 'wDers')).event], ['2026-12-08', { start: '10:30', end: '12:00' }], 'geri alındı');
+    // Süre
+    p = await pointOf(tab, block('wDers'));
+    await dragMouse(tab, { x: p.x, y: p.bottom - 3 }, { x: p.x, y: p.bottom - 3 + 28 });
+    t.eq((await rowOf(tab, 'wDers')).event, { start: '10:30', end: '12:30' }, 'süre uzadı');
+    // Esc vazgeçer
+    p = await pointOf(tab, block('wDers'));
+    await mouse(tab, 'mousePressed', p.x, p.y); await mouse(tab, 'mouseMoved', p.x, p.y + 80);
+    t.ok(await tab.ev(`!!document.querySelector('.drag-ghost')`), 'sürükleme gölgesi');
+    await tab.shot('14-surukleme.png');
+    await key(tab, 'Escape');
+    await mouse(tab, 'mouseReleased', p.x, p.y + 80, 0); await tab.settle(80);
+    t.eq([(await rowOf(tab, 'wDers')).event.start, await tab.ev(`!!document.querySelector('.drag-ghost')`), await tab.ev(`document.getElementById('detail').hidden`)], ['10:30', false, true], 'Esc iptal eder');
+    // Klavye
+    await tab.ev(`document.querySelector('${block('wDers')}').focus()`);
+    await key(tab, 'ArrowDown', 1);
+    t.eq((await rowOf(tab, 'wDers')).event, { start: '10:45', end: '12:45' }, 'Alt+aşağı 15 dakika');
+    await key(tab, 'ArrowUp', 9);
+    t.eq((await rowOf(tab, 'wDers')).event, { start: '10:45', end: '12:30' }, 'Alt+Shift+yukarı süre');
+    await key(tab, 'ArrowRight', 1);
+    t.eq((await rowOf(tab, 'wDers')).date, '2026-12-09', 'Alt+sağ ertesi gün');
+    t.eq(await tab.ev(`document.activeElement.dataset.id`), 'wDers', 'odak blokta kalır');
+    // Gece yarısını aşan kayıt ikinci günden taşınır
+    p = await pointOf(tab, `#calendar-week-view .tg-col[data-day="2026-12-12"] .timeline-block[data-id="wGece"]`);
+    await dragMouse(tab, p, { x: p.x, y: p.y + 56 });
+    let g = await rowOf(tab, 'wGece');
+    t.eq([g.date, g.endDate, g.event], ['2026-12-12', null, { start: '00:00', end: '03:00' }], 'gece kaydı ikinci günden bir saat ileri');
+    // Tüm güne bırakma ve geri
+    p = await pointOf(tab, block('wBugun'));
+    const strip = await tab.ev(`(() => { const r = document.querySelector('[data-new-day="2026-12-12"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 8 }; })()`);
+    await dragMouse(tab, p, strip);
+    let w = await rowOf(tab, 'wBugun');
+    t.eq([w.date, w.event], ['2026-12-12', null], 'tüm gün oldu');
+    // Seri: yalnız bu
+    p = await pointOf(tab, block('wSeri', '[data-occurrence="2026-12-10"]'));
+    await dragMouse(tab, p, { x: p.x, y: p.y + 56 * 2 });
+    await tab.until(`document.getElementById('scope-dialog')?.open`, 3000, 'kapsam sorusu');
+    await tab.shot('14-kapsam.png');
+    await tab.ev(`document.querySelector('#scope-dialog [value="this"]').click()`);
+    await tab.settle(200);
+    let rows = (await tab.dump()).stores.notes.rows;
+    t.eq(rows.find(n => n.id === 'wSeri').repeat.except, ['2026-12-10'], 'istisna yazıldı');
+    t.eq(rows.filter(n => n.id.startsWith('wSeri~')).map(n => [n.date, n.event.start, n.repeat]), [['2026-12-10', '12:00', null]], 'tek kayıt ayrıldı');
+    await tab.ev(`document.getElementById('undo').click()`);
+    await tab.settle(200);
+    rows = (await tab.dump()).stores.notes.rows;
+    t.eq([rows.find(n => n.id === 'wSeri').repeat.except, rows.filter(n => n.id.startsWith('wSeri~')).length], [[], 0], 'seri geri geldi');
+    // Seriyi düzenleyicide: bu ve sonrakiler
+    await tab.ev(`document.querySelector('${block('wSeri', '[data-occurrence="2026-12-10"]')}').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.q('#note-date', 'value'), await tab.q('#repeat-kind', 'value')], ['2026-12-10', 'custom'], 'düzenleyici dokunulan günü gösterir');
+    await tab.setValue('#title', 'Yeni atölye');
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`document.getElementById('scope-dialog').open`, 3000, 'kaydederken kapsam');
+    await tab.ev(`document.querySelector('#scope-dialog [value="following"]').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedildi');
+    rows = (await tab.dump()).stores.notes.rows;
+    const next = rows.find(n => n.id.startsWith('wSeri~'));
+    t.eq([rows.find(n => n.id === 'wSeri').repeat.until, next.date, next.title, next.repeat.days], ['2026-12-09', '2026-12-10', 'Yeni atölye', [2, 4]], 'seri ikiye bölündü');
+    // Serinin bir gününü silme
+    await tab.ev(`document.querySelector('.timeline-block[data-id^="wSeri~"]').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.ev(`document.getElementById('delete').click()`);
+    await tab.until(`document.getElementById('scope-dialog').open`, 3000, 'silerken kapsam');
+    await tab.ev(`document.querySelector('#scope-dialog [value="all"]').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'silindi');
+    t.ok(!(await tab.dump()).stores.notes.rows.some(n => n.id === next.id), 'seri silindi');
+    await tab.ev(`document.getElementById('undo').click()`);
+    await tab.settle(200);
+    t.ok((await tab.dump()).stores.notes.rows.some(n => n.id === next.id), 'silinen seri geri geldi');
+    // Dokunma: basılı tutup taşıma, kısa kaydırma taşımaz
+    await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await size(tab, 390);
+    await tab.settle(100);
+    const start = (await rowOf(tab, 'wDers')).event.start;
+    p = await pointOf(tab, block('wDers'));
+    await dragTouch(tab, p, { x: p.x, y: p.y - 60 }, 30);
+    t.eq((await rowOf(tab, 'wDers')).event.start, start, 'hızlı kaydırma kaydı taşımaz');
+    await delay(900);
+    p = await pointOf(tab, block('wDers'));
+    await dragTouch(tab, p, { x: p.x, y: p.y + 56 });
+    t.eq((await rowOf(tab, 'wDers')).event.start, '11:45', 'basılı tutunca taşınır');
+    t.ok(await tab.ev(`document.getElementById('detail').hidden`), 'dokunarak taşıma kaydı açmaz');
+    // Ay görünümünün günlük şeridinde de taşıma
+    await view(tab, 'month');
+    await tab.tap(S.cell('2026-12-09'));
+    p = await pointOf(tab, '#calendar-timeline .timeline-block[data-id="wDers"]');
+    await dragTouch(tab, p, { x: p.x, y: p.y - 56 });
+    t.eq((await rowOf(tab, 'wDers')).event.start, '10:45', 'günlük şeritte de taşınır');
+  });
+});
+
+await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol, .ics', async t => {
+  await withTab({ origin }, async tab => {
+    await openCalendar(tab, weekSeed());
+    // Hızlı ekleme önerisi
+    await tab.tap('#capture-toggle');
+    await tab.type('#capture-text', 'yarın 15:00 dişçi');
+    await tab.ev(`document.getElementById('capture-text').dispatchEvent(new Event('input', { bubbles: true }))`);
+    await tab.until(`!document.getElementById('quick-date').hidden`, 5000, 'öneri');
+    t.ok((await tab.texts('#quick-date'))[0].includes('14 Ara'), 'öneri günü: ' + (await tab.texts('#quick-date'))[0]);
+    await tab.tap('#quick-date');
+    t.eq(await tab.ev(`document.getElementById('quick-date').getAttribute('aria-pressed')`), 'true', 'öneri seçildi');
+    await tab.shot('15-hizli-ekleme.png');
+    await tab.ev(`document.getElementById('send').click()`);
+    await tab.settle(250);
+    let rows = (await tab.dump()).stores.notes.rows;
+    let made = rows.find(n => n.title === 'dişçi');
+    t.eq([made?.date, made?.event], ['2026-12-14', { start: '15:00', end: '16:00' }], 'öneriyle eklendi');
+    await tab.ev(`document.getElementById('capture').hidden || document.getElementById('capture-toggle').click()`);
+    // Düzenleyici alanları
+    await tab.tap(S.cell('2026-12-14'));
+    await tab.ev(`document.querySelector('#calendar-timeline .timeline-block[data-id="${made?.id}"]').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.setValue('#repeat-kind', 'custom');
+    await tab.setValue('#repeat-interval', '2');
+    await tab.setValue('#repeat-stop', 'count');
+    await tab.setValue('#repeat-count', '4');
+    await tab.setValue('#remind-before', '30');
+    await tab.ev(`document.getElementById('event-more').open = true`);
+    await tab.setValue('#location', 'Moda Caddesi 12');
+    t.ok((await tab.q('#open-map', 'href')).includes('Moda%20Caddesi'), 'harita bağlantısı');
+    await tab.ev(`document.querySelector('#event-colors input[value="#B5502F" i], #event-colors label:nth-child(4) input').click()`);
+    for (const [width, theme] of [[320, 'dark'], [390, 'paper']]) {
+      await size(tab, width);
+      await tab.ev(`document.documentElement.dataset.theme = '${theme}'; document.getElementById('event-field').scrollIntoView()`);
+      t.ok(await tab.ev(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('.editor-body').scrollWidth <= document.querySelector('.editor-body').clientWidth`), `düzenleyici ${width} taşma`);
+      await tab.shot(`15-duzenleyici-${width}.png`);
+      await tab.ev(`document.querySelector('.editor-body').scrollTop = 1e5`);
+      await tab.shot(`15-duzenleyici-alt-${width}.png`);
+      await tab.audit(`duzenleyici-${width}`);
+    }
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedildi');
+    made = await rowOf(tab, made.id);
+    t.eq([made.repeat.freq, made.repeat.interval, made.repeat.days, made.repeat.count, made.remindBefore, made.remindAt, made.location, Boolean(made.color)],
+      ['week', 2, [1], 4, 30, '2026-12-14T14:30', 'Moda Caddesi 12', true], 'alanlar kaydedildi');
+    // Çoğalt
+    await tab.ev(`document.querySelector('#calendar-timeline .timeline-block[data-id="${made.id}"]').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.ev(`document.getElementById('duplicate').click()`);
+    await tab.until(`document.getElementById('detail-message').textContent.includes('Kopya')`, 5000, 'kopya');
+    rows = (await tab.dump()).stores.notes.rows;
+    t.eq(rows.filter(n => n.title === 'dişçi').length, 2, 'iki kayıt');
+    await tab.tap('#back');
+    await tab.until(`document.getElementById('detail').hidden`);
+    // Seçenekler: süzgeç, hafta sonu, hafta numarası, tatil
+    await view(tab, 'week');
+    await tab.tap('#calendar-options');
+    await tab.until(`document.getElementById('calendar-dialog')?.open`, 5000, 'seçenekler');
+    await tab.shot('15-secenekler.png');
+    const option = name => tab.ev(`[...document.querySelectorAll('#calendar-dialog .option-row')].find(r => r.textContent.trim() === ${JSON.stringify(name)}).querySelector('input').click()`);
+    await option('Grupsuz'); await option('Hafta sonu'); await option('Hafta numarası');
+    await tab.ev(`document.querySelector('#calendar-dialog [data-close]').click()`);
+    await tab.settle(80);
+    t.eq(await tab.count('#calendar-week-view .tg-col'), 5, 'hafta sonu gizli');
+    t.eq((await tab.texts('.tg-corner'))[0], '51', 'hafta numarası');
+    t.eq(await tab.count('#calendar-week-view [data-id="wGece"]'), 0, 'gizlenen grup görünmez');
+    await view(tab, 'month');
+    t.eq([await tab.count('#calendar-grid .calendar-cell'), await tab.count('.cell-week')], [30, 6], 'ayda da geçerli');
+    t.eq(await overflow(tab), { page: false, bad: [] }, 'numaralı ay taşma');
+    await tab.shot('15-ay-numarali.png');
+    await tab.ev(`localStorage.removeItem('notita.calendar')`);
+    await tab.openApp();
+    await tab.tap(S.calTab);
+    await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
+    // Tarihe git + tatil
+    await tab.setValue('#calendar-goto', '2027-04-23');
+    t.eq(await monthLabel(tab), 'Nisan 2027', 'tarihe git');
+    t.ok((await tab.texts('#calendar-items'))[0].includes('Ulusal Egemenlik'), 'tatil adı');
+    // Kısayollar
+    for (const [name, want] of [['h', 'week'], ['y', 'year'], ['p', 'agenda'], ['a', 'month']]) {
+      await key(tab, name);
+      t.eq(await tab.ev(`document.getElementById('calendar').dataset.view`), want, 'kısayol ' + name);
+    }
+    await key(tab, 'b');
+    t.eq(await monthLabel(tab), 'Aralık 2026', 'b bugüne döner');
+    await key(tab, '?');
+    await tab.until(`document.getElementById('calendar-dialog')?.open && !document.querySelector('.shortcut-list').hidden`, 5000, 'kısayol listesi');
+    // .ics içe aktarma: iki kez, ikinci seferde çoğalmaz
+    const file = path.join(scratch, 'ornek.ics');
+    await writeFile(file, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:abc@ornek', 'DTSTART;TZID=Europe/Istanbul:20261216T090000', 'DTEND;TZID=Europe/Istanbul:20261216T100000',
+      'RRULE:FREQ=WEEKLY;COUNT=3', 'SUMMARY:İçe aktarılan', 'LOCATION:Ofis', 'CATEGORIES:İş', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'));
+    for (const want of ['1 etkinlik eklendi', 'zaten vardı']) {
+      await tab.send('DOM.enable');
+      const { root } = await tab.send('DOM.getDocument', { depth: 1 });
+      const { nodeId } = await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-ics-file]' });
+      await tab.send('DOM.setFileInputFiles', { files: [file], nodeId });
+      await tab.until(`document.querySelector('#calendar-dialog [data-feedback]').textContent.includes('${want}')`, 8000, '.ics: ' + want);
+    }
+    made = (await tab.dump()).stores.notes.rows.filter(n => n.title === 'İçe aktarılan');
+    t.eq([made.length, made[0]?.repeat?.count, made[0]?.location], [1, 3, 'Ofis'], '.ics kaydı');
+    await tab.ev(`document.querySelector('#calendar-dialog [data-close]').click()`);
+    // Klavye yolu: günün düğmesi saati okla seçer, Enter o saatte kayıt açar
+    await view(tab, 'week');
+    await tab.ev(`document.querySelector('.tg-col[data-day="2026-12-10"] .tg-slot').focus()`);
+    for (const name of ['ArrowDown', 'ArrowDown', 'ArrowUp']) await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name });
+    t.eq(await tab.ev(`document.activeElement.textContent`), '09:30', 'ok saati değiştirir');
+    await tab.ev(`document.activeElement.click()`);
+    await tab.until(`!document.getElementById('capture').hidden`, 5000, 'klavyeyle hızlı ekleme');
+    t.ok((await tab.ev(`document.getElementById('capture-text').placeholder`)).includes('09:30'), 'seçilen saat hızlı eklemede');
+    await tab.ev(`document.getElementById('capture-toggle').click()`);
+    // İlk günü çıkarılmış seri Notlar'dan açılınca da düzenlenir
+    const skipped = (await tab.dump()).stores.notes.rows.find(n => n.id === 'wSeri');
+    await tab.ev(`import('./js/db.js?v=' + document.querySelector('script[src*="app.js"]').src.split('v=')[1]).then(db => db.updateNote(${JSON.stringify(skipped)}, ${JSON.stringify({ ...skipped, repeat: { ...skipped.repeat, except: [skipped.date] }, updatedAt: '2026-12-13T08:00:00.000Z' })}))`);
+    await tab.openApp();
+    await tab.tap(S.archiveTab);
+    await tab.until(`document.querySelector('[data-id="wSeri"]')`, 5000, 'seri listede');
+    await tab.ev(`[...document.querySelectorAll('[data-id="wSeri"]')].find(n => n.offsetParent).click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.setValue('#title', 'Seri yeni ad');
+    await tab.ev(`document.getElementById('save').click()`);
+    await tab.until(`document.getElementById('scope-dialog')?.open`, 5000, 'kapsam sorusu');
+    await tab.ev(`document.querySelector('#scope-dialog [value="all"]').click()`);
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'seri kaydedildi');
+    t.eq((await rowOf(tab, 'wSeri')).title, 'Seri yeni ad', 'ilk günü çıkarılmış seri düzenlendi');
+    // Bugün ekranı tekrarlı kaydı bir kez gösterir
+    await tab.tap(S.todayTab);
+    t.eq((await tab.texts('#week-notes .card-title')).filter(x => x === 'Seri yeni ad').length, 1, 'Bu hafta listesinde bir kez');
+  });
+});
+
+// Hız ------------------------------------------------------------- 900 kayıt + 100 kural, 4x yavaş işlemci
+await scenario(16, 'Hız: kalabalık takvimde görünüm çizimi', async t => {
+  await withTab({ origin }, async tab => {
+    const notes = [];
+    for (let i = 0; i < 900; i++) notes.push(N('p' + i, { title: 'Kayıt ' + i, date: new Date(Date.UTC(2026, 6 + i % 12, 1 + i % 28)).toISOString().slice(0, 10), event: i % 3 ? { start: String(8 + i % 10).padStart(2, '0') + ':00', end: String(9 + i % 10).padStart(2, '0') + ':30' } : null }));
+    for (let i = 0; i < 100; i++) notes.push(N('k' + i, { title: 'Seri ' + i, date: '2024-01-0' + (1 + i % 9), event: { start: String(6 + i % 16).padStart(2, '0') + ':15', end: String(7 + i % 16).padStart(2, '0') + ':00' }, repeat: rule(['day', 'week', 'month', 'year'][i % 4], { interval: 1 + i % 3 }) }));
+    await openCalendar(tab, { ...weekSeed(), notes }, { view: 'week' });
+    await tab.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const times = await tab.ev(`(async () => { const out = {}; const next = document.getElementById('calendar-next');
+      for (const view of ['day', 'week', 'month', 'year', 'agenda']) { document.querySelector('[data-view="' + view + '"]').click();
+        const list = []; for (let i = 0; i < 7; i++) { const a = performance.now(); next.click(); list.push(performance.now() - a); await new Promise(r => setTimeout(r, 30)); }
+        out[view] = Math.round(list.sort((a, b) => a - b)[3] * 10) / 10; } return out; })()`);
+    await tab.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    t.info('ortanca ms: ' + JSON.stringify(times));
+    t.ok(times.week < 50, 'hafta 50 ms altında: ' + times.week);
   });
 });
 

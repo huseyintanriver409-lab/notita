@@ -1,10 +1,13 @@
-const CACHE = 'notita-v35';
+const CACHE = 'notita-v36';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './js/covers.js?v=27', './js/covers-dialog.js?v=27', './css/covers.css?v=27',
-  './', './index.html', './css/style.css?v=27',
-  './js/kinds.js?v=27', './js/kinds-dialog.js?v=27', './js/app.js?v=27', './js/db.js?v=27', './js/model.js?v=27', './js/ui.js?v=27', './js/icons.js?v=27', './js/calendar.js?v=27', './js/routines.js?v=27', './js/backup.js?v=27', './js/editor.js?v=27', './js/sync.js?v=27', './js/drive.js?v=27',
-  './css/calendar.css?v=27', './css/routines.css?v=27', './js/inbox.js?v=27', './css/inbox.css?v=27',
+  './js/dates.js?v=28', './js/recurrence.js?v=28', './js/quickdate.js?v=28', './js/ics.js?v=28',
+  './js/holidays.js?v=28', './js/calendar-data.js?v=28', './js/week.js?v=28', './js/agenda.js?v=28', './js/drag.js?v=28', './js/change.js?v=28',
+  './js/calendar-options.js?v=28', './js/ics-files.js?v=28', './js/event-fields.js?v=28',
+  './js/covers.js?v=28', './js/covers-dialog.js?v=28', './css/covers.css?v=28',
+  './', './index.html', './css/style.css?v=28',
+  './js/kinds.js?v=28', './js/kinds-dialog.js?v=28', './js/app.js?v=28', './js/db.js?v=28', './js/model.js?v=28', './js/ui.js?v=28', './js/icons.js?v=28', './js/calendar.js?v=28', './js/routines.js?v=28', './js/backup.js?v=28', './js/editor.js?v=28', './js/sync.js?v=28', './js/drive.js?v=28',
+  './css/calendar.css?v=28', './css/routines.css?v=28', './js/inbox.js?v=28', './css/inbox.css?v=28',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

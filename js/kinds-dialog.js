@@ -1,7 +1,7 @@
-import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=27';
-import { symbolNames, symbolLabels } from './icons.js?v=27';
-import { cloneIcon, element } from './ui.js?v=27';
-import * as db from './db.js?v=27';
+import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=28';
+import { symbolNames, symbolLabels } from './icons.js?v=28';
+import { cloneIcon, element } from './ui.js?v=28';
+import * as db from './db.js?v=28';
 
 export function open(opener, changed) {
   const dialog = document.querySelector('#kinds-dialog');

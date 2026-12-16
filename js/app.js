@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=27';
-import { kindManagerButton } from './ui.js?v=27';
-import * as db from './db.js?v=27';
+import { setKinds, libraryKinds } from './kinds.js?v=28';
+import { kindManagerButton } from './ui.js?v=28';
+import * as db from './db.js?v=28';
 import {
-  calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
+  dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=27';
+} from './model.js?v=28';
 import {
-  renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
+  cloneIcon, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=27';
+} from './ui.js?v=28';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -62,6 +62,9 @@ let day;
 let clockTimer;
 let captureDay;
 let captureEvent = null;
+let captureDated = false;
+let quick = null;
+let parseQuick;
 let calReady = false;
 const reminderNotes = new Map();
 let due = [];
@@ -94,14 +97,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=27'),
-  routines: () => import('./routines.js?v=27'),
-  backup: () => import('./backup.js?v=27'),
-  editor: () => import('./editor.js?v=27'),
-  sync: () => import('./sync.js?v=27'),
-  inbox: () => import('./inbox.js?v=27'),
+  calendar: () => import('./calendar.js?v=28'),
+  routines: () => import('./routines.js?v=28'),
+  backup: () => import('./backup.js?v=28'),
+  editor: () => import('./editor.js?v=28'),
+  sync: () => import('./sync.js?v=28'),
+  inbox: () => import('./inbox.js?v=28'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=27', routines: './css/routines.css?v=27', inbox: './css/inbox.css?v=27' };
+const styleFiles = { calendar: './css/calendar.css?v=28', routines: './css/routines.css?v=28', inbox: './css/inbox.css?v=28' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -118,13 +121,22 @@ const lazyContext = {
   captureDay: () => captureDay,
   homeHidden: () => home.hidden,
   todayVisible: () => !todayFeed.hidden && !home.hidden,
-  toggleCapture: (open, targetDay, timeRange) => toggleCapture(open, targetDay, timeRange),
+  toggleCapture: (...args) => toggleCapture(...args),
   closeMenu: () => toggleMenu(false, !menu.hidden),
   closeDetail: () => closeDetail(),
   checkRoutine: (button) => checkRoutine(button),
   refreshRoutines: () => refreshRoutines(),
   offerUndo: (item) => offerUndo(item),
   announce: (message) => announce(message),
+  showMessage: (message) => showMessage(homeMessage, message),
+  openSearch() {
+    navigateTab('archive');
+    toggleSearch(true);
+  },
+  openNote: (id, occurrence) => {
+    history.replaceState({ ...history.state, notitaNoteId: id, notitaOccurrence: occurrence }, '');
+    syncRoute();
+  },
   reloadAll: async () => {
     await refreshKinds();
     await refreshGroups();
@@ -342,7 +354,7 @@ async function refreshNote(id, showNewest = false) {
   if (note?.remindAt && !note.remindDone) reminderNotes.set(id, note);
   else reminderNotes.delete(id);
   syncDay();
-  mods.calendar?.invalidate([previous, note].filter(Boolean).flatMap(item => [calendarDay(item), item.remindAt?.slice(0, 10)]));
+  mods.calendar?.invalidate();
   drawNotes(showNewest);
   drawTodayNotes();
 }
@@ -361,16 +373,42 @@ function resizeCapture() {
   send.disabled = !ready || sending || !capture.value.trim();
 }
 
-function toggleCapture(open, targetDay = null, timeRange = null) {
+// dated: gün bugün olsa da kayda tarih yazılır (tüm gün şeridinden ekleme).
+function toggleCapture(open, targetDay = null, timeRange = null, dated = false) {
+  captureDated = open && dated;
   captureDay = open ? targetDay : null;
   captureEvent = open && targetDay && timeRange ? timeRange : null;
-  capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : 'Yaz…';
+  capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : captureDated ? 'Tüm gün için başlık…' : 'Yaz…';
   captureForm.hidden = !open;
   captureToggle.setAttribute('aria-expanded', String(open));
   if (open) {
     resizeCapture();
     capture.focus({ preventScroll: true });
   }
+  suggestQuick();
+  mods.calendar?.draft(captureDay, captureEvent);
+}
+
+const quickButton = byId('quick-date');
+const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+// Metindeki tarih ve saat bir öneridir; dokunulmadan uygulanmaz.
+function suggestQuick() {
+  if (!quickButton) return;
+  if (!parseQuick) {
+    if (!captureForm.hidden) import('./quickdate.js?v=28').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    return;
+  }
+  const now = new Date();
+  const found = captureForm.hidden || captureEvent ? null : parseQuick(capture.value, day, now.toTimeString().slice(0, 5));
+  const on = Boolean(found && quick?.on);
+  quick = found && { ...found, on };
+  quickButton.hidden = !found;
+  if (!found) return;
+  const { date, event, repeat } = found;
+  const text = [quickDay.format(new Date(date + 'T00:00:00Z')), event && `${event.start}–${event.end}`, repeat && 'tekrarlı'].filter(Boolean).join(' · ');
+  quickButton.setAttribute('aria-pressed', String(on));
+  quickButton.replaceChildren(cloneIcon(on ? 'check' : 'calendar'), Object.assign(document.createElement('span'), { textContent: on ? text : 'Takvime: ' + text }));
 }
 
 function attachViewport() {
@@ -496,7 +534,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect) {
   try {
-    const manager = await import('./kinds-dialog.js?v=27');
+    const manager = await import('./kinds-dialog.js?v=28');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -614,7 +652,7 @@ function syncRoute() {
   const note = notes.find((item) => item.id === id);
   if (note) {
     if (mods.editor) {
-      mods.editor.open(note);
+      mods.editor.open(note, state.notitaOccurrence);
     } else {
       loadModule('editor').then(() => {
         if (history.state?.notitaNoteId === id) syncRoute();
@@ -670,6 +708,7 @@ function clearUndo() {
 function offerUndo(item) {
   clearUndo();
   pendingUndo = { ...item, offeredAt: new Date().toISOString() };
+  undoBar.firstElementChild.textContent = item.label ?? 'Silindi';
   undoBar.hidden = false;
   undoTimer = setTimeout(clearUndo, 5200);
 }
@@ -687,13 +726,17 @@ async function submitCapture(event) {
     const archive = isListTab(home.dataset.tab);
     // Kütüphane'de "Tümü" seçiliyken yakalanan kayıt film olur; tür düzenleyicide değiştirilebilir.
     const kind = !archive ? 'all' : listTab === 'library' && filter === 'all' ? 'film' : filter;
-    const note = { ...createNote(draft, kind), groupId: archive ? groupFilter : null };
+    const planned = quick?.on ? quick : null;
+    const note = { ...createNote(planned?.title || draft, kind), groupId: archive ? groupFilter : null };
     const timeRange = captureEvent;
-    if (captureDay && (timeRange || captureDay !== todayKey())) note.date = captureDay;
+    if (captureDay && (timeRange || captureDated || captureDay !== todayKey())) note.date = captureDay;
     if (timeRange) note.event = timeRange;
+    if (planned) Object.assign(note, { date: planned.date, event: planned.event, repeat: planned.repeat });
     if (await db.addIfMissing(note)) scheduleSync();
-    if (timeRange && captureEvent === timeRange) toggleCapture(false);
     if (capture.value === draft) capture.value = '';
+    if ((timeRange && captureEvent === timeRange) || captureDated) toggleCapture(false);
+    quick = null;
+    suggestQuick();
     await refreshNote(note.id, true);
     announce('Kaydedildi.');
   } catch {
@@ -823,7 +866,7 @@ async function checkRoutine(button) {
         section.querySelector('[data-date="' + date + '"]')?.focus({ preventScroll: true });
       }
     }
-    mods.calendar?.invalidate([date]);
+    mods.calendar?.invalidate();
     drawTodayRoutines();
     if (restoreFocus && document.activeElement === document.body && !todayFeed.hidden && !home.hidden) {
       const row = Array.from(todayRoutines.querySelectorAll('[data-check-routine]'))
@@ -853,6 +896,12 @@ async function restoreDeleted() {
       scheduleSync();
       await refreshRoutines();
       announce('Rutin geri yüklendi.');
+    } else if (item.change) {
+      const { before, created } = item.change;
+      await db.undoChange(before, created);
+      scheduleSync();
+      for (const id of [before.id, created]) if (id) await refreshNote(id);
+      announce('Geri alındı.');
     } else if (item.group) {
       await db.mergeGroups([{ ...item.group, updatedAt: restoredAt(item.group.updatedAt) }]);
       scheduleSync();
@@ -954,9 +1003,14 @@ function attachEvents() {
   todayTab.addEventListener('click', () => navigateTab('today'));
   archiveTab.addEventListener('click', () => navigateTab('archive'));
   libraryTab.addEventListener('click', () => navigateTab('library'));
-  captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden));
+  captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden, calendarFeed.hidden ? null : mods.calendar?.currentDay()));
   captureForm.addEventListener('submit', submitCapture);
-  capture.addEventListener('input', resizeCapture);
+  capture.addEventListener('input', () => { resizeCapture(); suggestQuick(); });
+  quickButton?.addEventListener('click', () => {
+    quick.on = !quick.on;
+    suggestQuick();
+    capture.focus({ preventScroll: true });
+  });
   capture.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
@@ -1082,7 +1136,7 @@ function attachEvents() {
     const note = card && notes.find((item) => item.id === card.dataset.id);
     if (!note) return;
     previousCard = { id: note.id, list: card.closest('ul') };
-    history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: note.id }, '');
+    history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: note.id, notitaOccurrence: card.dataset.occurrence }, '');
     syncRoute();
   });
   window.addEventListener('popstate', syncRoute);

@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=27';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=27';
+import { icon } from './icons.js?v=28';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=28';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=27';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=28';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -197,7 +197,7 @@ function notebookCard(note) {
   if (note.score) caption.append(scoreBadge(note.score));
   button.append(book, caption);
   row.append(button, status);
-  import('./covers.js?v=27').then(({ observeCover }) => {
+  import('./covers.js?v=28').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, (image, foundYear) => {
       if (foundYear) year.textContent = foundYear;
@@ -215,7 +215,8 @@ function noteCard(note, today, group, layout = 'archive') {
   const button = element('button', 'card');
   button.type = 'button';
   button.dataset.id = note.id;
-  if (group) groupColor(button, group.color);
+  if (note.repeat && note.occurrence) button.dataset.occurrence = note.occurrence;
+  if (note.color || group) groupColor(button, note.color || group.color);
 
   const symbol = element('span', 'card-icon');
   symbol.title = kindLabel(note.kind);
@@ -364,7 +365,10 @@ export function renderInbox(list, items) {
 export function renderTodayNotes(week, recent, suggested, notes, groups, key) {
   // Gelen kutusundakiler kendi bölümünde durur, "Kaldığın yer"i doldurmaz.
   // Bugünün saatli etkinlikleri de "Bugünün planı"nda durur.
-  const upcoming = upcomingNotes(notes, key).filter((note) => !(note.event && note.date === key));
+  // Tekrarlanan kayıt listede bir kez, en yakın günüyle görünür.
+  const listed = new Set();
+  const upcoming = upcomingNotes(notes, key).filter((note) => !(note.event && note.date === key)
+    && !listed.has(note.id) && listed.add(note.id));
   const shown = new Set([...upcoming, ...notes.filter((note) => note.inbox === true || (note.event && note.date === key))]
     .map(({ id }) => id));
   const rest = notes.filter(({ id }) => !shown.has(id));
@@ -420,6 +424,7 @@ export function compactRow(symbol, label, note) {
   if (note) {
     body.type = 'button';
     body.dataset.id = note.id;
+    if (note.repeat && note.occurrence) body.dataset.occurrence = note.occurrence;
   }
   body.append(cloneIcon(symbol), element('span', '', label));
   row.append(body);

@@ -1,0 +1,81 @@
+import { NO_GROUP, prefs } from './calendar-data.js?v=28';
+import { dot, element, setupIcons, showMessage } from './ui.js?v=28';
+
+const keys = [
+  ['b', 'Bugün'], ['p g 3 h a y', 'Görünümler'], ['← →', 'Önceki, sonraki'], ['n', 'Yeni kayıt'], ['t', 'Tarihe git'], ['/', 'Ara'],
+  ['Alt + oklar', 'Seçili etkinliği taşı'], ['Alt + Shift + ↑ ↓', 'Süresini değiştir'],
+];
+let dialog;
+
+function build(ctx) {
+  dialog = element('dialog');
+  dialog.id = 'calendar-dialog';
+  dialog.setAttribute('aria-labelledby', 'calendar-dialog-title');
+  dialog.innerHTML = `<div class="dialog-content">
+    <div class="dialog-heading"><h2 id="calendar-dialog-title">Takvim</h2><button type="button" class="icon-button" data-close data-icon="close" aria-label="Kapat"></button></div>
+    <div data-show></div>
+    <h3 class="eyebrow">Gruplar</h3>
+    <div data-groups></div>
+    <h3 class="eyebrow">Takvim dosyası</h3>
+    <div class="option-actions"><button type="button" class="chip" data-ics-in data-icon="upload">İçe aktar</button><button type="button" class="chip" data-ics-out data-icon="download">Dışa aktar</button></div>
+    <p class="message" role="status" data-feedback hidden></p>
+    <div class="option-actions"><button type="button" class="chip" data-print>Yazdır</button><button type="button" class="chip" data-keys>Kısayollar</button></div>
+    <dl class="shortcut-list" hidden>${keys.map(([name, text]) => `<dt><kbd>${name}</kbd></dt><dd>${text}</dd>`).join('')}</dl>
+    <input type="file" accept=".ics,text/calendar" aria-label="Takvim dosyası" data-ics-file hidden></div>`;
+  setupIcons(dialog);
+  document.body.append(dialog);
+  const say = (text) => showMessage(dialog.querySelector('[data-feedback]'), text);
+  const file = dialog.querySelector('[data-ics-file]');
+  dialog.addEventListener('click', event => {
+    const hit = (name) => event.target.closest(`[data-${name}]`);
+    if (event.target === dialog || hit('close')) dialog.close();
+    else if (hit('keys')) toggleKeys();
+    else if (hit('print')) { dialog.close(); window.print(); }
+    else if (hit('ics-in')) file.click();
+    else if (hit('ics-out')) {
+      import('./ics-files.js?v=28').then(mod => say(mod.exportIcs(ctx))).catch(() => say('Dosya hazırlanamadı.'));
+    }
+  });
+  dialog.addEventListener('close', () => document.getElementById('calendar-options').focus({ preventScroll: true }));
+  file.addEventListener('change', async () => {
+    const [picked] = file.files;
+    if (!picked) return;
+    say('Okunuyor…');
+    try { say(await (await import('./ics-files.js?v=28')).importIcs(ctx, picked)); }
+    catch { say('Dosya okunamadı.'); }
+    file.value = '';
+  });
+}
+
+function option(label, checked, changed, color) {
+  const row = element('label', 'option-row');
+  const input = element('input');
+  input.type = 'checkbox';
+  input.checked = checked;
+  input.addEventListener('change', () => changed(input.checked));
+  if (color !== undefined) row.append(dot(color));
+  row.append(element('span', '', label), input);
+  return row;
+}
+
+function toggleKeys(open) {
+  const list = dialog.querySelector('.shortcut-list');
+  list.hidden = !(open ?? list.hidden);
+  dialog.querySelector('[data-keys]').setAttribute('aria-expanded', String(!list.hidden));
+  if (!list.hidden) list.scrollIntoView({ block: 'nearest' });
+}
+
+export function open(ctx, setPrefs, withKeys) {
+  if (!dialog) build(ctx);
+  showMessage(dialog.querySelector('[data-feedback]'), '');
+  dialog.querySelector('[data-show]').replaceChildren(
+    option('Resmî tatiller', prefs.holidays, holidays => setPrefs({ holidays })),
+    option('Hafta sonu', prefs.weekends, weekends => setPrefs({ weekends })),
+    option('Hafta numarası', prefs.weekNumbers, weekNumbers => setPrefs({ weekNumbers })),
+  );
+  const groups = [...ctx.groups().values(), { id: NO_GROUP, name: 'Grupsuz' }];
+  dialog.querySelector('[data-groups]').replaceChildren(...groups.map(group => option(group.name, !prefs.hidden.includes(group.id),
+    shown => setPrefs({ hidden: shown ? prefs.hidden.filter(id => id !== group.id) : [...prefs.hidden, group.id] }), group.color ?? null)));
+  if (!dialog.open) dialog.showModal();
+  toggleKeys(withKeys);
+}

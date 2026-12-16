@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=27';
-import { checkKey, isValidDateKey } from './model.js?v=27';
+import { validateImport } from './backup.js?v=28';
+import { checkKey, isValidDateKey } from './model.js?v=28';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -20,8 +20,19 @@ function validateNote(row, checked) {
   for (const field of ['remindDone', 'inbox']) {
     if (row[field] !== undefined && typeof row[field] !== 'boolean') throw invalid();
   }
-  for (const field of ['url', 'date', 'remindAt', 'doneAt', 'event']) {
+  for (const field of ['url', 'date', 'remindAt', 'doneAt', 'event', 'endDate', 'color', 'remindBefore', 'icsUid']) {
     if (row[field] != null && checked[field] == null) throw invalid();
+  }
+  if (row.location !== undefined && row.location !== checked.location) throw invalid();
+  if (row.repeat != null) {
+    if (!checked.repeat) throw invalid();
+    for (const [field, value] of Object.entries(row.repeat)) {
+      const normalized = checked.repeat[field];
+      if (Array.isArray(value) && Array.isArray(normalized)) {
+        const items = field === 'days' ? [...value].sort((a, b) => a - b) : value;
+        if (items.length !== normalized.length || items.some((item, i) => item !== normalized[i])) throw invalid();
+      } else if (value !== normalized) throw invalid();
+    }
   }
   if (row.event != null && (typeof row.event.start !== 'string' || typeof row.event.end !== 'string')) throw invalid();
   if (row.doneAt != null && !timestamp(row.doneAt)) throw invalid();

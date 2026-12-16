@@ -1,8 +1,8 @@
-import { kindIcon } from './kinds.js?v=27';
+import { kindIcon } from './kinds.js?v=28';
 // Gelen kutusu: paylaşım menüsünden gelen kayıtları toplu olarak gruplara ayırır.
-import * as db from './db.js?v=27';
-import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=27';
-import { cloneIcon, element, showMessage } from './ui.js?v=27';
+import * as db from './db.js?v=28';
+import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=28';
+import { cloneIcon, element, showMessage } from './ui.js?v=28';
 
 const byId = (id) => document.getElementById(id);
 const KEEP = '';

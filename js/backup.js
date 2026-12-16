@@ -1,10 +1,10 @@
-import { validId, normalizeKind } from './kinds.js?v=27';
-import * as db from './db.js?v=27';
+import { validId, normalizeKind } from './kinds.js?v=28';
+import * as db from './db.js?v=28';
 import {
-  detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
+  calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=27';
-import { showMessage } from './ui.js?v=27';
+} from './model.js?v=28';
+import { showMessage } from './ui.js?v=28';
 
 let ctx;
 
@@ -35,8 +35,11 @@ function normalizeNote(value, schema) {
   const text = typeof value.text === 'string' ? value.text : '';
   const url = normalizeUrl(value.url);
   const title = typeof value.title === 'string' ? value.title.trim() : '';
+  const date = schema >= 3 && isValidDateKey(value.date) ? value.date : null;
   return {
     id, createdAt, updatedAt, kind,
+    date,
+    ...calendarFields(schema >= 5 ? value : { date, event: schema >= 4 ? value.event : null }),
     cover: normalizeCover(value.cover),
     title: title || detectNote(text).title || urlDomain(url),
     text,
@@ -100,7 +103,6 @@ export function validateImport(value) {
     if (!note) continue;
     const groupId = typeof incoming.groupId === 'string' ? incoming.groupId.trim() : null;
     note.groupId = !legacy && groupIds.has(groupId) ? groupId : null;
-    note.date = hasRoutines && isValidDateKey(incoming.date) ? incoming.date : null;
     note.status = null;
     if (isMedia(note.kind)) {
       note.status = !legacy && ['todo', 'done'].includes(incoming.status)
@@ -111,7 +113,6 @@ export function validateImport(value) {
     note.remindAt = value.schema >= 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
     note.remindDone = value.schema >= 4 && incoming.remindDone === true;
     note.inbox = value.schema >= 4 && incoming.inbox === true && note.groupId === null;
-    note.event = value.schema >= 4 && note.date ? normalizeEvent(incoming.event) : null;
     notes.push(note);
   }
   const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
@@ -136,7 +137,7 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,
       remindDone: note.remindDone === true,
       inbox: note.inbox === true,
-      event: isValidDateKey(note.date) ? normalizeEvent(note.event) : null,
+      ...calendarFields(note),
       groupId: groupIds.has(note.groupId) ? note.groupId : null,
       date: isValidDateKey(note.date) ? note.date : null,
       status: isMedia(note.kind) ? note.status ?? null : null,

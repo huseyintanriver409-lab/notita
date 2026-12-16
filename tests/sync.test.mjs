@@ -12,6 +12,26 @@ const payload = {
   deleted: [{ store: 'groups', id: 'g', deletedAt: stamp }], rev: 1, writtenBy: 'cihaz',
 };
 
+test('Drive takvim alanlarını yazıp okur ve hatalı tekrar alt alanlarını reddeder', async () => {
+  const note = { ...payload.notes[0], date: '2026-12-16', endDate: '2026-12-17', location: 'Salon',
+    color: '#1F4FE0', remindBefore: -540, event: { start: '20:00', end: '01:00' }, icsUid: 'örnek',
+    repeat: { freq: 'week', interval: 2, days: [3], until: null, count: 2, except: [] } };
+  let data;
+  const store = driveStore('t', async (url, options) => {
+    if (options.method === 'PATCH') data = JSON.parse(options.body);
+    return Response.json(options.method === 'PATCH' ? file : data);
+  });
+  const valid = { ...payload, notes: [note] };
+  await store.write(file, valid);
+  assert.deepEqual(await store.read(file), valid);
+  for (const fields of [{ endDate: note.date }, { color: {} }, { location: 'x'.repeat(201) }, { remindBefore: 40321 },
+    { icsUid: 1 }, ...[{ interval: 0 }, { days: [8] }, { until: note.date }, { except: ['bad'] }]
+      .map(change => ({ repeat: { ...note.repeat, ...change } }))]) {
+    data = { ...valid, notes: [{ ...note, ...fields }] };
+    await assert.rejects(store.read(file), /geçersiz/u);
+  }
+});
+
 test('Drive sorgusu uygulama alanıyla sınırlıdır, okuma tik zamanını ve ek alanları korur', async () => {
   const calls = [];
   const store = driveStore('token', async (url, options) => {

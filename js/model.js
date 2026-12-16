@@ -1,8 +1,11 @@
-import { builtins, isMedia } from './kinds.js?v=27';
-export { isMedia };
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=28';
+import { builtins, isMedia } from './kinds.js?v=28';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=28';
+export { addDays, isMedia, isValidDateKey, todayKey };
 export const kinds = builtins;
 
 const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds'];
+const calendarDefaults = { endDate: null, repeat: null, location: '', color: null, remindBefore: null, icsUid: null };
 const coverHosts = new Set(['s4.anilist.co', 'static.tvmaze.com', 'upload.wikimedia.org', 'covers.openlibrary.org']);
 
 export const coverDataLimit = 150000;
@@ -111,7 +114,7 @@ export function archivesEqual(a, b) {
     const left = rows(a, store);
     const right = rows(b, store);
     if (left.length !== right.length) return false;
-    const canonical = store === 'notes' ? row => canonicalRow({ ...row, cover: normalizeCover(row.cover) }) : canonicalRow;
+    const canonical = store === 'notes' ? row => canonicalRow({ ...calendarDefaults, ...row, cover: normalizeCover(row.cover) }) : canonicalRow;
     const sorted = right.map(canonical).sort();
     return left.map(canonical).sort().every((row, index) => row === sorted[index]);
   });
@@ -153,18 +156,6 @@ export function normalizeGroupColor(color) {
 
 const weekdays = [0, 1, 2, 3, 4, 5, 6];
 
-export function todayKey(d = new Date()) {
-  const year = String(d.getFullYear()).padStart(4, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-// UTC is a calendar coordinate here. Local time is used when deriving a key from an instant.
-function calendarDate(key) {
-  return new Date(`${key}T00:00:00.000Z`);
-}
-
 export function localDayKey(dateOrIso) {
   if (isValidDateKey(dateOrIso)) return dateOrIso;
   if (!(dateOrIso instanceof Date) && typeof dateOrIso !== 'string') return null;
@@ -205,15 +196,37 @@ export function validReminder(value) {
 
 const clockPattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 
-// Etkinlik: notun tarihindeki saat aralığı ({ start: 'HH:MM', end: 'HH:MM' }, bitiş başlangıçtan sonra).
-export function normalizeEvent(event) {
+// Çok günlü etkinlikte bitiş saati son güne aittir.
+export function normalizeEvent(event, endDate = null) {
   if (!event || typeof event !== 'object') return null;
   const { start, end } = event;
-  return clockPattern.test(start) && clockPattern.test(end) && end > start ? { start, end } : null;
+  return typeof start === 'string' && typeof end === 'string' && clockPattern.test(start) && clockPattern.test(end)
+    && (end > start || isValidDateKey(endDate)) ? { start, end } : null;
+}
+
+export function calendarFields(note) {
+  const endDate = normalizeEndDate(note.date, note.endDate);
+  return {
+    endDate,
+    event: isValidDateKey(note.date) ? normalizeEvent(note.event, endDate) : null,
+    repeat: normalizeRepeat(note.repeat, note.date),
+    location: typeof note.location === 'string' ? note.location.slice(0, 200) : '',
+    color: groupColors.includes(note.color) ? note.color : null,
+    remindBefore: isValidDateKey(note.date) && Number.isInteger(note.remindBefore)
+      && note.remindBefore >= -1440 && note.remindBefore <= 40320 ? note.remindBefore : null,
+    icsUid: typeof note.icsUid === 'string' && note.icsUid.trim() && !/[\r\n\0]/u.test(note.icsUid) ? note.icsUid : null,
+  };
 }
 
 export function dayEvents(notes, day) {
-  return notes.filter(note => note.date === day && normalizeEvent(note.event))
+  return upcomingOccurrences(notes, day, 1).filter(({ note, endDate }) =>
+    normalizeEvent(note.event, endDate) && !(endDate === day && note.event.end === '00:00'))
+    .map(({ note, date, endDate }) => {
+      if (endDate === null && date === note.date) return note;
+      const start = date < day ? '00:00' : note.event.start;
+      const end = endDate > day ? '24:00' : note.event.end;
+      return { ...note, date: day, endDate: null, event: { start, end }, occurrence: date };
+    })
     .sort((a, b) => a.event.start.localeCompare(b.event.start) || a.event.end.localeCompare(b.event.end)
       || a.id.localeCompare(b.id));
 }
@@ -233,20 +246,6 @@ export function snoozeTomorrow(note, now = new Date()) {
   if (!validReminder(note.remindAt)) return note;
   const tomorrow = addDays(localDayKey(now), 1);
   return { ...note, remindAt: tomorrow + note.remindAt.slice(10), remindDone: false };
-}
-
-export function isValidDateKey(s) {
-  if (typeof s !== 'string' || s.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/u.test(s)) return false;
-  const date = calendarDate(s);
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === s;
-}
-
-export function addDays(key, n) {
-  if (!isValidDateKey(key) || !Number.isInteger(n)) return null;
-  const date = calendarDate(key);
-  date.setUTCDate(date.getUTCDate() + n);
-  if (!Number.isFinite(+date) || date.getUTCFullYear() < 0 || date.getUTCFullYear() > 9999) return null;
-  return date.toISOString().slice(0, 10);
 }
 
 export function normalizeDays(days) {
@@ -302,11 +301,16 @@ export function routineStreak(routine, checks, dateKey) {
   return streak;
 }
 
-export function upcomingNotes(notes, dateKey, days = 7) {
+export function upcomingOccurrences(notes, dateKey, days = 7) {
   if (!isValidDateKey(dateKey) || !Number.isInteger(days) || days <= 0) return [];
   const lastDay = addDays(dateKey, days - 1) ?? '9999-12-31';
-  return notes.filter(({ date }) => isValidDateKey(date) && date >= dateKey && date <= lastDay)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'tr'));
+  return notes.flatMap(note => occurrences(note, dateKey, lastDay))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.note.title ?? '').localeCompare(b.note.title ?? '', 'tr'));
+}
+
+export function upcomingNotes(notes, dateKey, days = 7) {
+  return upcomingOccurrences(notes, dateKey, days).map(({ note, date, endDate }) =>
+    date === note.date && date >= dateKey ? note : { ...note, date: date < dateKey ? dateKey : date, endDate, occurrence: date });
 }
 
 // Dashboard limits are small. Keep only the best rows, preserving input order on ties.
@@ -430,6 +434,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     review: '',
     groupId: null,
     date: null,
+    ...calendarDefaults,
     doneAt: null,
     remindAt: null,
     remindDone: false,

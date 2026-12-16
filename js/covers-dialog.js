@@ -1,5 +1,5 @@
-import { coverFromFile, coverQueries, fetchCoverImage, searchCovers } from './covers.js?v=27';
-import { element } from './ui.js?v=27';
+import { coverFromFile, coverQueries, fetchCoverImage, searchCovers } from './covers.js?v=28';
+import { element } from './ui.js?v=28';
 
 export function open(opener, title, kind, current, choose) {
   const dialog = document.querySelector('#covers-dialog');

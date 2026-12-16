@@ -1,13 +1,18 @@
-import { builtins, libraryKinds } from './kinds.js?v=27';
-import { kindManagerButton } from './ui.js?v=27';
-import * as db from './db.js?v=27';
-import { icon } from './icons.js?v=27';
+import { builtins, libraryKinds } from './kinds.js?v=28';
+import { kindManagerButton } from './ui.js?v=28';
+import * as db from './db.js?v=28';
+import { icon } from './icons.js?v=28';
+import * as schedule from './event-fields.js?v=28';
+import { change } from './change.js?v=28';
+import { addDays } from './dates.js?v=28';
+import { nextOccurrence } from './recurrence.js?v=28';
+import { daysBetween } from './calendar-data.js?v=28';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=27';
+} from './model.js?v=28';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=27';
+} from './ui.js?v=28';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -94,6 +99,7 @@ function updateEventFields() {
     eventEnd.value = '';
   }
   clearEvent.hidden = !eventStart.value && !eventEnd.value;
+  schedule.refresh();
 }
 
 // Başlangıç girilince boş bitişi bir saat sonrası yapar (gece yarısını aşmaz).
@@ -119,17 +125,23 @@ function drawCover() {
   button.textContent = session.cover === (session.original.cover ?? null) ? 'Kapağı değiştir' : 'Kapak seçildi, kaydedince görünür';
 }
 
-export function open(note) {
+// Serinin bir tekrarı açıldıysa alanlar o günü gösterir; kaydederken kapsam sorulur.
+export function open(note, occurrence) {
   ctx.saveScroll();
+  const series = Boolean(note.repeat && note.date);
+  // Listeden açılan seri ilk gününü gösterir; o gün seriden çıkarılmış olabilir.
+  if (series && !isValidDateKey(occurrence)) occurrence = nextOccurrence(note, note.date)?.date;
+  const shown = series && isValidDateKey(occurrence) && occurrence !== note.date
+    ? { ...note, date: occurrence, endDate: note.endDate && addDays(occurrence, daysBetween(note.date, note.endDate)) } : note;
   session = {
-    original: note, kind: note.kind, score: note.score ?? null,
+    original: note, series, shown, kind: note.kind, score: note.score ?? null,
     groupId: note.groupId, status: note.status, cover: note.cover ?? null, busy: false,
   };
   byId('title').value = note.title;
   drawCover();
   byId('text').value = note.text;
   byId('url').value = note.url ?? '';
-  byId('note-date').value = note.date ?? '';
+  byId('note-date').value = shown.date ?? '';
   byId('clear-date').hidden = !note.date;
   if (eventStart) {
     eventStart.value = note.event?.start ?? '';
@@ -139,6 +151,7 @@ export function open(note) {
   reminderDate.value = note.remindAt?.slice(0, 10) ?? '';
   reminderTime.value = note.remindAt?.slice(11) ?? '';
   updateReminderFields();
+  schedule.fill({ ...shown, repeat: note.repeat });
   byId('review').value = note.review;
   byId('group-picker').open = false;
   const groups = ctx.groups();
@@ -165,11 +178,10 @@ export function reset() {
   return was;
 }
 
-async function submit(event) {
-  event.preventDefault();
-  if (!session || session.busy) return;
+// Formu okur; hata varsa iletiyi gösterip undefined döner.
+function readForm() {
   const draft = session;
-  const original = draft.original;
+  const { original } = draft;
   const url = byId('url');
   const noteDate = byId('note-date');
   const text = byId('text');
@@ -199,14 +211,23 @@ async function submit(event) {
   }
   let timeRange = eventStart ? null : original.event ?? null;
   if (eventStart && (eventStart.value || eventEnd.value)) {
-    timeRange = normalizeEvent({ start: eventStart.value, end: eventEnd.value });
+    timeRange = normalizeEvent({ start: eventStart.value, end: eventEnd.value }, byId('end-date')?.value > noteDate.value ? byId('end-date').value : null);
     if (!timeRange) {
-      showMessage(detailMessage, 'Bitiş saati başlangıçtan sonra olmalı');
+      showMessage(detailMessage, 'Bitiş saati başlangıçtan sonra olmalı; ertesi güne sarkıyorsa bitiş günü seçin');
+      if (byId('event-more')) byId('event-more').open = true;
       (eventStart.value ? eventEnd : eventStart).focus();
       return;
     }
   }
-  const remindAt = reminderDate.value ? reminderDate.value + (reminderTime.value ? 'T' + reminderTime.value : '') : null;
+  const { fields, ruleChanged, noReminder, error, focus } = schedule.read(original);
+  if (error) {
+    showMessage(detailMessage, error);
+    byId(focus).closest('details')?.setAttribute('open', '');
+    byId(focus).focus();
+    return;
+  }
+  const remindAt = noReminder ? null : fields.remindBefore != null ? original.remindBefore != null ? original.remindAt : null
+    : reminderDate.value ? reminderDate.value + (reminderTime.value ? 'T' + reminderTime.value : '') : null;
   const note = {
     ...original,
     remindAt,
@@ -224,15 +245,38 @@ async function submit(event) {
     inbox: original.inbox === true && !draft.groupId,
     date: noteDate.value || null,
     event: noteDate.value ? timeRange : null,
+    ...fields,
     review: byId('review').value,
     updatedAt: nextUpdatedAt(original.updatedAt),
   };
+  return { note, ruleChanged };
+}
+
+// Seride değişen alanları seçilen kapsama yazar. Dönen: true, false (çakışma), null (vazgeçildi).
+async function saveSeries(draft, note, ruleChanged) {
+  const { id, createdAt, updatedAt, icsUid, ...changes } = note;
+  if (!ruleChanged) delete changes.repeat;
+  const before = { ...draft.original, ...draft.shown };
+  if (Object.keys(changes).every(name => JSON.stringify(changes[name] ?? null) === JSON.stringify(before[name] ?? null))) return true;
+  const result = await change(ctx, draft.original, draft.shown.date, changes, { title: 'Hangileri değişsin?', label: 'Kaydedildi.', single: !ruleChanged, undo: false });
+  return result && true;
+}
+
+async function submit(event) {
+  event.preventDefault();
+  if (!session || session.busy) return;
+  const draft = session;
+  const { original } = draft;
+  const form = readForm();
+  if (!form) return;
+  const { note, ruleChanged } = form;
   draft.busy = true;
   save.disabled = true;
   deleteButton.disabled = true;
   showMessage(detailMessage, '');
   try {
-    const updated = await db.updateNote(original, note);
+    const updated = draft.series && note.date ? await saveSeries(draft, note, ruleChanged) : await db.updateNote(original, note);
+    if (updated === null) return;
     if (updated) ctx.scheduleSync();
     await ctx.refreshNote(draft.original.id);
     if (session !== draft) return;
@@ -251,6 +295,35 @@ async function submit(event) {
       deleteButton.disabled = false;
     }
   }
+}
+
+// Formdaki haliyle yeni kayıt açar; özgün kayda dokunmaz.
+async function duplicate() {
+  if (!session || session.busy) return;
+  const form = readForm();
+  if (!form) return;
+  const now = new Date().toISOString();
+  const copy = { ...form.note, id: crypto.randomUUID(), createdAt: now, updatedAt: now, icsUid: null, remindDone: false };
+  if (copy.remindBefore != null) copy.remindAt = null;
+  try {
+    await db.addIfMissing(copy);
+    ctx.scheduleSync();
+    await ctx.refreshNote(copy.id);
+    ctx.openNote(copy.id);
+    showMessage(detailMessage, 'Kopyası açıldı.');
+  } catch { showMessage(detailMessage, 'Çoğaltılamadı.'); }
+}
+
+async function deleteSeries() {
+  const draft = session;
+  if (!draft || draft.busy) return;
+  draft.busy = true;
+  try {
+    const result = await change(ctx, draft.original, draft.shown.date, null, { title: 'Hangileri silinsin?', label: 'Silindi' });
+    if (result && session === draft) ctx.closeDetail();
+    if (result === false) showMessage(detailMessage, 'Kayıt değişti. Ayrıntıyı yeniden açın.');
+  } catch { showMessage(detailMessage, 'Kayıt silinemedi.'); }
+  finally { draft.busy = false; }
 }
 
 async function confirmDelete() {
@@ -297,13 +370,14 @@ export function init(context) {
   const clearDate = byId('clear-date');
   const noteStatus = byId('note-status');
   const groupPicker = byId('group-picker');
+  schedule.init(duplicate);
   refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
   byId('change-cover')?.addEventListener('click', async ({ currentTarget }) => {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=27');
+      const dialog = await import('./covers-dialog.js?v=28');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -379,6 +453,7 @@ export function init(context) {
     setScore(Number(scoreRange.value));
   });
   deleteButton.addEventListener('click', () => {
+    if (session.series) return deleteSeries();
     deleteDialog.returnValue = 'cancel';
     deleteDialog.showModal();
   });

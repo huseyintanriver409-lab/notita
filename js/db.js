@@ -1,4 +1,5 @@
-import { archivesEqual, checkKey, isMedia, nextUpdatedAt, normalizeCover, normalizeEvent, noteScore } from './model.js?v=27';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=28';
+import { completeReminder, reminderAt } from './recurrence.js?v=28';
 
 let connection;
 
@@ -152,7 +153,7 @@ function normalizeNote(note) {
     doneAt: note.doneAt ?? null,
     remindAt: note.remindAt ?? null,
     remindDone: note.remindDone === true,
-    event: note.date ? normalizeEvent(note.event) : null,
+    ...calendarFields(note),
     inbox: note.inbox === true,
     // Sürüm 1'den kalan medya notunda durum yok: puanlıysa izlendi, değilse izlenecek.
     status: media
@@ -181,7 +182,11 @@ export function addIfMissing(note) {
   return withNotes('readwrite', (store, finish, tx) => {
     const request = store.get(note.id);
     request.onsuccess = () => {
-      if (!request.result) writeNote(tx, note, 'add');
+      if (!request.result) {
+        const row = { ...note, ...calendarFields(note) };
+        if (row.remindBefore !== null && !row.remindAt && !row.remindDone) row.remindAt = reminderAt(row);
+        writeNote(tx, row, 'add');
+      }
       finish(!request.result);
     };
   });
@@ -196,8 +201,48 @@ export function updateNote(previous, note) {
         finish(false);
         return;
       }
-      const reminderChanged = (current.remindAt ?? null) !== (note.remindAt ?? null);
-      writeNote(tx, reminderChanged ? { ...note, remindDone: false } : note);
+      let row = { ...note, ...calendarFields(note) };
+      if (row.remindBefore !== null && row.remindAt === current.remindAt && row.remindDone && !current.remindDone) {
+        row = completeReminder(row);
+      } else if (row.remindBefore !== null && (row.remindBefore !== current.remindBefore || row.date !== current.date
+          || row.event?.start !== current.event?.start || JSON.stringify(row.repeat) !== JSON.stringify(calendarFields(current).repeat))) {
+        row.remindAt = reminderAt(row);
+        row.remindDone = false;
+      } else if ((row.remindAt ?? null) !== (current.remindAt ?? null) && !(row.remindDone && row.remindBefore !== null && !row.remindAt)) {
+        row.remindDone = false;
+      }
+      writeNote(tx, row);
+      finish(true);
+    };
+  });
+}
+
+// Serinin bölünmesi, taşınması ve silinmesi tek işlemde yazılır (splitOccurrence sonucu).
+export function applyChange(previous, { update, create, remove }) {
+  return withNotes('readwrite', (store, finish, tx) => {
+    const request = store.get(previous.id);
+    request.onsuccess = () => {
+      if (request.result?.updatedAt !== previous.updatedAt) return finish(false);
+      for (const note of [update, create]) if (note) writeNote(tx, { ...note, ...calendarFields(note) });
+      if (remove) {
+        store.delete(remove);
+        markDeleted(tx, 'notes', remove);
+        scheduleCoverPrune();
+      }
+      finish(true);
+    };
+  });
+}
+
+export function undoChange(before, created) {
+  return withNotes('readwrite', (store, finish, tx) => {
+    const request = store.get(before.id);
+    request.onsuccess = () => {
+      writeNote(tx, { ...before, updatedAt: nextUpdatedAt(request.result?.updatedAt ?? before.updatedAt) });
+      if (created) {
+        store.delete(created);
+        markDeleted(tx, 'notes', created);
+      }
       finish(true);
     };
   });

@@ -92,6 +92,8 @@ test('archive equality ignores metadata, record order and object key order but c
   const a = { notes: [nested, row('a')], deleted: [mark('notes', 'x')] };
   const b = { ...a, exportedAt: day(0), notes: [row('a'), { event: { days: [1, 2], title: 'x' }, ...row('b') }] };
   assert.ok(archivesEqual(a, b));
+  assert.ok(archivesEqual(a, { ...b, notes: b.notes.map(note => ({ ...note, endDate: null, repeat: null,
+    location: '', color: null, remindBefore: null, icsUid: null })) }));
   assert.ok(!archivesEqual(a, { ...b, deleted: [] }));
   assert.ok(!archivesEqual(a, { ...b, notes: [nested, nested] }));
   b.notes[1].event.days.reverse();
