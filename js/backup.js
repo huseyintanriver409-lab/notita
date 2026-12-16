@@ -1,10 +1,10 @@
-import { validId, normalizeKind } from './kinds.js?v=26';
-import * as db from './db.js?v=26';
+import { validId, normalizeKind } from './kinds.js?v=27';
+import * as db from './db.js?v=27';
 import {
   detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
-  sourceFor, urlDomain, validReminder,
-} from './model.js?v=26';
-import { showMessage } from './ui.js?v=26';
+  normalizeCover, sourceFor, urlDomain, validReminder,
+} from './model.js?v=27';
+import { showMessage } from './ui.js?v=27';
 
 let ctx;
 
@@ -37,6 +37,7 @@ function normalizeNote(value, schema) {
   const title = typeof value.title === 'string' ? value.title.trim() : '';
   return {
     id, createdAt, updatedAt, kind,
+    cover: normalizeCover(value.cover),
     title: title || detectNote(text).title || urlDomain(url),
     text,
     url,
@@ -129,6 +130,7 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
     groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
     notes: notes.map(({ rating, ...note }) => ({
       ...note,
+      cover: normalizeCover(note.cover),
       score: isMedia(note.kind) ? noteScore({ score: note.score, rating }) : null,
       doneAt: note.status === 'done' ? isoDate(note.doneAt) : null,
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,

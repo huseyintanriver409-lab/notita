@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=26';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=26';
+import { icon } from './icons.js?v=27';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=27';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=26';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=27';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -155,6 +155,58 @@ function timeLabel(iso, today) {
   return date.toDateString() === today ? clock.format(date) : calendar.format(date);
 }
 
+function statusButton(note) {
+  const status = element('button', 'icon-button status-button card-status');
+  status.type = 'button';
+  status.dataset.id = note.id;
+  updateStatusButton(status, note.kind, note.status);
+  return status;
+}
+
+const clothColors = ['#23406f', '#405140', '#703d38', '#4e485d', '#365765', '#654a32'];
+
+function notebookCard(note) {
+  const row = element('li', 'notebook-row');
+  const title = note.title || 'Başlıksız';
+  // Rafta yalnız asıl ad; parantezdeki özgün ad ve yıl düzenleyicide ve erişilebilir adda durur.
+  const name = title.replace(/(?:\s*\([^()]*\))+$/u, '') || title;
+  const button = element('button', 'card notebook-card');
+  button.type = 'button';
+  button.dataset.id = note.id;
+  const status = statusButton(note);
+  button.setAttribute('aria-label', [title, kindLabel(note.kind), status.title,
+    note.score ? `${note.score}/100 puan` : 'Puansız'].join(', '));
+
+  const book = element('span', 'notebook');
+  let hash = 0;
+  for (const letter of note.id) hash = (31 * hash + letter.charCodeAt(0)) >>> 0;
+  book.style.setProperty('--cloth', clothColors[hash % clothColors.length]);
+  const cover = element('span', 'notebook-cover');
+  const cloth = element('span', 'notebook-cloth');
+  const symbol = element('span', 'card-icon');
+  symbol.title = kindLabel(note.kind);
+  symbol.append(cloneIcon(kindIcon(note.kind)));
+  cloth.append(element('b', '', name), symbol);
+  cover.append(cloth);
+  book.append(cover);
+  if (note.status) book.append(element('span', note.status === 'done' ? 'notebook-ribbon' : 'notebook-band'));
+
+  const caption = element('span', 'notebook-caption');
+  const year = element('span', 'notebook-year', title.match(/\((\d{4})\)/u)?.[1]);
+  caption.append(element('span', 'card-title', name), year);
+  if (note.score) caption.append(scoreBadge(note.score));
+  button.append(book, caption);
+  row.append(button, status);
+  import('./covers.js?v=27').then(({ observeCover }) => {
+    if (!row.isConnected) return;
+    observeCover(row, note, (image, foundYear) => {
+      if (foundYear) year.textContent = foundYear;
+      cover.append(image);
+    });
+  }).catch(() => {});
+  return row;
+}
+
 function noteCard(note, today, group, layout = 'archive') {
   const row = element('li', 'note-row');
   const scheduled = isValidDateKey(note.date) ? dayDate(note.date) : null;
@@ -209,13 +261,7 @@ function noteCard(note, today, group, layout = 'archive') {
   if (compact) button.classList.add('card-compact');
   button.append(info);
   row.append(button);
-  if (isMedia(note.kind)) {
-    const status = element('button', 'icon-button status-button card-status');
-    status.type = 'button';
-    status.dataset.id = note.id;
-    updateStatusButton(status, note.kind, note.status);
-    row.append(status);
-  }
+  if (isMedia(note.kind)) row.append(statusButton(note));
   return row;
 }
 
@@ -225,9 +271,12 @@ const pageSize = 50;
 export function renderCards(list, items, groups, today, layout, reset = false) {
   const backwards = layout === 'archive';
   let page = pages.get(list);
-  if (!page) {
-    page = { count: pageSize, rows: new Map() };
+  if (page?.layout !== layout) {
+    page?.observer.disconnect();
+    list.replaceChildren();
+    page = { count: pageSize, rows: new Map(), layout };
     page.observer = new IntersectionObserver((entries) => {
+      if (page !== pages.get(list)) return;
       const edge = backwards ? list.firstElementChild : list.lastElementChild;
       if (!entries.some((entry) => entry.isIntersecting && entry.target === edge)) return;
       if (page.count >= page.items.length || !list.getClientRects().length) return;
@@ -255,7 +304,7 @@ export function renderCards(list, items, groups, today, layout, reset = false) {
       const color = page.groups.get(note.groupId)?.color;
       let entry = page.rows.get(note.id);
       if (!entry || entry.note !== note || entry.color !== color || entry.today !== page.today) {
-        const row = noteCard(note, page.today, page.groups.get(note.groupId), layout);
+        const row = layout === 'library' ? notebookCard(note) : noteCard(note, page.today, page.groups.get(note.groupId), layout);
         if (entry) {
           if (cursor === entry.row) cursor = row;
           entry.row.replaceWith(row);
@@ -274,7 +323,7 @@ export function renderCards(list, items, groups, today, layout, reset = false) {
 }
 
 // scope: sekmenin gösterdiği türler (Notlar: not/link/tarif, Kütüphane: film/anime/kitap).
-export function renderNotes(list, empty, notes, query, filter, groupMap, groupId, status, reset, scope = kinds) {
+export function renderNotes(list, empty, notes, query, filter, groupMap, groupId, status, reset, scope = kinds, layout = 'archive') {
   const needle = query.trim();
   const turkishNeedle = needle.toLocaleLowerCase('tr');
   const defaultNeedle = needle.toLowerCase();
@@ -285,7 +334,8 @@ export function renderNotes(list, empty, notes, query, filter, groupMap, groupId
     && (!needle || noteMatches(note, turkishNeedle, defaultNeedle))
   ));
   const today = new Date().toDateString();
-  renderCards(list, visible, groupMap, today, 'archive', reset);
+  if (layout === 'library') visible.reverse();
+  renderCards(list, visible, groupMap, today, layout, reset);
   empty.hidden = visible.length !== 0;
   if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : kindIcon(filter === 'all' ? scope[0] : filter)));
   empty.setAttribute('aria-label', needle ? 'Sonuç yok' : 'Kayıt yok');

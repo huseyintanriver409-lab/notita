@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=26';
-import { checkKey, isValidDateKey } from './model.js?v=26';
+import { validateImport } from './backup.js?v=27';
+import { checkKey, isValidDateKey } from './model.js?v=27';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -59,7 +59,8 @@ function archive(value) {
     marks.add(key);
   }
   // İçe aktarıcının varsayılanları eski kayıtları yeniden yazmasın.
-  return { ...value, kinds: valid.kinds };
+  const notes = value.notes.map((row, index) => row.cover === undefined ? row : { ...row, cover: valid.notes[index].cover });
+  return { ...value, notes, kinds: valid.kinds };
 }
 
 function metadata(value) {

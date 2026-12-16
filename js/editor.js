@@ -1,13 +1,13 @@
-import { builtins, libraryKinds } from './kinds.js?v=26';
-import { kindManagerButton } from './ui.js?v=26';
-import * as db from './db.js?v=26';
-import { icon } from './icons.js?v=26';
+import { builtins, libraryKinds } from './kinds.js?v=27';
+import { kindManagerButton } from './ui.js?v=27';
+import * as db from './db.js?v=27';
+import { icon } from './icons.js?v=27';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=26';
+} from './model.js?v=27';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=26';
+} from './ui.js?v=27';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -114,13 +114,19 @@ export function refreshKinds() {
   if (session) drawEditor();
 }
 
+function drawCover() {
+  const button = byId('change-cover');
+  button.textContent = session.cover === (session.original.cover ?? null) ? 'Kapağı değiştir' : 'Kapak seçildi, kaydedince görünür';
+}
+
 export function open(note) {
   ctx.saveScroll();
   session = {
     original: note, kind: note.kind, score: note.score ?? null,
-    groupId: note.groupId, status: note.status, busy: false,
+    groupId: note.groupId, status: note.status, cover: note.cover ?? null, busy: false,
   };
   byId('title').value = note.title;
+  drawCover();
   byId('text').value = note.text;
   byId('url').value = note.url ?? '';
   byId('note-date').value = note.date ?? '';
@@ -154,6 +160,7 @@ export function open(note) {
 export function reset() {
   const was = Boolean(session);
   session = undefined;
+  if (byId('covers-dialog')?.open) byId('covers-dialog').close();
   if (deleteDialog.open) deleteDialog.close('cancel');
   return was;
 }
@@ -205,6 +212,7 @@ async function submit(event) {
     remindAt,
     remindDone: original.remindAt === remindAt && original.remindDone,
     kind: draft.kind,
+    cover: isMedia(draft.kind) ? draft.cover : null,
     title: byId('title').value.trim() || detectNote(text.value).title || urlDomain(href),
     text: text.value,
     url: href,
@@ -291,6 +299,19 @@ export function init(context) {
   const groupPicker = byId('group-picker');
   refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
+  byId('change-cover')?.addEventListener('click', async ({ currentTarget }) => {
+    const draft = session;
+    if (!draft || draft.busy) return;
+    try {
+      const dialog = await import('./covers-dialog.js?v=27');
+      if (session === draft && !draft.busy) {
+        dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
+          draft.cover = cover;
+          drawCover();
+        });
+      }
+    } catch { showMessage(detailMessage, 'Kapak seçimi açılamadı.'); }
+  });
   byId('editor').addEventListener('submit', submit);
   kinds.addEventListener('click', (event) => {
     const manager = event.target.closest('[data-manage-kinds]');

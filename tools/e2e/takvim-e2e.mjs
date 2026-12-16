@@ -447,6 +447,9 @@ async function withTab(opts, work) {
     await tab.send('Page.enable'); await tab.send('Runtime.enable'); await tab.send('Log.enable'); await tab.send('Network.enable');
     const blockedURLs = useFonts ? [] : ['https://fonts.googleapis.com/*', 'https://fonts.gstatic.com/*'];
     if (!fetchHandler) blockedURLs.push('https://accounts.google.com/*');
+    if (!opts.mockCovers) blockedURLs.push(...['graphql.anilist.co', 'api.tvmaze.com', 'en.wikipedia.org',
+      'openlibrary.org', 'covers.openlibrary.org', 'static.tvmaze.com', 'upload.wikimedia.org', 's4.anilist.co']
+      .map(host => 'https://' + host + '/*'));
     await tab.send('Network.setBlockedURLs', { urls: blockedURLs });
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
     await tab.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -483,8 +486,8 @@ if (!only || only.has(1)) await prepareOld();
 const { server, origin } = await startServer();
 console.error('Sunucu', origin, '| eski sürüm', oldDir);
 
-// 1 ---------------------------------------------------------------- v3 -> v6 yükseltme
-await scenario(1, 'v3→v6 yükseltme (gerçek v3 verisi)', async t => {
+// 1 ---------------------------------------------------------------- v3 -> v7 yükseltme
+await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
   const v3 = {
     app: 'notita', schema: 3, exportedAt: '2026-12-12T09:00:00.000Z',
     groups: groupsData,
@@ -526,7 +529,8 @@ await scenario(1, 'v3→v6 yükseltme (gerçek v3 verisi)', async t => {
     await tab.openApp('/');
     const dump = await tab.dump();
     t.eq(dump.stores.kinds?.keyPath, 'id', 'tür deposu');
-    t.eq(dump.version, 6, 'yeni uygulama IndexedDB sürümü');
+    t.eq(dump.version, 7, 'yeni uygulama IndexedDB sürümü');
+    t.eq(dump.stores.covers?.keyPath, 'id', 'cihaza özel kapak deposu');
     t.eq([dump.stores.notes.rows.length, dump.stores.routines.rows.length, dump.stores.checks.rows.length, dump.stores.groups.rows.length],
       [5, 1, 3, 2], 'yükseltme sonrası kayıt sayıları');
     for (const idx of ['createdAt', 'doneAt', 'remindAt']) t.ok(dump.stores.notes.indexes.includes(idx), `notes.${idx} indeksi yok`);
@@ -593,7 +597,7 @@ await scenario(1, 'v3→v6 yükseltme (gerçek v3 verisi)', async t => {
     await tab.tap(S.todayTab);
     await tab.until(`!document.getElementById('today').hidden`);
     t.ok((await tab.texts('#today-routines .routine-label')).includes('Yürüyüş'), 'rutin Bugün’de görünmeli');
-    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→6');
+    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→7');
   });
 });
 
@@ -1204,7 +1208,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=26');
+      const { icon } = await import('/js/icons.js?v=27');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#feed .card-icon svg'));
@@ -1213,7 +1217,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     t.eq(await tab.ev("document.querySelector('#feed .card-status').title"), 'İzlenecek', 'kart durumu');
     await openManager('#filters');
     await tab.tap('[aria-label="Tiyatro türünü sil"]');
-    t.eq(await tab.ev("document.querySelector('[data-feedback]').textContent"), '1 kayıt bu türde.', 'kullanılan tür korunur');
+    t.eq(await tab.ev("document.querySelector('#kinds-dialog [data-feedback]').textContent"), '1 kayıt bu türde.', 'kullanılan tür korunur');
     await tab.tap('#kinds-dialog [data-close]');
     await tab.tap('#feed .card');
     await tab.setValue('#text','Taslak metni');
@@ -1223,7 +1227,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     t.eq(await tab.ev("document.querySelector('#kinds [aria-pressed=true]').dataset.kind"), 'konser', 'düzenleyicide hazır tür seçilir');
     await openManager('#kinds');
     await tab.tap('[aria-label="Konser türünü sil"]');
-    t.eq(await tab.ev("document.querySelector('[data-feedback]').textContent"), 'Açık kayıt bu türde.', 'taslaktaki tür silinmez');
+    t.eq(await tab.ev("document.querySelector('#kinds-dialog [data-feedback]').textContent"), 'Açık kayıt bu türde.', 'taslaktaki tür silinmez');
     await tab.setValue('#kinds-dialog [name=name]', 'Sesli eser');
     await tab.tap('#kinds-dialog [value=heart]');
     await tab.tap('#kinds-dialog [value=dinle]');
@@ -1244,6 +1248,119 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('[aria-label="Tiyatro türünü sil"]');
     await tab.until("!document.querySelector('[data-added] [aria-label^=Tiyatro]')");
     t.ok(await tab.ev('document.documentElement.scrollWidth <= 320'),'yatay taşma yok');
+  });
+});
+
+await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdışı', async t => {
+  const poster = (await readFile(path.join(repo, 'icons', 'icon-192.png'))).toString('base64');
+  let offline = false;
+  const traffic = [];
+  const hosts = ['graphql.anilist.co', 'en.wikipedia.org', 's4.anilist.co', 'upload.wikimedia.org'];
+  const opts = { origin, mockCovers: true, fetchPatterns: hosts.map(host => ({ urlPattern: `https://${host}/*` })),
+    fetchHandler: async ({ requestId, request }, tab) => {
+      const url = new URL(request.url);
+      if (offline) return tab.send('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+      const reply = (body, type = 'application/json') => tab.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: type }, { name: 'Access-Control-Allow-Origin', value: '*' },
+          { name: 'Access-Control-Allow-Headers', value: 'content-type' }],
+        body: type === 'image/png' ? body : Buffer.from(JSON.stringify(body)).toString('base64') });
+      if (request.method === 'OPTIONS') return reply({});
+      traffic.push(request.url + (request.postData ?? ''));
+      if (url.hostname === 's4.anilist.co' || url.hostname === 'upload.wikimedia.org') return reply(poster, 'image/png');
+      if (url.hostname === 'graphql.anilist.co') return reply({ data: { Page: { media: [{ title: { romaji: 'Perfect Blue' }, synonyms: [],
+        popularity: 9, startDate: { year: 1998 }, coverImage: { extraLarge: 'https://s4.anilist.co/pb.png' } }] } } });
+      return reply({ query: { pages: { 1: { index: 1, title: 'Başka Film', description: '2001 film',
+        thumbnail: { source: 'https://upload.wikimedia.org/baska.png', width: 200, height: 300 } } } } });
+    } };
+  const at = day => `2026-12-${day}T09:00:00.000Z`;
+  const notes = [
+    N('kFilm', { createdAt: at('08'), title: 'Bilinmeyen Film', kind: 'film', status: 'todo' }),
+    N('kAnime', { createdAt: at('09'), title: 'Perfect Blue', kind: 'anime', status: 'done', score: 91, doneAt: at('10') }),
+    N('kTiyatro', { createdAt: at('07'), title: 'Uzun başlıklı bir oyunun defteri ve devamı', kind: 'tiyatro', status: 'todo' }),
+    N('nEski', { createdAt: at('01'), title: 'Eski not', text: 'gizli metin' }),
+    N('nYeni', { createdAt: at('11'), title: 'Yeni not' }),
+  ];
+  await withTab(opts, async tab => {
+    await tab.seed({ notes, groups: [], routines: [], checks: [] });
+    const seeded = (await tab.dump()).stores.notes.rows;
+    await tab.openApp();
+    t.eq(traffic.length, 0, 'açılışta kapak isteği yok');
+    await tab.tap('#library-tab');
+    const book = id => `.notebook-row:has([data-id="${id}"])`;
+    await tab.until(`document.querySelector('${book('kAnime')} img')?.naturalWidth > 0`);
+    await tab.until(`indexedDB && (${async () => {
+      const db = await new Promise(done => { const r = indexedDB.open('notita'); r.onsuccess = () => done(r.result); });
+      const rows = await new Promise(done => { const r = db.transaction('covers').objectStore('covers').getAll(); r.onsuccess = () => done(r.result); });
+      db.close();
+      return rows.length === 2;
+    }})()`);
+    t.eq(await tab.ev(`[...document.querySelectorAll('#notes .card')].map(c => c.dataset.id)`), ['kAnime', 'kFilm', 'kTiyatro'], 'en yeni üstte');
+    t.eq(await tab.count('#notes img'), 1, 'emin olunmayan eser bez kapak alır');
+    t.eq(await tab.q(book('kAnime') + ' .notebook-year'), '1998', 'yıl kaynaktan gelir');
+    t.eq([await tab.count(book('kAnime') + ' .notebook-ribbon'), await tab.count(book('kFilm') + ' .notebook-band')], [1, 1], 'ayraç ve bant');
+    t.ok(!traffic.some(line => /gizli|Uzun|91/.test(decodeURIComponent(line))), 'not metni, puan ve desteklenmeyen tür dışarı gitmez');
+    const before = await tab.dump();
+    t.eq(before.stores.notes.rows, seeded, 'otomatik kapak notu değiştirmez');
+    await tab.shot('12-defter-kapaklari.png');
+
+    await tab.ev(`window.__poster = document.querySelector('${book('kAnime')} img')`);
+    await tab.tap(`.status-button[data-id="kAnime"]`);
+    await tab.until(`!!document.querySelector('${book('kAnime')} .notebook-band, ${book('kAnime')} .status-button[data-status=""]')`);
+    t.ok(await tab.ev(`document.querySelector('${book('kAnime')} img') === window.__poster && window.__poster.naturalWidth > 0`), 'durum değişince afiş yeniden yüklenmez');
+
+    const choose = async (id, selector) => {
+      await tab.tap(`#notes .card[data-id="${id}"]`);
+      await tab.tap('#change-cover');
+      await tab.until(`document.querySelector('#covers-dialog').open`);
+      await tab.until(`!!document.querySelector('.cover-option')`);
+      await tab.tap(selector);
+      await tab.until(`!document.querySelector('#covers-dialog').open`);
+      await tab.tap('#save');
+      await tab.until(`document.querySelector('#detail').hidden`);
+    };
+    await choose('kFilm', '.cover-option');
+    await tab.until(`document.querySelector('${book('kFilm')} img')?.naturalWidth > 0`);
+    await choose('kAnime', '[data-cover-none]');
+    await tab.until(`!document.querySelector('${book('kAnime')} img')`);
+    const saved = Object.fromEntries((await tab.dump()).stores.notes.rows.map(n => [n.id, n.cover]));
+    t.eq([saved.kFilm, saved.kAnime], ['https://upload.wikimedia.org/baska.png', 'none'], 'seçimler kaydedilir');
+
+    // Kendi görseli: ağsız çalışır, notun içine yazılır.
+    offline = true;
+    expectedErrors.push(/ERR_INTERNET_DISCONNECTED https:\/\/(en\.wikipedia\.org|graphql\.anilist\.co)\//);
+    const sent = traffic.length;
+    await tab.tap('#notes .card[data-id="kTiyatro"]');
+    await tab.tap('#change-cover');
+    await tab.until(`document.querySelector('#covers-dialog').open`);
+    await tab.shot('12-kapagi-degistir.png');
+    const setFile = async file => {
+      const { result } = await tab.send('Runtime.evaluate', { expression: `document.querySelector('[data-cover-file]')` });
+      await tab.send('DOM.setFileInputFiles', { objectId: result.objectId, files: [file] });
+    };
+    await setFile(path.join(repo, 'index.html'));
+    await tab.until(`document.querySelector('#covers-dialog [data-feedback]').textContent.startsWith('Bu görsel')`);
+    await setFile(path.join(repo, 'icons', 'icon-512.png'));
+    await tab.until(`!document.querySelector('#covers-dialog').open`);
+    t.ok((await tab.q('#change-cover')).startsWith('Kapak seçildi'), 'seçim düzenleyicide görünür');
+    await tab.tap('#save');
+    await tab.until(`document.querySelector('${book('kTiyatro')} img')?.naturalWidth === 480`);
+    const own = (await tab.dump()).stores.notes.rows.find(n => n.id === 'kTiyatro').cover;
+    t.ok(/^data:image\/(webp|jpeg);base64,/.test(own) && own.length < 150000, 'kendi görseli notta küçük saklanır');
+    t.eq(traffic.length, sent, 'kendi görseli dışarı gönderilmez');
+
+    await tab.tap('#archive-tab');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#notes .card')].map(c => c.dataset.id)`), ['nEski', 'nYeni'], 'Notlar: en yeni altta');
+    t.eq(await tab.count('#notes .notebook-row'), 0, 'Notlar defter olmaz');
+
+    offline = true;
+    await tab.openApp();
+    await tab.tap('#library-tab');
+    await tab.until(`['kFilm', 'kTiyatro'].every(id => document.querySelector('.notebook-row:has([data-id="' + id + '"]) img')?.naturalWidth > 0)`, 10000, 'çevrimdışı afiş');
+    await tab.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
+    await tab.settle();
+    t.eq(await tab.audit('defterler 320'), [], '320 px görsel denetim');
+    await tab.ev(`document.documentElement.dataset.theme = 'dark'`);
+    await tab.shot('12-defter-kapaklari-320-koyu.png');
   });
 });
 

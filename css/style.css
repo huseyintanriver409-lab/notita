@@ -714,3 +714,13 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .kind-entry { justify-content: space-between; margin-top: 6px; }
 .kind-entry span { overflow-wrap: anywhere; white-space: normal; }
 #kinds-dialog [data-feedback]:empty { display: none; }
+
+#change-cover { min-height: 44px; margin-top: 16px; }
+#covers-dialog { width: min(430px, calc(100% - 24px)); max-height: 88dvh; overflow-y: auto; }
+.cover-search-row { display: flex; gap: 8px; }
+.cover-search-row input { min-width: 0; }
+#covers-dialog [data-cover-results] { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-block: 12px; }
+#covers-dialog .cover-upload { width: 100%; justify-content: center; margin-bottom: 12px; }
+.cover-option { min-width: 0; min-height: 44px; padding: 4px; overflow-wrap: anywhere; }
+.cover-option img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: contain; margin-bottom: 4px; }
+#covers-dialog [aria-pressed="true"] { border-color: var(--accent); }

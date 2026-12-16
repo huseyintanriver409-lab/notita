@@ -1,8 +1,25 @@
-import { builtins, isMedia } from './kinds.js?v=26';
+import { builtins, isMedia } from './kinds.js?v=27';
 export { isMedia };
 export const kinds = builtins;
 
 const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds'];
+const coverHosts = new Set(['s4.anilist.co', 'static.tvmaze.com', 'upload.wikimedia.org', 'covers.openlibrary.org']);
+
+export const coverDataLimit = 150000;
+
+export function normalizeCover(value) {
+  if (value === 'none') return value;
+  if (typeof value !== 'string') return null;
+  // Kullanıcının kendi görseli: küçültülmüş hâliyle notun içinde durur, yedeğe ve eşitlemeye girer.
+  if (value.startsWith('data:')) {
+    return value.length <= coverDataLimit && /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && coverHosts.has(url.host) && !url.username && !url.password) return url.href;
+  } catch {}
+  return null;
+}
 
 export function checkKey(routineId, date) {
   return `${routineId}|${date}`;
@@ -64,7 +81,8 @@ export function mergeArchives(local, remote, now = new Date()) {
         if (time > stamp(row) || (checks && time === stamp(row))) continue;
         marks.get(store).delete(id);
       }
-      result[store].push(row);
+      result[store].push(store === 'notes' && row.cover !== undefined
+        ? { ...row, cover: normalizeCover(row.cover) } : row);
     }
     result[store].sort(checks
       ? (a, b) => compareKeys(a.routineId, b.routineId) || compareKeys(a.date, b.date)
@@ -93,8 +111,9 @@ export function archivesEqual(a, b) {
     const left = rows(a, store);
     const right = rows(b, store);
     if (left.length !== right.length) return false;
-    const sorted = right.map(canonicalRow).sort();
-    return left.map(canonicalRow).sort().every((row, index) => row === sorted[index]);
+    const canonical = store === 'notes' ? row => canonicalRow({ ...row, cover: normalizeCover(row.cover) }) : canonicalRow;
+    const sorted = right.map(canonical).sort();
+    return left.map(canonical).sort().every((row, index) => row === sorted[index]);
   });
 }
 export const mediaKinds = builtins.filter(isMedia);
@@ -406,6 +425,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     updatedAt: now,
     ...detected,
     text,
+    cover: null,
     score: null,
     review: '',
     groupId: null,

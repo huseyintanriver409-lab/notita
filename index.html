@@ -13,21 +13,22 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=26">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=27">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/covers.css?v=27">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=26">
-  <link rel="modulepreload" href="./js/db.js?v=26">
-  <link rel="modulepreload" href="./js/model.js?v=26">
-  <link rel="modulepreload" href="./js/ui.js?v=26">
-  <link rel="modulepreload" href="./js/icons.js?v=26">
-  <script type="module" src="./js/app.js?v=26"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=26">
+  <link rel="modulepreload" href="./js/app.js?v=27">
+  <link rel="modulepreload" href="./js/db.js?v=27">
+  <link rel="modulepreload" href="./js/model.js?v=27">
+  <link rel="modulepreload" href="./js/ui.js?v=27">
+  <link rel="modulepreload" href="./js/icons.js?v=27">
+  <script type="module" src="./js/app.js?v=27"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=27">
 </head>
 <body>
   <div class="app">
@@ -182,6 +183,7 @@
             </div>
           </div>
           <div id="media" class="media" hidden>
+            <button id="change-cover" type="button" class="chip" aria-haspopup="dialog">Kapağı değiştir</button>
             <div class="field">
               <label for="score">Puan <span class="field-hint">/ 100</span></label>
               <div class="score-row">
@@ -283,6 +285,29 @@
     </form>
   </dialog>
   <div id="announcement" class="sr-only" role="status"></div>
+<dialog id="covers-dialog" aria-labelledby="covers-heading">
+  <form class="dialog-content">
+    <div class="dialog-heading">
+      <h2 id="covers-heading">Kapağı değiştir</h2>
+      <button type="button" class="icon-button" data-close data-icon="close" aria-label="Kapat"></button>
+    </div>
+    <div class="field">
+      <label for="cover-search">Eser adı</label>
+      <div class="cover-search-row">
+        <input id="cover-search" type="search" autocomplete="off">
+        <button type="submit" class="chip">Ara</button>
+      </div>
+    </div>
+    <p role="status" data-feedback></p>
+    <div data-cover-results></div>
+    <button type="button" class="chip cover-upload" data-cover-upload data-icon="upload">Kendi görselini yükle</button>
+    <input type="file" accept="image/*" data-cover-file hidden>
+    <div class="dialog-actions">
+      <button type="button" data-cover-none>Kapaksız</button>
+      <button type="button" data-cover-auto>Otomatik</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="kinds-dialog" aria-labelledby="kinds-heading">
   <form class="dialog-content">
     <div class="dialog-heading"><h2 id="kinds-heading">Türler</h2><button class="icon-button" type="button" data-close data-icon="close" aria-label="Kapat"></button></div>

@@ -352,12 +352,14 @@ test('each upgrade only creates missing stores and adds indexes to existing note
   ];
   stores.forEach((expected, oldVersion) => {
     const steps = upgradeSteps(oldVersion);
-    assert.deepEqual(steps.filter(s => s.keyPath).map(s => s.name), [...expected, 'deleted', 'kinds']);
+    assert.deepEqual(steps.filter(s => s.keyPath).map(s => s.name), [...expected, 'deleted', 'kinds', 'covers']);
     assert.deepEqual(steps.filter(s => !s.keyPath), [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }]);
     assert.equal(steps.find(s => s.name === 'gcal').keyPath, 'key');
   });
-  assert.deepEqual(upgradeSteps(4), [{ name: 'deleted', keyPath: ['store', 'id'] }, { name: 'kinds', keyPath: 'id' }]);
-  assert.deepEqual(upgradeSteps(5), [{ name: 'kinds', keyPath: 'id' }]);
+  const covers = { name: 'covers', keyPath: 'id' };
+  assert.deepEqual(upgradeSteps(4), [{ name: 'deleted', keyPath: ['store', 'id'] }, { name: 'kinds', keyPath: 'id' }, covers]);
+  assert.deepEqual(upgradeSteps(5), [{ name: 'kinds', keyPath: 'id' }, covers]);
+  assert.deepEqual(upgradeSteps(6), [covers]);
 });
 
 test('longest streak excludes unscheduled and pre-creation checks', () => {

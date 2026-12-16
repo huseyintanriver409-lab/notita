@@ -1,4 +1,4 @@
-import { archivesEqual, checkKey, isMedia, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=26';
+import { archivesEqual, checkKey, isMedia, nextUpdatedAt, normalizeCover, normalizeEvent, noteScore } from './model.js?v=27';
 
 let connection;
 
@@ -10,6 +10,7 @@ const migrations = [
   [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }, { name: 'gcal', keyPath: 'key' }],
   [{ name: 'deleted', keyPath: ['store', 'id'] }],
   [{ name: 'kinds', keyPath: 'id' }],
+  [{ name: 'covers', keyPath: 'id' }],
 ];
 
 export function upgradeSteps(oldVersion) {
@@ -19,7 +20,7 @@ export function upgradeSteps(oldVersion) {
 function openDatabase() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open('notita', 6);
+      const request = indexedDB.open('notita', 7);
       request.onupgradeneeded = ({ oldVersion }) => {
         for (const { name, keyPath, indexes = [] } of upgradeSteps(oldVersion)) {
           const store = request.result.objectStoreNames.contains(name)
@@ -48,6 +49,7 @@ function openDatabase() {
           connection = undefined;
         };
         resolve(db);
+        scheduleCoverPrune();
       };
       request.onerror = () => {
         connection = undefined;
@@ -79,6 +81,47 @@ function withNotes(mode, work) {
   return transaction(stores, mode, (tx, finish) => work(tx.objectStore('notes'), finish, tx));
 }
 
+export function getCover(id) {
+  return transaction('covers', 'readonly', (tx, finish) => {
+    const read = tx.objectStore('covers').get(id);
+    read.onsuccess = () => finish(read.result);
+  });
+}
+
+export function putCoverIfCurrent(row, keyForNote) {
+  return transaction(['covers', 'notes'], 'readwrite', (tx, finish) => {
+    const read = tx.objectStore('notes').get(row.id);
+    read.onsuccess = () => {
+      const current = read.result && keyForNote(read.result) === row.key;
+      if (current) tx.objectStore('covers').put(row);
+      finish(!!current);
+    };
+  });
+}
+
+let pruneTimer;
+function scheduleCoverPrune() {
+  clearTimeout(pruneTimer);
+  // Geri al çubuğu kapandıktan sonra, blobları belleğe yüklemeden tara.
+  pruneTimer = setTimeout(() => {
+    const prune = () => transaction(['covers', 'notes'], 'readwrite', tx => {
+      const covers = tx.objectStore('covers');
+      const cursor = covers.openKeyCursor();
+      cursor.onsuccess = () => {
+        const entry = cursor.result;
+        if (!entry) return;
+        const read = tx.objectStore('notes').getKey(entry.key);
+        read.onsuccess = () => {
+          if (read.result === undefined) covers.delete(entry.key);
+          entry.continue();
+        };
+      };
+    }).catch(() => {});
+    if (globalThis.requestIdleCallback) requestIdleCallback(prune, { timeout: 10000 });
+    else prune();
+  }, 15000);
+}
+
 function markDeleted(tx, store, id, deletedAt = new Date().toISOString()) {
   tx.objectStore('deleted').put({ store, id, deletedAt });
 }
@@ -102,6 +145,7 @@ function normalizeNote(note) {
   const { rating, ...rest } = note;
   return {
     ...rest,
+    cover: normalizeCover(note.cover),
     score,
     groupId: note.groupId ?? null,
     date: note.date ?? null,
@@ -166,6 +210,7 @@ export function deleteNote(id) {
       if (request.result) {
         store.delete(id);
         markDeleted(tx, 'notes', id);
+        scheduleCoverPrune();
       }
       finish(request.result);
     };
@@ -442,7 +487,10 @@ export function replaceArchive(merged, base) {
         if (row && checks && !surviving.routines.has(row.routineId)) row = undefined;
         if (!sameRow(name, row, present)) {
           if (row) store.put(row);
-          else store.delete(checks ? [present.routineId, present.date] : id);
+          else {
+            store.delete(checks ? [present.routineId, present.date] : id);
+            if (name === 'notes') scheduleCoverPrune();
+          }
           changed = true;
         }
         if (row) local.set(id, row);

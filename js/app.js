@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=26';
-import { kindManagerButton } from './ui.js?v=26';
-import * as db from './db.js?v=26';
+import { setKinds, libraryKinds } from './kinds.js?v=27';
+import { kindManagerButton } from './ui.js?v=27';
+import * as db from './db.js?v=27';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=26';
+} from './model.js?v=27';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=26';
+} from './ui.js?v=27';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -82,7 +82,7 @@ let groupBusy = false;
 let ready = false;
 let sending = false;
 let previousCard;
-const scrollPositions = { today: 0, calendar: 0, archive: 0, library: Infinity };
+const scrollPositions = { today: 0, calendar: 0, archive: 0, library: 0 };
 let pendingUndo;
 let undoTimer;
 
@@ -94,14 +94,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=26'),
-  routines: () => import('./routines.js?v=26'),
-  backup: () => import('./backup.js?v=26'),
-  editor: () => import('./editor.js?v=26'),
-  sync: () => import('./sync.js?v=26'),
-  inbox: () => import('./inbox.js?v=26'),
+  calendar: () => import('./calendar.js?v=27'),
+  routines: () => import('./routines.js?v=27'),
+  backup: () => import('./backup.js?v=27'),
+  editor: () => import('./editor.js?v=27'),
+  sync: () => import('./sync.js?v=27'),
+  inbox: () => import('./inbox.js?v=27'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=26', routines: './css/routines.css?v=26', inbox: './css/inbox.css?v=26' };
+const styleFiles = { calendar: './css/calendar.css?v=27', routines: './css/routines.css?v=27', inbox: './css/inbox.css?v=27' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -201,21 +201,26 @@ function forgetGoogle() {
   db.clearGoogleEvents().catch(() => {});
 }
 
-function drawNotes(stickToBottom = false) {
+function newestPosition() {
+  return listTab === 'library' ? 0 : Number.MAX_SAFE_INTEGER;
+}
+
+function drawNotes(showNewest = false) {
   if (searchTimer !== undefined) {
-    // Bekleyen arama çizimi bu çizimle iptal oluyor; arama çizimi gibi (arşivi sıfırla, alta kaydır) ele al.
+    // Bekleyen arama çizimi gibi yeni sonuçların başına dön.
     clearTimeout(searchTimer);
     searchTimer = undefined;
-    stickToBottom = true;
+    showNewest = true;
   }
-  resetArchive ||= stickToBottom;
-  if (resetArchive) scrollPositions[listTab] = Infinity;
+  resetArchive ||= showNewest;
+  if (resetArchive) scrollPositions[listTab] = newestPosition();
   archiveDirty = feed.hidden || home.hidden;
   if (archiveDirty) return;
-  renderNotes(list, empty, notes, search.value, filter, groups, groupFilter, statusChip.hidden ? null : statusFilter, resetArchive, listViews[listTab].kinds);
+  renderNotes(list, empty, notes, search.value, filter, groups, groupFilter, statusChip.hidden ? null : statusFilter, resetArchive, listViews[listTab].kinds, listTab);
   if (resetArchive) {
+    const tab = listTab;
     requestAnimationFrame(() => {
-      if (!feed.hidden && !home.hidden) feed.scrollTop = Number.MAX_SAFE_INTEGER;
+      if (home.dataset.tab === tab && !home.hidden) feed.scrollTop = newestPosition();
     });
   }
   resetArchive = false;
@@ -309,7 +314,7 @@ function drawGroupChips() {
   if (empty) filters.prepend(groupFilters.querySelector('.group-add'));
 }
 
-async function refresh(stickToBottom = false) {
+async function refresh(showNewest = false) {
   notes = await db.listNotes();
   noteVersion++;
   reminderNotes.clear();
@@ -318,11 +323,11 @@ async function refresh(stickToBottom = false) {
   }
   mods.calendar?.invalidate();
   if (ready) syncDay();
-  drawNotes(stickToBottom);
+  drawNotes(showNewest);
   drawTodayNotes();
 }
 
-async function refreshNote(id, stickToBottom = false) {
+async function refreshNote(id, showNewest = false) {
   const note = await db.getNote(id);
   noteVersion++;
   const index = notes.findIndex((item) => item.id === id);
@@ -338,7 +343,7 @@ async function refreshNote(id, stickToBottom = false) {
   else reminderNotes.delete(id);
   syncDay();
   mods.calendar?.invalidate([previous, note].filter(Boolean).flatMap(item => [calendarDay(item), item.remindAt?.slice(0, 10)]));
-  drawNotes(stickToBottom);
+  drawNotes(showNewest);
   drawTodayNotes();
 }
 
@@ -379,10 +384,11 @@ function attachViewport() {
     }
   };
   viewport.addEventListener('resize', () => {
-    const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+    const nearNewest = listTab === 'library' ? feed.scrollTop < 48
+      : feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
     sync();
     resizeCapture();
-    if (nearBottom && !home.hidden) feed.scrollTop = Number.MAX_SAFE_INTEGER;
+    if (nearNewest && !feed.hidden && !home.hidden) feed.scrollTop = newestPosition();
   });
   sync();
 }
@@ -490,7 +496,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect) {
   try {
-    const manager = await import('./kinds-dialog.js?v=26');
+    const manager = await import('./kinds-dialog.js?v=27');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -523,13 +529,12 @@ function setTab(tab) {
   if (isListTab(tab) && tab !== listTab) {
     Object.assign(listViews[listTab], { filter, status: statusFilter });
     applyListView(tab);
-    // Liste ve sayfa önbelleği paylaşılır: öteki sekmenin kaydırma konumu bu listede anlamsız,
-    // bu yüzden yeni sekme sıfırdan (en yeni kayıtlar altta) çizilir. Arama da sekmeye özgüdür.
+    // Paylaşılan listeyi yeni sekmenin en yeni kayıtlarından başlat.
     search.value = '';
     byId('search-row').hidden = true;
     searchToggle.setAttribute('aria-expanded', 'false');
     resetArchive = true;
-    scrollPositions[tab] = Infinity;
+    scrollPositions[tab] = newestPosition();
     archiveDirty = true;
   }
   feed.hidden = !isListTab(tab);
@@ -563,7 +568,7 @@ function restoreScroll() {
   if (!todayFeed.hidden && routinesDirty) drawTodayRoutines();
   const pane = activeFeed();
   const position = scrollPositions[home.dataset.tab];
-  pane.scrollTop = position === Infinity ? Number.MAX_SAFE_INTEGER : position;
+  pane.scrollTop = position;
 }
 
 function navigateTab(tab) {
@@ -867,7 +872,10 @@ async function restoreDeleted() {
     if (pendingUndo === item) {
       const pane = activeFeed();
       let replacement;
-      if (item.note) replacement = findCard(pane, '.card', item.note.id);
+      if (item.note) {
+        replacement = findCard(pane, '.card', item.note.id);
+        if (home.dataset.tab === 'library') replacement?.scrollIntoView({ block: 'nearest' });
+      }
       if (item.group && pane === feed) {
         replacement = Array.from(groupFilters.querySelectorAll('[data-group]'))
           .find((button) => button.dataset.group === item.group.id);
@@ -1046,7 +1054,7 @@ function attachEvents() {
     if (!menu.hidden && !event.target.closest('.menu-anchor')) toggleMenu(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || deleteDialog.open || groupDialog.open || routineDialog.open || byId('inbox-dialog')?.open) return;
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
     if (!menu.hidden) toggleMenu(false, true);
     else if (!detail.hidden || !routineDetail.hidden) closeDetail();
     else if (!captureForm.hidden) {
