@@ -483,8 +483,8 @@ if (!only || only.has(1)) await prepareOld();
 const { server, origin } = await startServer();
 console.error('Sunucu', origin, '| eski sürüm', oldDir);
 
-// 1 ---------------------------------------------------------------- v3 -> v5 yükseltme
-await scenario(1, 'v3→v5 yükseltme (gerçek v3 verisi)', async t => {
+// 1 ---------------------------------------------------------------- v3 -> v6 yükseltme
+await scenario(1, 'v3→v6 yükseltme (gerçek v3 verisi)', async t => {
   const v3 = {
     app: 'notita', schema: 3, exportedAt: '2026-12-12T09:00:00.000Z',
     groups: groupsData,
@@ -525,7 +525,8 @@ await scenario(1, 'v3→v5 yükseltme (gerçek v3 verisi)', async t => {
     // Yeni uygulamaya geç
     await tab.openApp('/');
     const dump = await tab.dump();
-    t.eq(dump.version, 5, 'yeni uygulama IndexedDB sürümü');
+    t.eq(dump.stores.kinds?.keyPath, 'id', 'tür deposu');
+    t.eq(dump.version, 6, 'yeni uygulama IndexedDB sürümü');
     t.eq([dump.stores.notes.rows.length, dump.stores.routines.rows.length, dump.stores.checks.rows.length, dump.stores.groups.rows.length],
       [5, 1, 3, 2], 'yükseltme sonrası kayıt sayıları');
     for (const idx of ['createdAt', 'doneAt', 'remindAt']) t.ok(dump.stores.notes.indexes.includes(idx), `notes.${idx} indeksi yok`);
@@ -574,7 +575,7 @@ await scenario(1, 'v3→v5 yükseltme (gerçek v3 verisi)', async t => {
     const scored = noteById(await tab.dump(), 'o4');
     t.eq([scored.score, scored.status, 'rating' in scored], [87, 'done', false], 'kayıtta score 87, durum okundu, rating yok');
     t.eq(await tab.q('#app-title'), 'Kütüphane', 'Kütüphane başlığı');
-    t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'film', 'anime', 'kitap'], 'Kütüphane tür düğmeleri');
+    t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'film', 'dizi', 'anime', 'kitap'], 'Kütüphane tür düğmeleri');
     t.ok(!(await tab.ev(`document.querySelector('#filters .status-chip').hidden`)), 'Kütüphane’de durum filtresi görünür');
     await tab.tap('#filters [data-kind="kitap"]');
     t.eq(await tab.count('#notes .card'), 1, 'Kütüphane kitap filtresi');
@@ -592,7 +593,7 @@ await scenario(1, 'v3→v5 yükseltme (gerçek v3 verisi)', async t => {
     await tab.tap(S.todayTab);
     await tab.until(`!document.getElementById('today').hidden`);
     t.ok((await tab.texts('#today-routines .routine-label')).includes('Yürüyüş'), 'rutin Bugün’de görünmeli');
-    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→5');
+    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→6');
   });
 });
 
@@ -1112,9 +1113,14 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
       await withTab(opts, async b => {
         await b.send('Browser.setDownloadBehavior', { behavior: 'deny' });
         await setup(b);
-        const n = N('shared-note', { createdAt: '2026-12-11T08:00:00.000Z', title: 'A kaydı' });
+        const kind = { id: 'k-ses', name: 'Ses', verb: 'dinle', icon: 'heart', createdAt: '2026-12-11T08:00:00.000Z', updatedAt: '2026-12-11T08:00:00.000Z' };
+        await dbCall(a, `db.putKind(${JSON.stringify(kind)})`);
+        const n = N('shared-note', { kind: kind.id, status: 'todo', createdAt: '2026-12-11T08:00:00.000Z', title: 'A kaydı' });
         t.ok(await dbCall(a, `db.addIfMissing(${JSON.stringify(n)})`), 'A not oluşturdu');
         await sync(a); await sync(b);
+        const [received] = await dbCall(b,'db.listKinds()');
+        for (const field of Object.keys(kind)) t.eq(received?.[field], kind[field], 'B tür alanını aldı: ' + field);
+        t.eq((await row(b,n.id))?.kind, kind.id, 'B notun türünü korudu');
         t.eq((await row(b,n.id))?.title, n.title, 'B yeni notu aldı');
         t.ok(await edit(b,n.id,'B düzenledi','2026-12-11T09:00:00.000Z'), 'B notu değiştirdi');
         await sync(b); await sync(a);
@@ -1175,6 +1181,72 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
 });
 
 // 9 ---------------------------------------------------------------- Hata denetimi
+await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
+  await withTab({ origin }, async tab => {
+    const openManager = async area => {
+      await tab.tap(area + ' [data-manage-kinds]');
+      await tab.until("document.querySelector('#kinds-dialog').open");
+    };
+    const preset = name => tab.tap('#kinds-dialog [data-presets] [aria-label="' + name + '"]');
+    await tab.openApp();
+    await tab.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
+    await tab.tap('#library-tab');
+    await openManager('#filters');
+    await preset('Tiyatro');
+    await tab.until("!!document.querySelector('[data-added] [aria-label=\"Tiyatro\"]')");
+    await preset('Opera');
+    await tab.until("!!document.querySelector('[data-added] [aria-label=\"Opera\"]')");
+    t.ok(await tab.ev("document.querySelector('#kinds-dialog').open"), 'hazır türler art arda eklenir');
+    await tab.tap('#kinds-dialog [data-close]');
+    await tab.tap('#filters [data-kind="tiyatro"]');
+    await tab.tap('#capture-toggle');
+    await tab.type('#capture-text', 'Sahne');
+    await tab.tap('#send');
+    await tab.until("!!document.querySelector('#feed .card')");
+    t.ok(await tab.ev(`(async () => {
+      const { icon } = await import('/js/icons.js?v=26');
+      const template = document.createElement('template');
+      template.innerHTML = icon('tiyatro');
+      return template.content.firstElementChild.isEqualNode(document.querySelector('#feed .card-icon svg'));
+    })()`),'maske simgesi');
+    t.eq(await tab.ev("document.querySelector('#feed .card-icon').title"), 'Tiyatro', 'kart türü');
+    t.eq(await tab.ev("document.querySelector('#feed .card-status').title"), 'İzlenecek', 'kart durumu');
+    await openManager('#filters');
+    await tab.tap('[aria-label="Tiyatro türünü sil"]');
+    t.eq(await tab.ev("document.querySelector('[data-feedback]').textContent"), '1 kayıt bu türde.', 'kullanılan tür korunur');
+    await tab.tap('#kinds-dialog [data-close]');
+    await tab.tap('#feed .card');
+    await tab.setValue('#text','Taslak metni');
+    await openManager('#kinds');
+    await preset('Konser');
+    await tab.until("!document.querySelector('#kinds-dialog').open");
+    t.eq(await tab.ev("document.querySelector('#kinds [aria-pressed=true]').dataset.kind"), 'konser', 'düzenleyicide hazır tür seçilir');
+    await openManager('#kinds');
+    await tab.tap('[aria-label="Konser türünü sil"]');
+    t.eq(await tab.ev("document.querySelector('[data-feedback]').textContent"), 'Açık kayıt bu türde.', 'taslaktaki tür silinmez');
+    await tab.setValue('#kinds-dialog [name=name]', 'Sesli eser');
+    await tab.tap('#kinds-dialog [value=heart]');
+    await tab.tap('#kinds-dialog [value=dinle]');
+    await tab.tap('#kinds-dialog [type=submit]');
+    await tab.until("!document.querySelector('#kinds-dialog').open");
+    t.eq(await tab.ev("document.querySelector('#text').value"),'Taslak metni','taslak korundu');
+    t.eq(await tab.ev("document.querySelector('#note-status').title"), 'Dinlenecek','seçilen türün durumu');
+    await tab.setValue('#score','81');
+    await tab.tap('#save');
+    await tab.openApp();
+    const dump = await tab.dump();
+    const custom = dump.stores.kinds.rows.find(row => row.name === 'Sesli eser');
+    t.eq([custom.icon, custom.verb], ['heart','dinle'], 'tür ayarları korundu');
+    const note = dump.stores.notes.rows.find(row => row.text === 'Taslak metni');
+    t.eq([note.kind,note.score],[custom.id,81],'özel tür ve puan korundu');
+    await tab.tap('#library-tab');
+    await openManager('#filters');
+    await tab.tap('[aria-label="Tiyatro türünü sil"]');
+    await tab.until("!document.querySelector('[data-added] [aria-label^=Tiyatro]')");
+    t.ok(await tab.ev('document.documentElement.scrollWidth <= 320'),'yatay taşma yok');
+  });
+});
+
 await scenario(9, 'Yakalanmamış sayfa/konsol hatası yok', async t => {
   t.ok(pageErrors.length === 0, `${pageErrors.length} hata: ` + pageErrors.slice(0, 5).join(' || '));
   t.info(`${results.length} senaryo boyunca`);

@@ -6,7 +6,7 @@ import { createNote } from '../js/model.js?v=22';
 const stamp = '2026-12-14T10:00:00.000Z';
 const file = { id: 'abc', version: '2', modifiedTime: stamp };
 const payload = {
-  app: 'notita', schema: 4, groups: [], notes: [{ ...createNote('Başlık', 'all', 'n'), custom: 'koru' }],
+  app: 'notita', schema: 5, kinds: [], groups: [], notes: [{ ...createNote('Başlık', 'all', 'n'), custom: 'koru' }],
   routines: [{ id: 'r', name: 'Yürü', days: [1], createdAt: stamp, updatedAt: stamp }],
   checks: [{ routineId: 'r', date: '2026-12-14', checkedAt: stamp }],
   deleted: [{ store: 'groups', id: 'g', deletedAt: stamp }], rev: 1, writtenBy: 'cihaz',

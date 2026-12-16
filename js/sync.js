@@ -1,7 +1,7 @@
-import * as db from './db.js?v=25';
-import { mergeArchives, archivesEqual } from './model.js?v=25';
-import { makeExport, downloadArchive } from './backup.js?v=25';
-import { driveStore } from './drive.js?v=25';
+import * as db from './db.js?v=26';
+import { mergeArchives, archivesEqual } from './model.js?v=26';
+import { makeExport, downloadArchive } from './backup.js?v=26';
+import { driveStore } from './drive.js?v=26';
 
 export const GOOGLE_CLIENT_ID = '';
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
@@ -169,7 +169,7 @@ async function rememberEmail(access, session) {
 }
 
 function exportRows(archive) {
-  return makeExport(archive.notes, archive.groups, archive.routines, archive.checks);
+  return makeExport(archive.notes, archive.groups, archive.routines, archive.checks, archive.kinds);
 }
 
 function deviceId() {

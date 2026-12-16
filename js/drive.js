@@ -1,10 +1,10 @@
-import { validateImport } from './backup.js?v=25';
-import { checkKey, isValidDateKey } from './model.js?v=25';
+import { validateImport } from './backup.js?v=26';
+import { checkKey, isValidDateKey } from './model.js?v=26';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
 const fields = 'id,version,modifiedTime,createdTime';
-const stores = ['groups', 'notes', 'routines', 'checks'];
+const stores = ['groups', 'notes', 'routines', 'checks', 'kinds'];
 const invalid = () => new Error('Drive dosyasının biçimi geçersiz.');
 
 function timestamp(value) {
@@ -32,13 +32,13 @@ function validateNote(row, checked) {
 }
 
 function archive(value) {
-  if (value?.schema !== 4 || !Number.isSafeInteger(value.rev) || value.rev < 0
+  if (![4,5].includes(value?.schema) || !Number.isSafeInteger(value.rev) || value.rev < 0
       || typeof value.writtenBy !== 'string' || !value.writtenBy.trim() || !Array.isArray(value.deleted)) throw invalid();
   const valid = validateImport(value);
   if (valid.skipped) throw invalid();
   for (const store of stores) {
     const seen = new Set();
-    for (const [index, row] of value[store].entries()) {
+    for (const [index, row] of (value[store] ?? []).entries()) {
       const checked = valid[store][index];
       const key = store === 'checks' ? checkKey(row.routineId, row.date) : row.id;
       if (seen.has(key) || row.id !== checked.id || row.routineId !== checked.routineId) throw invalid();
@@ -59,7 +59,7 @@ function archive(value) {
     marks.add(key);
   }
   // İçe aktarıcının varsayılanları eski kayıtları yeniden yazmasın.
-  return value;
+  return { ...value, kinds: valid.kinds };
 }
 
 function metadata(value) {
@@ -125,7 +125,7 @@ export function driveStore(token, fetchImpl = fetch) {
       return value;
     },
     async write(meta, payload) {
-      const body = JSON.stringify(archive(payload));
+      const body = JSON.stringify({ ...archive(payload), schema: 5 });
       if (meta) {
         const headers = { 'Content-Type': 'application/json; charset=UTF-8' };
         if (meta.etag) headers['If-Match'] = meta.etag;

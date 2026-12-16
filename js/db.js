@@ -1,4 +1,4 @@
-import { archivesEqual, checkKey, mediaKinds, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=25';
+import { archivesEqual, checkKey, isMedia, nextUpdatedAt, normalizeEvent, noteScore } from './model.js?v=26';
 
 let connection;
 
@@ -9,6 +9,7 @@ const migrations = [
     { name: 'checks', keyPath: ['routineId', 'date'], indexes: ['routineId', 'date'] }],
   [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }, { name: 'gcal', keyPath: 'key' }],
   [{ name: 'deleted', keyPath: ['store', 'id'] }],
+  [{ name: 'kinds', keyPath: 'id' }],
 ];
 
 export function upgradeSteps(oldVersion) {
@@ -18,7 +19,7 @@ export function upgradeSteps(oldVersion) {
 function openDatabase() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open('notita', 5);
+      const request = indexedDB.open('notita', 6);
       request.onupgradeneeded = ({ oldVersion }) => {
         for (const { name, keyPath, indexes = [] } of upgradeSteps(oldVersion)) {
           const store = request.result.objectStoreNames.contains(name)
@@ -96,7 +97,7 @@ function writeNote(tx, note, method = 'put') {
 }
 
 function normalizeNote(note) {
-  const media = mediaKinds.includes(note.kind);
+  const media = isMedia(note.kind);
   const score = media ? noteScore(note) : null;
   const { rating, ...rest } = note;
   return {
@@ -298,8 +299,60 @@ export function listChecks(routineId) {
   });
 }
 
-const recordStores = ['groups', 'routines', 'notes', 'checks'];
+const recordStores = ['groups', 'routines', 'notes', 'checks', 'kinds'];
 const archiveStores = [...recordStores, 'deleted'];
+
+export function listKinds() {
+  return transaction('kinds','readonly',(tx,finish) => {
+    const rows = tx.objectStore('kinds').getAll();
+    rows.onsuccess = () => finish(rows.result);
+  });
+}
+
+function writeKind(tx, row) {
+  const deleted = tx.objectStore('deleted');
+  const mark = deleted.get(['kinds',row.id]);
+  mark.onsuccess = () => {
+    const updatedAt = row.updatedAt <= mark.result?.deletedAt ? nextUpdatedAt(mark.result.deletedAt) : row.updatedAt;
+    tx.objectStore('kinds').put({ ...row, updatedAt });
+    deleted.delete(['kinds',row.id]);
+  };
+}
+
+export async function putKind(row) {
+  const conflict = await transaction(['kinds','deleted'], 'readwrite', (tx, finish) => {
+    const request = tx.objectStore('kinds').getAll();
+    request.onsuccess = () => {
+      const fold = name => name.normalize('NFC').toLocaleLowerCase('tr');
+      if (request.result.some(other => other.id !== row.id && fold(other.name) === fold(row.name))) {
+        finish(true);
+        return;
+      }
+      const previous = request.result.find(other => other.id === row.id);
+      const updatedAt = previous && previous.updatedAt >= row.updatedAt ? nextUpdatedAt(previous.updatedAt) : row.updatedAt;
+      writeKind(tx, { ...row, updatedAt });
+    };
+  });
+  if (conflict) throw new Error('Bu tür zaten var.');
+}
+
+export function deleteKind(id) {
+  return transaction(['notes','kinds','deleted'],'readwrite',(tx,finish) => {
+    const rows = tx.objectStore('notes').getAll();
+    rows.onsuccess = () => {
+      const count = rows.result.filter(note => note.kind === id).length;
+      finish(count);
+      if (count) return;
+      const store = tx.objectStore('kinds');
+      const current = store.get(id);
+      current.onsuccess = () => {
+        if (!current.result) return;
+        markDeleted(tx,'kinds',id,nextUpdatedAt(current.result.updatedAt));
+        store.delete(id);
+      };
+    };
+  });
+}
 
 export function listDeleted() {
   return transaction('deleted', 'readonly', (tx, finish) => {
@@ -353,6 +406,7 @@ export function replaceArchive(merged, base) {
       const localMarks = markMap(current, name);
       const incomingMarks = markMap(merged, name);
       const checks = name === 'checks';
+      const usedKinds = name === 'kinds' ? new Set([...surviving.notes.values()].map(note => note.kind)) : null;
       const stamp = row => {
         const time = Date.parse(checks ? row?.checkedAt : row?.updatedAt ?? row?.createdAt);
         return Number.isFinite(time) ? time : -Infinity;
@@ -376,6 +430,7 @@ export function replaceArchive(merged, base) {
               || (stamp(candidate) === stamp(present) && sameRow(name, present, before.get(id))))) {
           row = candidate;
         }
+        if (mark && usedKinds?.has(id)) mark = undefined;
         if (row && mark) {
           const time = Date.parse(mark.deletedAt);
           if (time > stamp(row) || (checks && time === stamp(row))) row = undefined;
@@ -426,11 +481,12 @@ export function toggleCheck(routineId, date) {
   });
 }
 
-export function mergeArchive({ notes, groups, routines = [], checks = [] }, at = new Date().toISOString()) {
+export function mergeArchive({ notes, groups, routines = [], checks = [], kinds = [] }, at = new Date().toISOString()) {
   // İçe aktarmayla yerelde olmayan bir kayıt gelirse damgası içe aktarma anına çekilir;
   // yoksa Drive'daki daha yeni silme izi onu bir sonraki eşitlemede yeniden siler.
   const fresh = (record) => ((record.updatedAt ?? record.createdAt) < at ? { ...record, updatedAt: at } : record);
-  return transaction(['notes', 'groups', 'routines', 'checks', 'deleted'], 'readwrite', (tx) => {
+  return transaction(archiveStores, 'readwrite', (tx) => {
+    mergeLatest(tx.objectStore('kinds'), kinds, 'updatedAt', row => writeKind(tx, row), fresh);
     const groupStore = tx.objectStore('groups');
     mergeLatest(groupStore, groups, 'updatedAt', (group) => {
       groupStore.put(group);

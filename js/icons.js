@@ -1,4 +1,24 @@
 const paths = {
+  dizi: '<path d="M3 7h18v12H3z M8 3l4 4 4-4 M9 21h6"/>',
+  tiyatro: '<path d="M4 4q8 4 16 0v6q0 8-8 11-8-3-8-11z M7 10h2m6 0h2m-9 4q4 5 8 0"/>',
+  opera: '<path d="M3 20h18M4 17l-1-9q6 2 8 9L8 3q8 4 8 14l2-10q4 4 2 10z"/>',
+  muzikal: '<path d="M3 4h6v13a3 3 0 1 1-3-3 M12 5l8-2v12a3 3 0 1 1-3-3"/>',
+  konser: '<path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z M5 10a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',
+  sergi: '<path d="M3 4h18v16H3z M6 16l4-6 4 5 2-3 2 4z"/>',
+  belgesel: '<path d="M3 6h12v12H3z M15 10l6-4v12l-6-4z"/>',
+  oyun: '<path d="M8 6h8q4 0 5 10t-7-1h-4q-9 9-7 0t5-9z M6 10v4m-2-2h4m7-1h1m2 2h1"/>',
+  album: '<path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/>',
+  podcast: '<path d="M3 16v-4a9 9 0 0 1 18 0v4 M3 13h4v7H3z M17 13h4v7h-4z"/>',
+  manga: '<path d="M3 4h18v16H3z M12 4l-3 16m2-9h10 M5 7l3 1"/>',
+  heart: '<path d="M12 20L4 12C-1 4 8 1 12 7c4-6 13-3 8 5z"/>',
+  crown: '<path d="M3 6l5 4 4-7 4 7 5-4-2 12H5z M6 21h12"/>',
+  mountain: '<path d="M2 20L12 3l10 17z M8 10l3 2 2-3 3 2"/>',
+  plane: '<path d="M3 13l17-9-6 17-3-7z M11 14l9-10"/>',
+  camera: '<path d="M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0z"/>',
+  leaf: '<path d="M4 19Q0 4 21 3q0 20-17 16z M3 21l12-12"/>',
+  coffee: '<path d="M3 7h13v6a6 6 0 0 1-13 0z M16 8h2a3 3 0 0 1 0 6h-2 M3 21h15"/>',
+  ticket: '<path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4z M15 7v2m0 3v2m0 2v1"/>',
+  tag: '<path d="M3 3h9l9 9-9 9-9-9z M7 7h1"/>',
   all: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   not: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8m-8 4h6"/>',
   link: '<path d="M10 13a4 4 0 0 0 5.66 0l4-4A4 4 0 0 0 14 3.34L12 5.4m2 5.6a4 4 0 0 0-5.66 0l-4 4A4 4 0 0 0 10 20.66l2-2.06"/>',
@@ -43,6 +63,44 @@ const paths = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
 };
 
+export const symbolLabels = {
+  "dizi": "Televizyon",
+  "tiyatro": "Maske",
+  "opera": "Opera",
+  "muzikal": "Müzikal",
+  "konser": "Mikrofon",
+  "sergi": "Çerçeve",
+  "belgesel": "Belgesel",
+  "oyun": "Oyun kolu",
+  "album": "Plak",
+  "podcast": "Kulaklık",
+  "manga": "Manga",
+  "heart": "Kalp",
+  "crown": "Taç",
+  "mountain": "Dağ",
+  "plane": "Uçak",
+  "camera": "Kamera",
+  "leaf": "Yaprak",
+  "coffee": "Kahve",
+  "ticket": "Bilet",
+  "tag": "Etiket",
+  "star": "Yıldız",
+  "film": "Film",
+  "anime": "Anime",
+  "kitap": "Kitap",
+  "web": "Küre",
+  "moon": "Ay",
+  "cloud": "Bulut",
+  "flame": "Alev",
+  "today": "Güneş",
+  "tarif": "Çatal bıçak",
+  "calendar": "Takvim",
+  "bell": "Çan",
+  "folder": "Klasör",
+  "library": "Kitaplık"
+};
+export const symbolNames = Object.keys(symbolLabels);
+
 export function icon(name) {
-  return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths[name]}</svg>`;
+  return `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${Object.hasOwn(paths,name) ? paths[name] : paths.tag}</svg>`;
 }

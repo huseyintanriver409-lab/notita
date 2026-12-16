@@ -1,7 +1,8 @@
+import { kindIcon } from './kinds.js?v=26';
 // Gelen kutusu: paylaşım menüsünden gelen kayıtları toplu olarak gruplara ayırır.
-import * as db from './db.js?v=25';
-import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=25';
-import { cloneIcon, element, showMessage } from './ui.js?v=25';
+import * as db from './db.js?v=26';
+import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=26';
+import { cloneIcon, element, showMessage } from './ui.js?v=26';
 
 const byId = (id) => document.getElementById(id);
 const KEEP = '';
@@ -36,7 +37,7 @@ function draw() {
   rows.replaceChildren(...items.map((note) => {
     const row = element('li', 'inbox-row');
     const label = element('span', 'inbox-label');
-    label.append(cloneIcon(note.kind === 'link' ? note.source ?? 'link' : note.kind), element('span', '', note.title || 'Başlıksız'));
+    label.append(cloneIcon(note.kind === 'link' ? note.source ?? 'link' : kindIcon(note.kind)), element('span', '', note.title || 'Başlıksız'));
     const select = element('select', 'inbox-select');
     select.dataset.id = note.id;
     select.setAttribute('aria-label', (note.title || 'Başlıksız') + ' için grup');

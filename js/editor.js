@@ -1,11 +1,13 @@
-import * as db from './db.js?v=25';
-import { icon } from './icons.js?v=25';
+import { builtins, libraryKinds } from './kinds.js?v=26';
+import { kindManagerButton } from './ui.js?v=26';
+import * as db from './db.js?v=26';
+import { icon } from './icons.js?v=26';
 import {
-  detectNote, isValidDateKey, mediaKinds, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=25';
+  detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=26';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=25';
+} from './ui.js?v=26';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -63,7 +65,7 @@ function setScore(value) {
 
 function drawEditor() {
   selectChip(kinds, session.kind);
-  const media = mediaKinds.includes(session.kind);
+  const media = isMedia(session.kind);
   byId('media').hidden = !media;
   byId('note-status').hidden = !media;
   if (media) updateStatusButton(byId('note-status'), session.kind, session.status);
@@ -104,6 +106,14 @@ function suggestEnd() {
   updateEventFields();
 }
 
+export function refreshKinds() {
+  const options = [...builtins.slice(0,3), ...libraryKinds()];
+  if (session && !options.includes(session.kind)) options.push(session.kind);
+  renderChips(kinds, false, options);
+  kinds.append(kindManagerButton(true));
+  if (session) drawEditor();
+}
+
 export function open(note) {
   ctx.saveScroll();
   session = {
@@ -131,7 +141,7 @@ export function open(note) {
   save.disabled = false;
   deleteButton.disabled = false;
   showMessage(detailMessage, '');
-  drawEditor();
+  refreshKinds();
   ctx.toggleMenu(false);
   byId('home').hidden = true;
   byId('detail').hidden = false;
@@ -199,7 +209,7 @@ async function submit(event) {
     text: text.value,
     url: href,
     source: sourceFor(href),
-    score: mediaKinds.includes(draft.kind) ? draft.score : null,
+    score: isMedia(draft.kind) ? draft.score : null,
     ...statusFields(original, draft.status),
     groupId: draft.groupId,
     // Gruba konan paylaşım Gelen kutusundan çıkar.
@@ -279,14 +289,20 @@ export function init(context) {
   const clearDate = byId('clear-date');
   const noteStatus = byId('note-status');
   const groupPicker = byId('group-picker');
-  renderChips(kinds);
+  refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
   byId('editor').addEventListener('submit', submit);
   kinds.addEventListener('click', (event) => {
+    const manager = event.target.closest('[data-manage-kinds]');
+    if (manager && !session.busy) return ctx.openKinds(manager, id => {
+      session.kind = id;
+      session.status ??= 'todo';
+      refreshKinds();
+    });
     const chip = event.target.closest('[data-kind]');
     if (!chip || session.busy || session.kind === chip.dataset.kind) return;
     session.kind = chip.dataset.kind;
-    session.status = mediaKinds.includes(session.kind) ? session.status ?? 'todo' : null;
+    session.status = isMedia(session.kind) ? session.status ?? 'todo' : null;
     drawEditor();
   });
   noteGroups.addEventListener('change', (event) => {

@@ -1,10 +1,7 @@
-import { icon } from './icons.js?v=25';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, mediaKinds, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=25';
+import { icon } from './icons.js?v=26';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=26';
 
-const labels = {
-  all: 'Tümü', not: 'Not', link: 'Link', tarif: 'Tarif', film: 'Film',
-  anime: 'Anime', kitap: 'Kitap',
-};
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=26';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -53,10 +50,20 @@ export function renderChips(container, iconsOnly = false, scope = kinds) {
     const button = element('button', 'chip');
     button.type = 'button';
     button.dataset.kind = kind;
-    labelIcon(button, kind, labels[kind]);
-    if (!iconsOnly) button.append(element('span', '', labels[kind]));
+    labelIcon(button, kindIcon(kind), kindLabel(kind));
+    if (!iconsOnly) button.append(element('span', '', kindLabel(kind)));
     return button;
   }));
+}
+
+export function kindManagerButton(text = false) {
+  const button = element('button','chip');
+  button.type = 'button';
+  button.dataset.manageKinds = '';
+  labelIcon(button, 'tag', 'Türler');
+  button.title = 'Tür ekle';
+  if (text) button.append(element('span','','Tür ekle'));
+  return button;
 }
 
 export function selectChip(container, selected) {
@@ -122,15 +129,14 @@ export function renderGroupColors(container) {
 }
 
 export function updateStatusFilter(button, kind, status) {
-  const labels = kind === 'kitap' ? ['Okunacak', 'Okundu']
-    : kind === 'all' ? ['İzlenecek / Okunacak', 'İzlendi / Okundu'] : ['İzlenecek', 'İzlendi'];
-  button.hidden = kind !== 'all' && !mediaKinds.includes(kind);
+  const labels = kind === 'all' ? ['İzlenecek / Okunacak', 'İzlendi / Okundu'] : statusLabels(kind);
+  button.hidden = kind !== 'all' && !isMedia(kind);
   button.setAttribute('aria-pressed', String(status !== null));
   labelIcon(button, status ?? 'status', status ? labels[status === 'todo' ? 0 : 1] : 'Tüm durumlar');
 }
 
 export function updateStatusButton(button, kind, status) {
-  const labels = kind === 'kitap' ? ['Okunacak', 'Okundu'] : ['İzlenecek', 'İzlendi'];
+  const labels = statusLabels(kind);
   labelIcon(button, status ?? 'unset', status ? labels[status === 'todo' ? 0 : 1] : 'Durum seçilmedi');
   button.dataset.status = status ?? '';
 }
@@ -160,7 +166,8 @@ function noteCard(note, today, group, layout = 'archive') {
   if (group) groupColor(button, group.color);
 
   const symbol = element('span', 'card-icon');
-  symbol.append(cloneIcon(note.kind === 'link' ? note.source ?? 'link' : note.kind));
+  symbol.title = kindLabel(note.kind);
+  symbol.append(cloneIcon(note.kind === 'link' ? note.source ?? 'link' : kindIcon(note.kind)));
   const info = element('span', 'card-info');
   const heading = element('span', 'card-heading');
   heading.append(element('span', 'card-title', note.title || 'Başlıksız'));
@@ -174,7 +181,7 @@ function noteCard(note, today, group, layout = 'archive') {
   if (!compact) {
     // Başlığı ve bağlantıyı tekrar etme; film, anime ve kitapta eleştiriyi göster.
     const title = (note.title || '').trim();
-    const source = mediaKinds.includes(note.kind) ? note.review || '' : note.text || note.review || '';
+    const source = isMedia(note.kind) ? note.review || '' : note.text || note.review || '';
     let summary = source.replace(/https?:\/\/\S+/giu, ' ').replace(/\s+/gu, ' ').trim();
     if (title && summary.toLocaleLowerCase('tr').startsWith(title.toLocaleLowerCase('tr'))) {
       summary = summary.slice(title.length).replace(/^[\s:.,\-–—]+/u, '');
@@ -182,10 +189,10 @@ function noteCard(note, today, group, layout = 'archive') {
     if (summary) info.append(element('span', 'card-summary', summary));
   }
 
-  if (!compact && (note.url || (mediaKinds.includes(note.kind) && note.score))) {
+  if (!compact && (note.url || (isMedia(note.kind) && note.score))) {
     const meta = element('span', 'card-meta');
     if (note.url) meta.append(element('span', 'card-domain', urlDomain(note.url)));
-    if (mediaKinds.includes(note.kind) && note.score) meta.append(scoreBadge(note.score));
+    if (isMedia(note.kind) && note.score) meta.append(scoreBadge(note.score));
     info.append(meta);
   }
   if (week) {
@@ -202,7 +209,7 @@ function noteCard(note, today, group, layout = 'archive') {
   if (compact) button.classList.add('card-compact');
   button.append(info);
   row.append(button);
-  if (mediaKinds.includes(note.kind)) {
+  if (isMedia(note.kind)) {
     const status = element('button', 'icon-button status-button card-status');
     status.type = 'button';
     status.dataset.id = note.id;
@@ -272,15 +279,15 @@ export function renderNotes(list, empty, notes, query, filter, groupMap, groupId
   const turkishNeedle = needle.toLocaleLowerCase('tr');
   const defaultNeedle = needle.toLowerCase();
   const visible = notes.filter((note) => (
-    (filter === 'all' ? scope.includes(note.kind) : filter === note.kind)
+    (filter === 'all' ? (scope.includes(note.kind) || scope.includes('film') && isMedia(note.kind)) : filter === note.kind)
     && (groupId === null || groupId === note.groupId)
-    && (status === null || (mediaKinds.includes(note.kind) && status === note.status))
+    && (status === null || (isMedia(note.kind) && status === note.status))
     && (!needle || noteMatches(note, turkishNeedle, defaultNeedle))
   ));
   const today = new Date().toDateString();
   renderCards(list, visible, groupMap, today, 'archive', reset);
   empty.hidden = visible.length !== 0;
-  if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : filter === 'all' ? scope[0] : filter));
+  if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : kindIcon(filter === 'all' ? scope[0] : filter)));
   empty.setAttribute('aria-label', needle ? 'Sonuç yok' : 'Kayıt yok');
 }
 
@@ -294,7 +301,7 @@ export function renderDayHeader(name, date, key) {
 export function renderInbox(list, items) {
   const limit = 4;
   // En son paylaşılan en üstte: az önce atılan kayıt hemen görünsün.
-  const rows = items.slice(-limit).reverse().map((note) => compactRow(note.kind === 'link' ? note.source ?? 'link' : note.kind, note.title || 'Başlıksız', note));
+  const rows = items.slice(-limit).reverse().map((note) => compactRow(note.kind === 'link' ? note.source ?? 'link' : kindIcon(note.kind), note.title || 'Başlıksız', note));
   if (items.length > limit) {
     const more = element('li', 'inbox-more', '+' + (items.length - limit));
     more.setAttribute('aria-label', (items.length - limit) + ' kayıt daha');
@@ -419,7 +426,7 @@ export function renderAnniversaries(list, matches) {
   list.parentElement.hidden = !matches.length;
   list.replaceChildren(...matches.map(({ note, yearsAgo }) => {
     const finished = note.status === 'done' && note.doneAt;
-    const row = compactRow(finished ? 'check' : note.kind,
+    const row = compactRow(finished ? 'check' : kindIcon(note.kind),
       yearsAgo + ' yıl önce' + (finished ? ' bitirdin' : '') + ' · ' + (note.title || 'Başlıksız'), note);
     row.classList.add('anniversary-card');
     return row;

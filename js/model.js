@@ -1,6 +1,8 @@
-export const kinds = ['not', 'link', 'tarif', 'film', 'anime', 'kitap'];
+import { builtins, isMedia } from './kinds.js?v=26';
+export { isMedia };
+export const kinds = builtins;
 
-const archiveStores = ['notes', 'groups', 'routines', 'checks'];
+const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds'];
 
 export function checkKey(routineId, date) {
   return `${routineId}|${date}`;
@@ -20,7 +22,7 @@ function archiveTime(value) {
 }
 
 export function mergeArchives(local, remote, now = new Date()) {
-  const result = { notes: [], groups: [], routines: [], checks: [], deleted: [] };
+  const result = { notes: [], groups: [], routines: [], checks: [], kinds: [], deleted: [] };
   const cutoff = +now - 90 * 86_400_000;
   const marks = new Map(archiveStores.map(store => [store, new Map()]));
   for (let mark of [...rows(local, 'deleted'), ...rows(remote, 'deleted')]) {
@@ -43,13 +45,17 @@ export function mergeArchives(local, remote, now = new Date()) {
     }
   }
   for (const store of archiveStores) {
+    if (store === 'kinds') for (const note of result.notes) marks.get(store).delete(note.kind);
     const checks = store === 'checks';
     const latest = new Map();
     const stamp = row => archiveTime(checks ? row.checkedAt : row.updatedAt ?? row.createdAt);
     for (const row of [...rows(local, store), ...rows(remote, store)]) {
       const id = checks ? checkKey(row.routineId, row.date) : row.id;
       const previous = latest.get(id);
-      if (!previous || stamp(row) > stamp(previous)) latest.set(id, row);
+      if (!previous || stamp(row) > stamp(previous)
+          || (store === 'kinds' && stamp(row) === stamp(previous) && canonicalRow(row) > canonicalRow(previous))) {
+        latest.set(id, row);
+      }
     }
     for (const [id, row] of latest) {
       const mark = marks.get(store).get(id);
@@ -91,7 +97,7 @@ export function archivesEqual(a, b) {
     return left.map(canonicalRow).sort().every((row, index) => row === sorted[index]);
   });
 }
-export const mediaKinds = ['film', 'anime', 'kitap'];
+export const mediaKinds = builtins.filter(isMedia);
 // Margin paleti: mavi, mercan, yeşil, orman, hardal, turuncu, mürekkep.
 // Sıra kalıcıdır (data-color = indeks): yeni renk yalnız sona eklenir.
 export const groupColors = ['#1F4FE0', '#E2553F', '#3E8E5E', '#405140', '#D7A850', '#D9682B', '#2A2A2A',
@@ -125,7 +131,7 @@ export function normalizeGroupColor(color) {
   const legacy = legacyGroupColors.indexOf(color);
   return legacy >= 0 ? groupColors[legacy] : groupColors[0];
 }
-const captureKinds = ['tarif', ...mediaKinds];
+
 const weekdays = [0, 1, 2, 3, 4, 5, 6];
 
 export function todayKey(d = new Date()) {
@@ -383,7 +389,7 @@ export function detectNote(text, filter = 'all') {
     ? titleText.replace(/^[ \t()\[\]{}.,!?;:…|—-]+$/gmu, '').replace(/[ \t]{2,}/gu, ' ')
     : text);
   return {
-    kind: captureKinds.includes(filter) ? filter : (url ? 'link' : 'not'),
+    kind: (filter === 'tarif' || isMedia(filter)) ? filter : (url ? 'link' : 'not'),
     title: Array.from(title || urlDomain(url)).slice(0, 80).join(''),
     url,
     source: sourceFor(url),
@@ -409,7 +415,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     remindDone: false,
     event: null,
     inbox: false,
-    status: mediaKinds.includes(detected.kind) ? 'todo' : null,
+    status: isMedia(detected.kind) ? 'todo' : null,
   };
 }
 

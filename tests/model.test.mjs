@@ -187,17 +187,17 @@ test('the real culture list imports without dropping any records', async () => {
   assert.ok(result.notes.every(({ date }) => date === null));
 });
 
-test('schema 4 export survives JSON round trip and accepts the existing two-argument call', () => {
+test('schema 5 export survives JSON round trip and accepts the existing two-argument call', () => {
   const notes = [{ ...createNote('Kitap', 'kitap', 'book'), groupId: group.id, date: '2024-02-29' }];
   const groups = [{ ...group, updatedAt: group.createdAt }];
   const routines = [createRoutine('Oku', [0, 2], 'read')];
   const checks = [{ routineId: 'read', date: '2024-02-29' }];
   const exported = makeExport(notes, groups, routines, checks);
   assert.equal(exported.app, 'notita');
-  assert.equal(exported.schema, 4);
+  assert.equal(exported.schema, 5);
   assert.equal(new Date(exported.exportedAt).toISOString(), exported.exportedAt);
   assert.deepEqual(validateImport(JSON.parse(JSON.stringify(exported))), {
-    notes, groups, routines, checks, skipped: 0,
+    notes, groups, routines, checks, kinds: [], skipped: 0,
   });
 
   const twoArgs = makeExport([note], []);
@@ -352,12 +352,12 @@ test('each upgrade only creates missing stores and adds indexes to existing note
   ];
   stores.forEach((expected, oldVersion) => {
     const steps = upgradeSteps(oldVersion);
-    assert.deepEqual(steps.filter(s => s.keyPath).map(s => s.name), [...expected, 'deleted']);
+    assert.deepEqual(steps.filter(s => s.keyPath).map(s => s.name), [...expected, 'deleted', 'kinds']);
     assert.deepEqual(steps.filter(s => !s.keyPath), [{ name: 'notes', indexes: ['doneAt', 'remindAt'] }]);
     assert.equal(steps.find(s => s.name === 'gcal').keyPath, 'key');
   });
-  assert.deepEqual(upgradeSteps(4), [{ name: 'deleted', keyPath: ['store', 'id'] }]);
-  assert.deepEqual(upgradeSteps(5), []);
+  assert.deepEqual(upgradeSteps(4), [{ name: 'deleted', keyPath: ['store', 'id'] }, { name: 'kinds', keyPath: 'id' }]);
+  assert.deepEqual(upgradeSteps(5), [{ name: 'kinds', keyPath: 'id' }]);
 });
 
 test('longest streak excludes unscheduled and pre-creation checks', () => {

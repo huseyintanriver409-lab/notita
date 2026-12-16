@@ -1,15 +1,17 @@
-import * as db from './db.js?v=25';
+import { setKinds, libraryKinds } from './kinds.js?v=26';
+import { kindManagerButton } from './ui.js?v=26';
+import * as db from './db.js?v=26';
 import {
   calendarDay, dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
-  combineShare, createNote, groupColors, inboxNotes, mediaKinds, normalizeGroupColor,
+  combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=25';
+} from './model.js?v=26';
 import {
   renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=25';
+} from './ui.js?v=26';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -70,7 +72,7 @@ let statusFilter = null;
 // Notlar (iç adı archive) ve Kütüphane aynı listeyi kullanır; her biri kendi türlerini ve filtresini tutar.
 const listViews = {
   archive: { title: 'Notlar', search: 'Notlarda ara', kinds: ['not', 'link', 'tarif'], filter: 'all', status: null },
-  library: { title: 'Kütüphane', search: 'Kütüphanede ara', kinds: mediaKinds, filter: 'all', status: null },
+  library: { title: 'Kütüphane', search: 'Kütüphanede ara', kinds: libraryKinds(), filter: 'all', status: null },
 };
 const isListTab = (tab) => tab in listViews;
 let listTab = 'archive';
@@ -92,19 +94,20 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=25'),
-  routines: () => import('./routines.js?v=25'),
-  backup: () => import('./backup.js?v=25'),
-  editor: () => import('./editor.js?v=25'),
-  sync: () => import('./sync.js?v=25'),
-  inbox: () => import('./inbox.js?v=25'),
+  calendar: () => import('./calendar.js?v=26'),
+  routines: () => import('./routines.js?v=26'),
+  backup: () => import('./backup.js?v=26'),
+  editor: () => import('./editor.js?v=26'),
+  sync: () => import('./sync.js?v=26'),
+  inbox: () => import('./inbox.js?v=26'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=25', routines: './css/routines.css?v=25', inbox: './css/inbox.css?v=25' };
+const styleFiles = { calendar: './css/calendar.css?v=26', routines: './css/routines.css?v=26', inbox: './css/inbox.css?v=26' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
 const lazyContext = {
   scheduleSync,
+  openKinds,
   homeMessage,
   day: () => day,
   ready: () => ready,
@@ -123,6 +126,7 @@ const lazyContext = {
   offerUndo: (item) => offerUndo(item),
   announce: (message) => announce(message),
   reloadAll: async () => {
+    await refreshKinds();
     await refreshGroups();
     await Promise.all([refresh(true), refreshRoutines()]);
   },
@@ -471,6 +475,31 @@ function syncStatusChip() {
 }
 
 // Listeyi Notlar ya da Kütüphane kipine geçirir: başlık, tür düğmeleri, durum filtresi.
+async function refreshKinds() {
+  setKinds(await db.listKinds());
+  const view = listViews.library;
+  view.kinds = libraryKinds();
+  const selected = listTab === 'library' ? filter : view.filter;
+  view.filter = view.kinds.includes(selected) ? selected : 'all';
+  if (listTab === 'library') {
+    view.status = statusFilter;
+    applyListView(listTab);
+  }
+  mods.editor?.refreshKinds();
+}
+
+async function openKinds(button, onSelect) {
+  try {
+    const manager = await import('./kinds-dialog.js?v=26');
+    manager.open(button, async id => {
+      scheduleSync();
+      await refreshKinds();
+      await refresh();
+      if (id) onSelect?.(id);
+    });
+  } catch { showMessage(homeMessage, 'Türler açılamadı.'); }
+}
+
 function applyListView(tab) {
   const view = listViews[tab];
   listTab = tab;
@@ -481,6 +510,7 @@ function applyListView(tab) {
   const add = filters.querySelector('.group-add');
   renderChips(filters, true, view.kinds);
   filters.append(statusChip);
+  if (tab === 'library') filters.append(kindManagerButton());
   if (add) filters.prepend(add);
   selectChip(filters, filter);
   syncStatusChip();
@@ -555,7 +585,7 @@ function routeTab(state) {
   if (['today', 'calendar', 'archive', 'library'].includes(state?.notitaTab)) return state.notitaTab;
   if (!state?.notitaNoteId) return 'today';
   const kind = notes.find((item) => item.id === state.notitaNoteId)?.kind;
-  return mediaKinds.includes(kind) ? 'library' : 'archive';
+  return isMedia(kind) ? 'library' : 'archive';
 }
 
 function syncRoute() {
@@ -976,6 +1006,7 @@ function attachEvents() {
     drawNotes(true);
   });
   filters.addEventListener('click', (event) => {
+    if (event.target.closest('[data-manage-kinds]')) return openKinds(event.target.closest('button'));
     if (event.target.closest('[data-new-group]')) {
       if (ready) openGroup();
       return;
@@ -1073,6 +1104,7 @@ async function init() {
     // The group row can still be used without a stored selection.
   }
   try {
+    await refreshKinds();
     await refreshGroups();
     try {
       await receiveShare();

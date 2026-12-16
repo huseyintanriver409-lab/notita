@@ -698,3 +698,19 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .event-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 5px; }
 .event-inputs input { min-width: 0; width: 100%; min-height: 44px; }
 .event-inputs input:disabled { opacity: .5; }
+
+#kinds-dialog { width: min(430px, calc(100% - 24px)); max-height: 88dvh; overflow-y: auto; }
+#kinds-dialog fieldset { min-width: 0; border: 0; padding: 0; margin: 12px 0; }
+#kinds-dialog legend { padding: 0; margin-bottom: 4px; }
+#kinds-dialog h3 { font: 400 1.2rem var(--serif); }
+#kinds-dialog .chip, #kinds .chip { min-height: 44px; }
+#kinds-dialog .chip { margin: 2px; position: relative; cursor: pointer; max-width: 100%; }
+#kinds-dialog [data-symbols] .chip { width: 44px; padding: 0; justify-content: center; }
+#kinds-dialog label input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+#kinds-dialog label:has(:checked) { color: var(--ink); background: var(--accent); }
+#kinds-dialog label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.kind-options, .kind-entry { display: flex; flex-wrap: wrap; }
+#kinds-dialog [data-added]:not(:empty) { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
+.kind-entry { justify-content: space-between; margin-top: 6px; }
+.kind-entry span { overflow-wrap: anywhere; white-space: normal; }
+#kinds-dialog [data-feedback]:empty { display: none; }

@@ -1,9 +1,10 @@
-import * as db from './db.js?v=25';
+import { validId, normalizeKind } from './kinds.js?v=26';
+import * as db from './db.js?v=26';
 import {
-  detectNote, isValidDateKey, kinds, mediaKinds, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
+  detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeEvent, normalizeGroupColor, normalizeUrl, noteScore,
   sourceFor, urlDomain, validReminder,
-} from './model.js?v=25';
-import { showMessage } from './ui.js?v=25';
+} from './model.js?v=26';
+import { showMessage } from './ui.js?v=26';
 
 let ctx;
 
@@ -23,13 +24,13 @@ function isoDate(value) {
   return date.toISOString();
 }
 
-function normalizeNote(value) {
+function normalizeNote(value, schema) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const id = typeof value.id === 'string' ? value.id.trim() : '';
   const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : '';
   const createdAt = isoDate(value.createdAt);
   const updatedAt = isoDate(value.updatedAt);
-  if (!id || !kinds.includes(kind) || !createdAt || !updatedAt || updatedAt < createdAt) return null;
+  if (!id || !(schema >= 5 ? validId(value.kind) : kinds.includes(kind) && kind !== 'dizi') || !createdAt || !updatedAt || updatedAt < createdAt) return null;
 
   const text = typeof value.text === 'string' ? value.text : '';
   const url = normalizeUrl(value.url);
@@ -40,7 +41,7 @@ function normalizeNote(value) {
     text,
     url,
     source: sourceFor(url),
-    score: mediaKinds.includes(kind) ? noteScore(value) : null,
+    score: isMedia(kind) ? noteScore(value) : null,
     review: typeof value.review === 'string' ? value.review : '',
   };
 }
@@ -72,11 +73,16 @@ function normalizeCheck(value, routineIds) {
 }
 
 export function validateImport(value) {
-  if (value?.app !== 'notita' || ![1, 2, 3, 4].includes(value.schema) || !Array.isArray(value.notes)
+  if (value?.app !== 'notita' || ![1, 2, 3, 4, 5].includes(value.schema) || !Array.isArray(value.notes)
       || (value.schema >= 2 && !Array.isArray(value.groups))
       || (value.schema >= 3 && (!Array.isArray(value.routines) || !Array.isArray(value.checks)))) {
     throw new Error('Geçersiz Notita yedeği.');
   }
+  const definitions = value.schema >= 5 && value.kinds !== undefined ? value.kinds : [];
+  if (!Array.isArray(definitions)) throw new Error('Geçersiz tür listesi.');
+  const importedKinds = definitions.map(normalizeKind).filter(row => row && isoDate(row.createdAt)
+    && isoDate(row.updatedAt) && Date.parse(row.updatedAt) >= Date.parse(row.createdAt))
+    .map(row => ({ ...row, createdAt: isoDate(row.createdAt), updatedAt: isoDate(row.updatedAt) }));
   const legacy = value.schema === 1;
   const incomingGroups = legacy ? [] : value.groups;
   const groups = incomingGroups.map(normalizeGroup).filter(Boolean);
@@ -89,40 +95,41 @@ export function validateImport(value) {
   const checks = incomingChecks.map((check) => normalizeCheck(check, routineIds)).filter(Boolean);
   const notes = [];
   for (const incoming of value.notes) {
-    const note = normalizeNote(incoming);
+    const note = normalizeNote(incoming, value.schema);
     if (!note) continue;
     const groupId = typeof incoming.groupId === 'string' ? incoming.groupId.trim() : null;
     note.groupId = !legacy && groupIds.has(groupId) ? groupId : null;
     note.date = hasRoutines && isValidDateKey(incoming.date) ? incoming.date : null;
     note.status = null;
-    if (mediaKinds.includes(note.kind)) {
+    if (isMedia(note.kind)) {
       note.status = !legacy && ['todo', 'done'].includes(incoming.status)
         ? incoming.status
         : (note.score === null ? 'todo' : 'done');
     }
-    note.doneAt = value.schema === 4 && note.status === 'done' ? isoDate(incoming.doneAt) : null;
-    note.remindAt = value.schema === 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
-    note.remindDone = value.schema === 4 && incoming.remindDone === true;
-    note.inbox = value.schema === 4 && incoming.inbox === true && note.groupId === null;
-    note.event = value.schema === 4 && note.date ? normalizeEvent(incoming.event) : null;
+    note.doneAt = value.schema >= 4 && note.status === 'done' ? isoDate(incoming.doneAt) : null;
+    note.remindAt = value.schema >= 4 && validReminder(incoming.remindAt) ? incoming.remindAt : null;
+    note.remindDone = value.schema >= 4 && incoming.remindDone === true;
+    note.inbox = value.schema >= 4 && incoming.inbox === true && note.groupId === null;
+    note.event = value.schema >= 4 && note.date ? normalizeEvent(incoming.event) : null;
     notes.push(note);
   }
   const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
     + incomingRoutines.length - routines.length + incomingChecks.length - checks.length;
-  return { notes, groups, routines, checks, skipped };
+  return { notes, groups, routines, checks, kinds: importedKinds, skipped: skipped + definitions.length - importedKinds.length };
 }
 
-export function makeExport(notes, groups, routines = [], checks = []) {
+export function makeExport(notes, groups, routines = [], checks = [], kinds = []) {
   const groupIds = new Set(groups.map((group) => group.id));
   return {
     app: 'notita',
-    schema: 4,
+    schema: 5,
+    kinds,
     exportedAt: new Date().toISOString(),
     // notes[].score: 100 üzerinden puan; eski yedeklerdeki rating (1–5) içe aktarırken ×20 çevrilir.
     groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
     notes: notes.map(({ rating, ...note }) => ({
       ...note,
-      score: mediaKinds.includes(note.kind) ? noteScore({ score: note.score, rating }) : null,
+      score: isMedia(note.kind) ? noteScore({ score: note.score, rating }) : null,
       doneAt: note.status === 'done' ? isoDate(note.doneAt) : null,
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,
       remindDone: note.remindDone === true,
@@ -130,7 +137,7 @@ export function makeExport(notes, groups, routines = [], checks = []) {
       event: isValidDateKey(note.date) ? normalizeEvent(note.event) : null,
       groupId: groupIds.has(note.groupId) ? note.groupId : null,
       date: isValidDateKey(note.date) ? note.date : null,
-      status: mediaKinds.includes(note.kind) ? note.status ?? null : null,
+      status: isMedia(note.kind) ? note.status ?? null : null,
     })),
     routines,
     checks,
@@ -154,10 +161,10 @@ export function downloadArchive(archive, prefix = 'notita') {
 export async function exportNotes() {
   showMessage(ctx.homeMessage, '');
   try {
-    const [currentNotes, currentGroups, currentRoutines, currentChecks] = await Promise.all([
-      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(),
+    const [currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds] = await Promise.all([
+      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(), db.listKinds(),
     ]);
-    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks);
+    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds);
     downloadArchive(archive);
   } catch {
     showMessage(ctx.homeMessage, 'Yedek dışa aktarılamadı.');
