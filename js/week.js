@@ -1,6 +1,6 @@
 import { addDays } from './model.js?v=28';
 import { repeatText } from './recurrence.js?v=28';
-import { clock, layoutBars, minutes, spanFields, weekNumber } from './calendar-data.js?v=28';
+import { clock, layoutBars, minutes, spanFields, weekday, weekNumber } from './calendar-data.js?v=28';
 import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=28';
 
 export const HOUR = 56;                 // bir saatin piksel yüksekliği
@@ -103,6 +103,7 @@ function barButton({ item, row, column, span, before, after }) {
   button.classList.toggle('before', before);
   button.classList.toggle('after', after);
   button.style.gridArea = `${row + 1} / ${column + 1} / auto / span ${span}`;
+  if (!item.reminder && !item.fixed && !after) button.append(element('i', 'day-grip'));
   shown.set(button, { item, day: item.date, kind: item.reminder ? 'reminder-day' : 'bar', first: true, last: true });
   return button;
 }
@@ -184,6 +185,7 @@ export function pauseNow() { clearTimeout(nowTimer); }
 
 // Klavye ve ekran okuyucu yolu: her günde bir düğme; yukarı/aşağı saati seçer, Enter etkinlik açar.
 let slotTime = 9 * 60;
+let redrawing = false;
 function slotButton(key) {
   const button = element('button', 'tg-slot');
   button.type = 'button';
@@ -195,7 +197,7 @@ function slotButton(key) {
     button.setAttribute('aria-label', `${longDay.format(dayDate(key))} ${clock(slotTime)}, yeni etkinlik. Saati değiştirmek için yukarı ve aşağı ok.`);
   };
   set(slotTime);
-  button.addEventListener('focus', () => { set(slotTime); button.scrollIntoView({ block: 'nearest' }); });
+  button.addEventListener('focus', () => { set(slotTime); if (!redrawing) button.scrollIntoView({ block: 'nearest' }); });
   button.addEventListener('keydown', event => {
     const step = event.altKey || event.ctrlKey || event.metaKey ? 0 : { ArrowUp: -30, ArrowDown: 30 }[event.key];
     if (!step) return;
@@ -209,7 +211,7 @@ function slotButton(key) {
 export function renderWeek(range, visible, today, { weekNumbers }) {
   keys = visible;
   const focused = host.contains(document.activeElement) ? document.activeElement : null;
-  const focusSlot = focused?.matches('.tg-slot') && focused.closest('.tg-col').dataset.day;
+  const focusSlot = focused?.matches('.tg-slot') ? [...host.querySelectorAll('.tg-slot')].indexOf(focused) : -1;
   const focusKey = focused?.dataset.id && [focused.dataset.id, focused.dataset.occurrence];
   const now = new Date();
   const past = (end, day) => day < today || (day === today && end <= now.getHours() * 60 + now.getMinutes());
@@ -218,9 +220,11 @@ export function renderWeek(range, visible, today, { weekNumbers }) {
   host.style.setProperty('--hour', HOUR + 'px');
   host.dataset.days = keys.length;
 
+  // Hafta başka günle başlasa da numarayı haftanın Perşembesi belirler.
+  const number = weekNumber(keys.find(key => weekday(key) === 4) ?? first);
   const head = element('div', 'tg-head');
-  const corner = element('span', 'tg-corner', weekNumbers ? String(weekNumber(first)) : '');
-  if (weekNumbers) corner.setAttribute('aria-label', weekNumber(first) + '. hafta');
+  const corner = element('span', 'tg-corner', weekNumbers ? String(number) : '');
+  if (weekNumbers) corner.setAttribute('aria-label', number + '. hafta');
   const names = element('div', 'tg-days');
   names.append(...keys.map(key => dayHead(key, today, range.days.get(key))));
   head.append(corner, names, element('span', 'tg-corner tg-caption', 'tüm gün'), allDay(range));
@@ -260,7 +264,9 @@ export function renderWeek(range, visible, today, { weekNumbers }) {
   scroller.replaceChildren(head, body);
   scroller.scrollTop = keep;
   nowLine(today);
-  if (focusSlot) body.querySelector(`.tg-col[data-day="${focusSlot}"] .tg-slot`)?.focus({ preventScroll: true });
+  redrawing = true;
+  if (focusSlot >= 0) [...body.querySelectorAll('.tg-slot')].at(Math.min(focusSlot, keys.length - 1)).focus({ preventScroll: true });
+  redrawing = false;
   if (focusKey) {
     const same = [...scroller.querySelectorAll('[data-id]')].filter(button => button.dataset.id === focusKey[0]);
     (same.find(button => button.dataset.occurrence === focusKey[1]) ?? same[0])?.focus({ preventScroll: true });

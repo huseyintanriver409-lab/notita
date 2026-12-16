@@ -144,16 +144,19 @@ export function attachDrag(root, api) {
     drag.up = true;
     muteClick();
     const { result, segment, mode } = drag;
+    const copy = mode === 'move' && !segment.item.reminder && (event.ctrlKey || event.altKey);
     clear();
     api.settled?.();
     if (!result) return;
     if (mode === 'create') api.create(result.day, result.start, result.end);
+    else if (copy) api.change(segment.item, result, true);
     else if (Object.keys(result).some(name => JSON.stringify(result[name]) !== JSON.stringify(currentValue(segment.item, name)))) api.change(segment.item, result);
   }
 
   root.addEventListener('pointerdown', event => {
-    if (event.button || !event.isPrimary || event.ctrlKey || drag) return;
+    if (event.button || !event.isPrimary || drag || event.target.closest('.day-grip')) return;
     const block = event.target.closest('.timeline-block, .tg-bar');
+    if (event.ctrlKey && !block) return;
     const segment = block && segmentOf(block);
     if (block ? !segment || segment.item.fixed : !event.target.closest('.tg-col, .timeline-slot')) return;
     const column = columnAt(event.clientX);

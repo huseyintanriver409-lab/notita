@@ -2,7 +2,7 @@ const CACHE = 'notita-v36';
 const FONTS = 'notita-fonts';
 const SHELL = [
   './js/dates.js?v=28', './js/recurrence.js?v=28', './js/quickdate.js?v=28', './js/ics.js?v=28',
-  './js/holidays.js?v=28', './js/calendar-data.js?v=28', './js/week.js?v=28', './js/agenda.js?v=28', './js/drag.js?v=28', './js/change.js?v=28',
+  './js/holidays.js?v=28', './js/calendar-data.js?v=28', './js/week.js?v=28', './js/agenda.js?v=28', './js/drag.js?v=28', './js/day-drag.js?v=28', './js/change.js?v=28',
   './js/calendar-options.js?v=28', './js/ics-files.js?v=28', './js/event-fields.js?v=28',
   './js/covers.js?v=28', './js/covers-dialog.js?v=28', './css/covers.css?v=28',
   './', './index.html', './css/style.css?v=28',

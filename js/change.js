@@ -30,6 +30,18 @@ export function askScope(title, { single = true } = {}) {
   });
 }
 
+// Kaydın bir gününü yeni kayıt olarak kopyalar; tekrar kuralı kopyaya geçmez.
+export async function copy(ctx, note, changes) {
+  const now = new Date().toISOString();
+  const row = { ...note, ...changes, id: crypto.randomUUID(), repeat: null, icsUid: null, remindAt: null, remindDone: false, createdAt: now, updatedAt: now };
+  await db.addIfMissing(row);
+  ctx.scheduleSync();
+  await ctx.refreshNote(row.id);
+  ctx.offerUndo({ change: { before: note, created: row.id }, label: 'Kopyalandı' });
+  ctx.announce('Kopyalandı');
+  return row;
+}
+
 // Kaydı ya da serinin bir bölümünü değiştirir; changes null ise siler.
 // Dönen: null (vazgeçildi), false (kayıt bu arada değişti) veya etkilenen kayıtlar.
 export async function change(ctx, note, date, changes, { title = 'Tekrarlanan etkinlik', label = 'Taşındı', single = true, undo = true } = {}) {

@@ -27,7 +27,7 @@ Günlük gösterim çok beğenildi: görünüşü ve davranışı korunur, yeni 
 | Klavye kısayolları | Yeni |
 | .ics içe ve dışa aktarma | Yeni |
 | Geçmiş etkinlikleri soluklaştırma | Yeni |
-| Etkinlik arama | Var (Notlar'daki arama); Program görünümü sonuçları tarihle gösterir |
+| Etkinlik arama | Var (Notlar'daki arama, sonuç kartı tarihi gösterir; takvimde `/` açar) |
 
 **Bilerek dışarıda:** davetli, yanıt, Meet, paylaşılan takvim, randevu sayfası, çalışma yeri, oda: tek kişilik uygulamada karşılığı yok.
 Bildirim: arch'ın kararıyla (2026-12-14) sarmalayıcı uygulama aşamasına bırakıldı. Birden çok hatırlatma da bildirimle anlam kazanır; o aşamada eklenir.
@@ -107,3 +107,12 @@ Desteklenmeyen RRULE'da kayıt ilk günüyle alınır ve kaç kayıtta böyle ol
 - Takvim modülleri tembel yüklenir; açılış süresi artmaz. Yeni dosyalar `sw.js` SHELL'e girer.
 - Bağımlılık yok, vanilla ES modülleri, var olan yardımcılar kullanılır. Arayüz metni Türkçe ve kısa.
 - Yollar göreli; IndexedDB ve `fetch` dışında platforma özgü şey yok (Capacitor/Tauri hedefi).
+
+## İkinci denetimden sonra eklenenler (2026-12-16)
+
+- Ay ızgarasında sürükleyerek taşıma, çok günlü kayıt açma ve çubuğun ucundan uzatma (geniş ekran); aynısı tüm gün şeridinde (`js/day-drag.js`).
+- Ayda çok günlü kayıt tek kesintisiz çubuk (`weekRows`).
+- Delete/Backspace ile silme, Ctrl+C / Ctrl+V, Ctrl (ya da Alt) ile sürükleyerek kopyalama.
+- Haftanın ilk günü: Pazartesi, Pazar, Cumartesi.
+- Bilerek yok: etkinlik başına saat dilimi (saatler duvar saatidir; .ics içe aktarırken çevrilir).
+- Dinî bayram tablosu 2027'de biter; 2028 öncesi `js/holidays.js` güncellenmeli.

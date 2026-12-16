@@ -12,6 +12,7 @@ export function cleanPrefs(value) {
     weekends: value?.weekends !== false,
     weekNumbers: value?.weekNumbers === true,
     holidays: value?.holidays !== false,
+    weekStart: [0, 1, 6].includes(value?.weekStart) ? value.weekStart : 1,
     hidden: Array.isArray(value?.hidden) ? value.hidden.filter(id => typeof id === 'string') : [],
   };
 }
@@ -35,10 +36,39 @@ export const daysBetween = (from, to) => dayNumber(to) - dayNumber(from);
 export const weekday = (key) => (((dayNumber(key) + 4) % 7) + 7) % 7;
 export const monday = (key) => addDays(key, -((weekday(key) + 6) % 7));
 
+// Seçenekte seçilen ilk güne (Pazartesi, Pazar ya da Cumartesi) göre haftanın başı.
+export const weekOffset = (key, first = prefs.weekStart) => (weekday(key) - first + 7) % 7;
+export const weekFirst = (key) => addDays(key, -weekOffset(key));
+
 // ISO 8601 hafta numarası: haftanın Perşembe günü hangi yıldaysa o yılın haftasıdır.
 export function weekNumber(key) {
   const thursday = addDays(monday(key), 3);
   return Math.floor(daysBetween(thursday.slice(0, 4) + '-01-01', thursday) / 7) + 1;
+}
+
+// Ay ızgarasında bir haftanın satırları: çok günlü kayıt her günde aynı satırda durur.
+// Dönen: gün → { rows: [{ bar } | { block } | null], more } (en çok üç satır).
+export function weekRows(range, keys) {
+  const holidays = keys.flatMap(key => range.days.get(key).holidays.map(day => ({ date: key, endDate: null, holiday: day })));
+  const placed = layoutBars([...holidays, ...range.bars.filter(item => !item.reminder)], keys);
+  const timed = keys.map(key => range.days.get(key).segments.filter(block => block.first && block.kind === 'event'));
+  const covering = keys.map((_, i) => placed.filter(bar => bar.column <= i && i < bar.column + bar.span));
+  const size = keys.map((_, i) => Math.max(0, covering[i].length + timed[i].length, ...covering[i].map(bar => bar.row + 1)));
+  const visible = bar => bar.row < 2 || (bar.row === 2 && size.slice(bar.column, bar.column + bar.span).every(n => n <= 3));
+  return new Map(keys.map((key, i) => {
+    const hidden = covering[i].filter(bar => !visible(bar)).length;
+    const limit = hidden || size[i] > 3 ? 2 : 3;
+    const rows = Array(limit).fill(null);
+    for (const bar of covering[i]) if (visible(bar)) rows[bar.row] = { bar };
+    let left = 0;
+    for (const block of timed[i]) {
+      const free = rows.indexOf(null);
+      if (free < 0) left += 1;
+      else rows[free] = { block };
+    }
+    while (rows.length && !rows.at(-1)) rows.pop();
+    return [key, { rows, more: hidden + left }];
+  }));
 }
 
 // Başlangıç gününün gece yarısından ölçülen dakika aralığını kayıt alanlarına çevirir.

@@ -130,3 +130,10 @@ test('bitişi başlangıcına eşit yazılmış etkinlik atlanmaz', () => {
   assert.equal(skipped, 0);
   assert.deepEqual(notes.map(row => [row.date, row.endDate ?? null, row.event ?? null]), [['2026-12-20', null, { start: '10:00', end: '11:00' }], ['2026-12-20', null, null]]);
 });
+
+test('bitiş yerine süre yazılmış etkinlik doğru uzunlukta alınır', () => {
+  const { notes, skipped } = fromIcs(calendar(event('UID:a', 'DTSTART:20261216T103000', 'DURATION:PT2H'),
+    event('UID:b', 'DTSTART;VALUE=DATE:20261220', 'DURATION:P3D')), { zone: 'Europe/Istanbul' });
+  assert.equal(skipped, 0);
+  assert.deepEqual(notes.map(row => [row.date, row.endDate ?? null, row.event ?? null]), [['2026-12-16', null, { start: '10:30', end: '12:30' }], ['2026-12-20', '2026-12-22', null]]);
+});

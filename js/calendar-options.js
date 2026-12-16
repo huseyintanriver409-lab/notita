@@ -3,7 +3,7 @@ import { dot, element, setupIcons, showMessage } from './ui.js?v=28';
 
 const keys = [
   ['b', 'Bugün'], ['p g 3 h a y', 'Görünümler'], ['← →', 'Önceki, sonraki'], ['n', 'Yeni kayıt'], ['t', 'Tarihe git'], ['/', 'Ara'],
-  ['Alt + oklar', 'Seçili etkinliği taşı'], ['Alt + Shift + ↑ ↓', 'Süresini değiştir'],
+  ['Alt + oklar', 'Seçili etkinliği taşı'], ['Delete', 'Seçili etkinliği sil'], ['Ctrl + C, Ctrl + V', 'Kopyala, seçili güne yapıştır'], ['Ctrl + sürükle', 'Kopyasını taşı'], ['Alt + Shift + ↑ ↓', 'Süresini değiştir'],
 ];
 let dialog;
 
@@ -58,6 +58,15 @@ function option(label, checked, changed, color) {
   return row;
 }
 
+function weekStart(setPrefs) {
+  const row = element('label', 'option-row');
+  const select = element('select');
+  select.append(...[[1, 'Pazartesi'], [0, 'Pazar'], [6, 'Cumartesi']].map(([value, name]) => new Option(name, value, false, value === prefs.weekStart)));
+  select.addEventListener('change', () => setPrefs({ weekStart: Number(select.value) }));
+  row.append(element('span', '', 'Haftanın ilk günü'), select);
+  return row;
+}
+
 function toggleKeys(open) {
   const list = dialog.querySelector('.shortcut-list');
   list.hidden = !(open ?? list.hidden);
@@ -72,6 +81,7 @@ export function open(ctx, setPrefs, withKeys) {
     option('Resmî tatiller', prefs.holidays, holidays => setPrefs({ holidays })),
     option('Hafta sonu', prefs.weekends, weekends => setPrefs({ weekends })),
     option('Hafta numarası', prefs.weekNumbers, weekNumbers => setPrefs({ weekNumbers })),
+    weekStart(setPrefs),
   );
   const groups = [...ctx.groups().values(), { id: NO_GROUP, name: 'Grupsuz' }];
   dialog.querySelector('[data-groups]').replaceChildren(...groups.map(group => option(group.name, !prefs.hidden.includes(group.id),

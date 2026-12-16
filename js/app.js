@@ -373,12 +373,12 @@ function resizeCapture() {
   send.disabled = !ready || sending || !capture.value.trim();
 }
 
-// dated: gün bugün olsa da kayda tarih yazılır (tüm gün şeridinden ekleme).
+// dated: gün bugün olsa da kayda tarih yazılır (tüm gün şeridinden ekleme); tarih verilirse kaydın son günüdür.
 function toggleCapture(open, targetDay = null, timeRange = null, dated = false) {
   captureDated = open && dated;
   captureDay = open ? targetDay : null;
   captureEvent = open && targetDay && timeRange ? timeRange : null;
-  capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : captureDated ? 'Tüm gün için başlık…' : 'Yaz…';
+  capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : typeof captureDated === 'string' ? `${quickDay.format(new Date(targetDay + 'T00:00:00Z'))} – ${quickDay.format(new Date(captureDated + 'T00:00:00Z'))} için başlık…` : captureDated ? 'Tüm gün için başlık…' : 'Yaz…';
   captureForm.hidden = !open;
   captureToggle.setAttribute('aria-expanded', String(open));
   if (open) {
@@ -731,7 +731,8 @@ async function submitCapture(event) {
     const timeRange = captureEvent;
     if (captureDay && (timeRange || captureDated || captureDay !== todayKey())) note.date = captureDay;
     if (timeRange) note.event = timeRange;
-    if (planned) Object.assign(note, { date: planned.date, event: planned.event, repeat: planned.repeat });
+    if (typeof captureDated === 'string' && note.date) note.endDate = captureDated;
+    if (planned) Object.assign(note, { date: planned.date, endDate: null, event: planned.event, repeat: planned.repeat });
     if (await db.addIfMissing(note)) scheduleSync();
     if (capture.value === draft) capture.value = '';
     if ((timeRange && captureEvent === timeRange) || captureDated) toggleCapture(false);

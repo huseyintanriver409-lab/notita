@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRange, layoutBars, monday, spanFields, weekNumber } from '../js/calendar-data.js?v=28';
+import { buildRange, layoutBars, monday, spanFields, weekNumber, weekOffset, weekRows } from '../js/calendar-data.js?v=28';
 import { createNote } from '../js/model.js?v=28';
 
 const row = (id, more) => ({ ...createNote(id, 'all', id), createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:00:00.000Z', ...more });
@@ -43,4 +43,23 @@ test('dakikalar gün sınırını aşınca tarih ve bitiş günü birlikte hesap
   assert.deepEqual(spanFields('2026-12-15', 1380, 1560), { date: '2026-12-15', endDate: '2026-12-16', event: { start: '23:00', end: '02:00' } });
   assert.deepEqual(spanFields('2026-12-15', -60, 30), { date: '2026-12-14', endDate: '2026-12-15', event: { start: '23:00', end: '00:30' } });
   assert.deepEqual(spanFields('2026-12-15', 600, 660), { date: '2026-12-15', endDate: null, event: { start: '10:00', end: '11:00' } });
+});
+
+test('haftanın ilk günü seçilebilir', () => {
+  assert.deepEqual([1, 0, 6].map(first => weekOffset('2026-12-20', first)), [6, 0, 1]);
+});
+
+test('ayda çok günlü kayıt hafta boyunca aynı satırda kalır, sığmayan sayıya döner', () => {
+  const keys = Array.from({ length: 7 }, (_, i) => `2026-12-${14 + i}`);
+  const timed = (id, day, start) => row(id, { date: day, event: { start, end: '23:00' } });
+  const rows = weekRows(build([
+    row('gezi', { date: '2026-12-14', endDate: '2026-12-17' }), row('izin', { date: '2026-12-15', endDate: '2026-12-16' }),
+    timed('a', '2026-12-14', '08:00'), timed('b', '2026-12-15', '09:00'), timed('c', '2026-12-16', '08:00'), timed('d', '2026-12-16', '09:00'), timed('e', '2026-12-17', '10:00'),
+  ], keys[0], keys[6]), keys);
+  const names = key => rows.get(key).rows.map(entry => entry && (entry.bar?.item ?? entry.block.item).note.id);
+  assert.deepEqual(names('2026-12-14'), ['gezi', 'a']);
+  assert.deepEqual(names('2026-12-15'), ['gezi', 'izin', 'b']);
+  assert.deepEqual([names('2026-12-16'), rows.get('2026-12-16').more], [['gezi', 'izin'], 2]);
+  assert.deepEqual(names('2026-12-17'), ['gezi', 'e']);
+  assert.deepEqual(rows.get('2026-12-20'), { rows: [], more: 0 });
 });

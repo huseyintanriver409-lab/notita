@@ -1757,6 +1757,85 @@ await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol,
   });
 });
 
+await scenario(17, 'Takvim: ayda ve tüm gün şeridinde sürükleme, sil, kopyala, haftanın ilk günü', async t => {
+  await withTab({ origin }, async tab => {
+    await size(tab, 1280, 860, false);
+    await openCalendar(tab, weekSeed());
+    const cell = day => pointOf(tab, S.cell(day), .9);
+    const nameIn = (day, text) => tab.ev(`(() => { const el = [...document.querySelectorAll('${S.cell(day)} .cell-name')].find(n => n.textContent.includes('${text}')); const r = el.getBoundingClientRect(); return { x: r.left + 12, y: r.top + r.height / 2, right: r.right, width: r.width }; })()`);
+    const title = async name => (await tab.dump()).stores.notes.rows.filter(n => n.title === name);
+    // Çok günlü kayıt tek çubuk
+    const trip = await nameIn('2026-12-09', 'Kapadokya');
+    const width = await tab.ev(`document.querySelector('${S.cell('2026-12-09')}').offsetWidth`);
+    t.ok(trip.width > width * 2.8 && trip.width < width * 3, 'gezi üç hücreye uzanır: ' + trip.width);
+    t.eq(await overflow(tab), { page: false, bad: [] }, 'geniş ay taşma');
+    await tab.shot('17-ay-cubuk.png');
+    // Çubuğun üzerindeki ikinci güne tıklamak o günü seçer
+    const second = await cell('2026-12-10');
+    await mouse(tab, 'mousePressed', second.x, trip.y); await mouse(tab, 'mouseReleased', second.x, trip.y, 0);
+    await tab.settle(80);
+    t.eq(await tab.ev(`document.querySelector('#calendar-grid [aria-pressed="true"]').dataset.day`), '2026-12-10', 'çubuk üstünden gün seçimi');
+    // Taşıma, uzatma, oluşturma
+    let to = await cell('2026-12-15');
+    await dragMouse(tab, await nameIn('2026-12-13', 'Diş'), to);
+    t.eq([(await rowOf(tab, 'wBugun')).date, (await rowOf(tab, 'wBugun')).event], ['2026-12-15', { start: '14:00', end: '15:00' }], 'ayda taşındı, saati kaldı');
+    to = await cell('2026-12-12');
+    const bar = await nameIn('2026-12-09', 'Kapadokya');
+    await dragMouse(tab, { x: bar.right - 3, y: bar.y }, to);
+    t.eq([(await rowOf(tab, 'wGezi')).date, (await rowOf(tab, 'wGezi')).endDate], ['2026-12-09', '2026-12-12'], 'çubuk ucundan uzadı');
+    await dragMouse(tab, await cell('2026-12-22'), await cell('2026-12-24'));
+    t.ok(!await tab.ev(`document.getElementById('capture').hidden`), 'boş günlerden sürükleyince yakalama açılır');
+    await tab.type('#capture-text', 'Kış izni');
+    await tab.ev(`document.getElementById('capture-text').dispatchEvent(new Event('input', { bubbles: true }))`);
+    await tab.ev(`document.getElementById('send').click()`);
+    await tab.settle(250);
+    t.eq((await title('Kış izni')).map(n => [n.date, n.endDate, n.event]), [['2026-12-22', '2026-12-24', null]], 'çok günlü kayıt');
+    // Ctrl ile sürükleme kopyalar
+    to = await cell('2026-12-18');
+    const from = await nameIn('2026-12-15', 'Diş');
+    await mouse(tab, 'mousePressed', from.x, from.y);
+    for (let i = 1; i <= 5; i++) await mouse(tab, 'mouseMoved', from.x + (to.x - from.x) * i / 5, from.y + (to.y - from.y) * i / 5);
+    await tab.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: to.x, y: to.y, button: 'left', buttons: 0, clickCount: 1, modifiers: 2 });
+    await tab.settle(200);
+    t.eq((await title('Diş hekimi')).map(n => n.date).sort(), ['2026-12-15', '2026-12-18'], 'kopya');
+    // Tüm gün şeridi: oluşturma ve uç
+    await tab.setValue('#calendar-goto', '2026-12-16');
+    await view(tab, 'week');
+    const strip = day => pointOf(tab, `.tg-cell[data-new-day="${day}"]`, .95);
+    await dragMouse(tab, await strip('2026-12-18'), await strip('2026-12-20'));
+    const open = await tab.ev(`document.getElementById('capture-text').placeholder`);
+    t.ok(open.includes('18') && open.includes('20'), 'şeritten aralık: ' + open);
+    await tab.ev(`document.getElementById('capture-toggle').click()`);
+    await tab.ev(`document.getElementById('capture').hidden || document.getElementById('capture-toggle').click()`);
+    // Klavye: kopyala, yapıştır, sil, geri al
+    const focus = id => tab.ev(`document.querySelector('#calendar-week-view .timeline-block[data-id="${id}"]').focus()`);
+    await focus('wBugun');
+    await key(tab, 'c', 2);
+    await key(tab, 'v', 2);
+    t.eq((await title('Diş hekimi')).length, 3, 'yapıştırıldı');
+    await focus('wBugun');
+    await key(tab, 'Delete');
+    t.eq(await rowOf(tab, 'wBugun') ?? null, null, 'Delete siler');
+    await tab.ev(`[...document.querySelectorAll('button')].find(b => b.textContent === 'Geri al' && b.offsetParent).click()`);
+    await tab.settle(250);
+    t.eq((await rowOf(tab, 'wBugun'))?.date, '2026-12-15', 'silme geri alındı');
+    // Haftanın ilk günü
+    await tab.tap('#calendar-options');
+    await tab.until(`document.getElementById('calendar-dialog')?.open`);
+    await tab.ev(`(() => { const s = document.querySelector('#calendar-dialog select'); s.value = '0'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await tab.shot('17-secenekler.png');
+    await tab.ev(`document.querySelector('#calendar-dialog [data-close]').click()`);
+    t.eq(await tab.ev(`[...document.querySelectorAll('.tg-day')].map(d => d.dataset.openDay.slice(8)).join()`), '13,14,15,16,17,18,19', 'hafta pazarla başlar');
+    await view(tab, 'month');
+    t.eq([(await tab.texts('.week-labels span'))[0], await tab.ev(`document.querySelector('#calendar-grid .calendar-cell').dataset.day`)], ['Pz', '2026-11-29'], 'ay pazarla başlar');
+    // Dokunmada: telefonda şeritte basılı tutup sürükleme
+    await size(tab, 390);
+    await view(tab, 'week');
+    await dragTouch(tab, await strip('2026-12-16'), await strip('2026-12-18'));
+    t.ok((await tab.ev(`document.getElementById('capture-text').placeholder`)).includes('16'), 'dokunmayla çok günlü');
+  });
+});
+
 // Hız ------------------------------------------------------------- 900 kayıt + 100 kural, 4x yavaş işlemci
 await scenario(16, 'Hız: kalabalık takvimde görünüm çizimi', async t => {
   await withTab({ origin }, async tab => {

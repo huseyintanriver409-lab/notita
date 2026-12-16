@@ -1,4 +1,5 @@
 import { addDays } from './model.js?v=28';
+import { weekOffset } from './calendar-data.js?v=28';
 import { repeatText } from './recurrence.js?v=28';
 import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=28';
 
@@ -125,7 +126,7 @@ export function renderAgenda(host, start, today, build) {
     }
   }, { root: host.closest('.feed'), rootMargin: '300px' });
   more();
-  focus();
+  for (let i = 0; i < 8 && !focus() && more(); i++) { /* odaktaki kayıt sonraki parçalardadır */ }
   observer.observe(end);
 }
 
@@ -147,7 +148,7 @@ export function renderYear(host, year, today, range) {
       const entry = range.days.get(key);
       if (!entry) break;
       const cell = element('i', '', String(day));
-      if (day === 1) cell.style.gridColumnStart = (first.getUTCDay() + 6) % 7 + 1;
+      if (day === 1) cell.style.gridColumnStart = weekOffset(prefix + '-01') + 1;
       const full = entry.segments.length + entry.reminders.length + entry.planned > 0;
       busy += full;
       cell.classList.toggle('busy', full);
@@ -170,10 +171,11 @@ function focusIn(host) {
   const { id, occurrence, month } = active?.dataset ?? {};
   const again = active?.matches('.agenda-earlier');
   return () => {
-    if (!active) return;
+    if (!active) return true;
     const same = [...host.querySelectorAll(month ? '[data-month]' : '[data-id]')].filter(node => (month ? node.dataset.month === month : node.dataset.id === id));
     const target = again ? host.querySelector('.agenda-earlier') : same.find(node => node.dataset.occurrence === occurrence) ?? same[0];
     target?.focus({ preventScroll: true });
+    return Boolean(target);
   };
 }
 

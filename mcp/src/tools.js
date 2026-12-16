@@ -414,7 +414,7 @@ function update(archive, { id, degisiklikler, olusum, kapsam }, { stamp, time: {
 
 function remove(archive, { id, olusum, kapsam }, { stamp, time: { now } }) {
   const note = findNote(archive, id);
-  if (note.repeat && note.date) {
+  if (note.repeat && note.date && kapsam !== 'hepsi') {
     const { scope, date } = seriesPart(note, { olusum, kapsam });
     if (scope !== 'all') {
       const silinen = view(archive, { ...shownOn(note, date), occurrence: date }, true);

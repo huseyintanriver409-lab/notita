@@ -213,6 +213,17 @@ function reminder(trigger) {
   return Number.isInteger(mins) && mins >= -1440 && mins <= 40320 ? mins || 0 : null;
 }
 
+// Apple ve Outlook bitiş yerine süre yazabilir (PT2H, P1D).
+function afterDuration(start, text) {
+  const m = /^\+?P(?:(\d+)W|(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?)?)$/i.exec(text);
+  if (!m) return null;
+  const mins = (+m[1] || 0) * 10080 + (+m[2] || 0) * 1440 + (+m[3] || 0) * 60 + (+m[4] || 0);
+  const end = new Date(Date.parse(start.date + 'T' + (start.time || '00:00') + ':00Z') + mins * 60000);
+  if (!mins || !Number.isFinite(+end)) return null;
+  const iso = end.toISOString();
+  return { ...start, date: iso.slice(0, 10), time: start.time ? iso.slice(11, 16) : start.time };
+}
+
 export function fromIcs(text, { zone = Intl.DateTimeFormat().resolvedOptions().timeZone } = {}) {
   if (typeof text !== 'string' || text.length > 5 * 1024 * 1024 || encoder.encode(text).length > 5 * 1024 * 1024) throw new Error('Takvim dosyası en fazla 5 MB olabilir.');
   const result = { notes: [], groups: [], skipped: 0, simplified: 0 };
@@ -254,6 +265,7 @@ export function fromIcs(text, { zone = Intl.DateTimeFormat().resolvedOptions().t
     if (seen.has(noteId)) { result.skipped++; continue; }
     let end = dateTime(first('DTEND'), zone, cache);
     if (!cancelled && f.has('DTEND') && (!end || !!start.time !== !!end.time)) { result.skipped++; continue; }
+    if (!end && start && f.has('DURATION')) end = afterDuration(start, value('DURATION'));
     // Süresiz yazılmış etkinlik, bitişi hiç verilmemiş sayılır.
     if (end && start && end.date === start.date && end.time === start.time) end = null;
     if (!cancelled && !end && start.time) {

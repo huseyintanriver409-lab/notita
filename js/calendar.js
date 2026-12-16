@@ -1,11 +1,12 @@
 import { addDays, isValidDateKey, todayKey } from './model.js?v=28';
-import { buildRange, clock, minutes, monday, prefs, savePrefs, views, weekday, weekNumber } from './calendar-data.js?v=28';
+import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=28';
+import { attachDayDrag } from './day-drag.js?v=28';
 import { attachDrag } from './drag.js?v=28';
 import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=28';
 import {
   attachWeek, HOUR, keyChange, layoutColumns, pauseNow, renderWeek, restoreWeek, scrollerOf, scrollToNow, segmentOf, showDraft, timeBlock, toggleAllDay,
 } from './week.js?v=28';
-import { change } from './change.js?v=28';
+import { change, copy } from './change.js?v=28';
 import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=28';
 
 export { layoutColumns };
@@ -66,13 +67,15 @@ let dirty = true;
 let nowTimer;
 let settled = false;             // saatlik ızgara bir kez şu ana kaydırıldı mı
 let drags = [];
+let clip = null;                 // Ctrl+C ile alınan etkinlik
+const named = new WeakMap();     // ay hücresindeki ad → kayıt
 const ranges = new Map();
 
-// month: 1–12. Her hafta Pazartesi ile başlar.
-export function monthGrid(year, month) {
+// month: 1–12. Hafta seçenekteki günle (varsayılan Pazartesi) başlar.
+export function monthGrid(year, month, start = prefs.weekStart) {
   const first = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
   if (!isValidDateKey(first)) return [];
-  const offset = (dayDate(first).getUTCDay() + 6) % 7;
+  const offset = weekOffset(first, start);
   return Array.from({ length: 6 }, (_, row) => Array.from({ length: 7 }, (_, col) => {
     const key = addDays(first, row * 7 + col - offset);
     return { key, inMonth: key?.slice(0, 7) === first.slice(0, 7) };
@@ -159,22 +162,32 @@ function cellMarks(entry, groups) {
   });
 }
 
-// Geniş ekranda hücre, noktalar yerine en çok üç ad gösterir.
-function cellNames(key, entry, range) {
-  const bars = range.bars.filter(item => !item.reminder && item.date <= key && (item.endDate ?? item.date) >= key);
-  const items = [...bars.map(item => ({ item })), ...entry.segments.filter(block => block.first && block.kind === 'event')];
-  const shown = items.length > 3 ? 2 : 3;
-  const list = items.slice(0, shown).map(({ item, start }) => {
-    const row = element('span', 'cell-name', (start === undefined ? '' : clock(start) + ' ') + (item.note.title || 'Başlıksız'));
-    row.classList.toggle('all-day', start === undefined);
+// Geniş ekranda hücre, noktalar yerine en çok üç ad gösterir. Çok günlü kayıt tek çubuktur:
+// ilk hücrede çizilir, sonraki günlerin üstünden uzanır; o günlerde yeri boş tutulur.
+function cellNames(key, column, { rows, more }) {
+  const list = rows.map(entry => {
+    const { bar, block } = entry ?? {};
+    if (!entry || (bar && bar.column !== column)) return element('span', 'cell-name gap');
+    if (bar?.item.holiday) return element('span', 'cell-holiday', bar.item.holiday.name);
+    const { item } = bar ?? block;
+    const row = element('span', 'cell-name');
+    row.append(element('span', '', (block ? clock(block.start) + ' ' : '') + (item.note.title || 'Başlıksız')));
     groupColor(row, item.color);
+    if (bar) {
+      row.classList.add('all-day');
+      row.classList.toggle('before', bar.before);
+      row.classList.toggle('after', bar.after);
+      row.style.setProperty('--span', bar.span);
+      if (!bar.after && !item.fixed) row.append(element('i', 'day-grip'));
+    }
+    named.set(row, item);
     return row;
   });
-  if (items.length > shown) list.push(element('span', 'cell-more', '+' + (items.length - shown)));
+  if (more) list.push(element('span', 'cell-more', '+' + more));
   return list;
 }
 
-function drawCell({ key, inMonth }, range) {
+function drawCell({ key, inMonth }, range, column, rows) {
   const entry = range.days.get(key);
   const button = element('button', 'calendar-cell');
   button.dataset.day = key;
@@ -189,7 +202,7 @@ function drawCell({ key, inMonth }, range) {
   button.append(element('span', 'cell-number', String(Number(key.slice(-2)))), dots);
   if (wide.matches) {
     const names = element('span', 'cell-names');
-    names.append(...entry.holidays.map(day => element('span', 'cell-holiday', day.name)), ...cellNames(key, entry, range));
+    names.append(...cellNames(key, column, rows));
     button.append(names);
   }
   return button;
@@ -200,21 +213,24 @@ function renderMonth() {
   const cells = monthGrid(year, number).flat().filter(({ key }) => key);
   const range = rangeOf(cells[0].key, cells.at(-1).key);
   const focused = grid.contains(document.activeElement);
-  const labels = ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'].slice(0, prefs.weekends ? 7 : 5).map(name => element('span', '', name));
+  const open = ({ key }) => prefs.weekends || weekday(key) % 6 !== 0;
+  const labels = cells.slice(0, 7).filter(open).map(({ key }) => element('span', '', ['Pz', 'Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct'][weekday(key)]));
   if (prefs.weekNumbers) labels.unshift(element('span'));
   const main = feed.querySelector('.month-main');
   main.style.setProperty('--cols', prefs.weekends ? 7 : 5);
   main.classList.toggle('numbered', prefs.weekNumbers);
   feed.querySelector('.week-labels').replaceChildren(...labels);
-  grid.replaceChildren(...cells.flatMap(cell => {
-    const day = weekday(cell.key);
-    if (!prefs.weekends && (day === 0 || day === 6)) return [];
-    const button = drawCell(cell, range);
-    if (!prefs.weekNumbers || day !== 1) return [button];
-    const week = element('span', 'cell-week', String(weekNumber(cell.key)));
-    week.setAttribute('role', 'img');
-    week.setAttribute('aria-label', weekNumber(cell.key) + '. hafta');
-    return [week, button];
+  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+  grid.replaceChildren(...weeks.flatMap(week => {
+    const shown = week.filter(open);
+    const rows = wide.matches ? weekRows(range, shown.map(({ key }) => key)) : null;
+    const buttons = shown.map((cell, column) => drawCell(cell, range, column, rows?.get(cell.key)));
+    if (!prefs.weekNumbers) return buttons;
+    const number = weekNumber(week.find(({ key }) => weekday(key) === 4)?.key ?? week[0].key);
+    const label = element('span', 'cell-week', String(number));
+    label.setAttribute('role', 'img');
+    label.setAttribute('aria-label', number + '. hafta');
+    return [label, ...buttons];
   }));
   if (focused) (grid.querySelector('[aria-pressed="true"]') ?? grid.querySelector('button')).focus({ preventScroll: true });
   renderDay(range);
@@ -249,9 +265,10 @@ function renderDay(range) {
 }
 
 function visibleDays() {
-  const first = prefs.view === 'week' ? monday(selectedDay) : selectedDay;
-  const count = prefs.view === 'week' && !prefs.weekends ? 5 : spans[prefs.view];
-  return Array.from({ length: count }, (_, i) => addDays(first, i)).filter(Boolean);
+  const isWeek = prefs.view === 'week';
+  const first = isWeek ? weekFirst(selectedDay) : selectedDay;
+  return Array.from({ length: spans[prefs.view] }, (_, i) => addDays(first, i))
+    .filter(key => key && (!isWeek || prefs.weekends || weekday(key) % 6 !== 0));
 }
 
 function headingText(days) {
@@ -377,10 +394,38 @@ function create(day, start, end = start + 60) {
   ctx.toggleCapture(true, day, { start: clock(start), end: clock(Math.min(end, 23 * 60 + 59)) });
 }
 
-async function apply(item, changes) {
+const createDays = (first, last) => ctx.toggleCapture(true, first, null, last);
+
+async function removeItem(item) {
   const { note } = item;
+  if (item.fixed) return;
+  try {
+    // Hatırlatıcıda silinen, kayıt değil hatırlatmadır.
+    const result = item.reminder ? await change(ctx, note, note.date, { remindAt: null, remindDone: false }, { label: 'Hatırlatma kaldırıldı' })
+      : await change(ctx, note, item.date, null, { title: 'Hangileri silinsin?', label: 'Silindi' });
+    if (result === false) ctx.announce('Kayıt değişti. Tekrar deneyin.');
+    if (result) byId('calendar-month').focus({ preventScroll: true });
+  } catch { ctx.showMessage('Kayıt silinemedi.'); }
+}
+
+// Kopya seçili güne, saat düğmesi odaktaysa o saate konur.
+async function paste(target) {
+  const { note, date, endDate, start, end } = clip;
+  const slot = target.closest?.('.tg-slot');
+  const day = slot?.closest('.tg-col').dataset.day ?? segmentOf(target)?.day ?? selectedDay;
+  const changes = slot && start !== undefined ? spanFields(day, Number(slot.value), Number(slot.value) + end - start)
+    : { date: day, endDate: endDate ? addDays(day, daysBetween(date, endDate)) : null };
+  try { await copy(ctx, note, changes); } catch { ctx.showMessage('Kopyalanamadı.'); }
+}
+
+async function apply(item, changes, duplicate = false) {
+  const { note } = item;
+  if (duplicate) {
+    try { await copy(ctx, note, changes); } catch { ctx.showMessage('Kopyalanamadı.'); }
+    return;
+  }
   const focus = document.activeElement?.dataset?.id === note.id;
-  const label = item.start !== undefined && changes.event && item.date === changes.date && changes.event.start === note.event.start ? 'Süre değişti' : 'Taşındı';
+  const label = item.date === changes.date && !changes.event && Object.hasOwn(changes, 'endDate') && !Object.hasOwn(changes, 'event') ? 'Süre değişti' : item.start !== undefined && changes.event && item.date === changes.date && changes.event.start === note.event.start ? 'Süre değişti' : 'Taşındı';
   try {
     const result = await change(ctx, note, item.reminder ? note.date : item.date, changes, { label });
     if (result === false) ctx.announce('Kayıt değişti. Tekrar deneyin.');
@@ -429,13 +474,32 @@ const openOptions = (withKeys = false) => import('./calendar-options.js?v=28')
 
 function shortcut(event) {
   if (event.defaultPrevented || feed.hidden || ctx.homeHidden() || !ctx.ready() || document.querySelector('dialog[open]')) return;
-  if (event.target.closest?.('input, textarea, select, [contenteditable]') || event.ctrlKey || event.metaKey) return;
+  if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (event.ctrlKey || event.metaKey) {
+    const name = event.key.toLocaleLowerCase('en');
+    const segment = segmentOf(event.target);
+    if (event.altKey || event.shiftKey || event.repeat) return;
+    if (name === 'c' && segment && !segment.item.reminder && getSelection().isCollapsed) {
+      clip = segment.item;
+      ctx.announce('Kopyalandı. Yapıştırmak için gün seçin.');
+    } else if (name === 'v' && clip) paste(event.target);
+    else return;
+    event.preventDefault();
+    return;
+  }
   if (event.altKey) {
     const segment = segmentOf(event.target);
     if (!segment || !event.key.startsWith('Arrow')) return;
     event.preventDefault();
     const changes = keyChange(segment, event.key, event.shiftKey);
     if (changes) apply(segment.item, changes);
+    return;
+  }
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    const segment = segmentOf(event.target);
+    if (!segment || event.repeat) return;
+    event.preventDefault();
+    removeItem(segment.item);
     return;
   }
   const key = event.key.toLocaleLowerCase('tr');
@@ -495,12 +559,23 @@ export function init(context) {
     if (month) setView('month', ctx.day().startsWith(month) ? ctx.day() : month + '-01');
   });
   grid.addEventListener('click', event => {
-    const cell = event.target.closest('[data-day]');
+    // Çok günlü çubuk ilk günün hücresindedir; dokunulan gün yerinden bulunur.
+    const cell = (event.detail && days.cellAt(event.clientX, event.clientY)) || event.target.closest('[data-day]');
     if (cell) selectDay(cell.dataset.day);
   });
-  drags = [
-    attachDrag(week, { scroller: scrollerOf, change: apply, create, settled: () => { if (dirty) draw(); } }),
-    attachDrag(timeline, { scroller: () => feed, change: apply, create, settled: () => { if (dirty) draw(); } }),
+  const redraw = () => { if (dirty) draw(); };
+  const days = attachDayDrag(grid, {
+    cells: '.calendar-cell', name: 'day', change: apply, create: createDays, settled: redraw,
+    itemOf: target => (wide.matches ? named.get(target.closest('.cell-name')) ?? null : undefined),
+  });
+  const strip = attachDayDrag(week, {
+    cells: '.tg-cell', name: 'newDay', change: apply, create: createDays, settled: redraw,
+    // Çubuğun gövdesini saatlik ızgaraya da taşıyabilen drag.js sürükler; burada yalnız boş gün ve çubuğun ucu.
+    itemOf: target => (target.closest('.day-grip') ? segmentOf(target.closest('.tg-bar'))?.item : target.closest('.tg-cell') ? null : undefined),
+  });
+  drags = [days, strip,
+    attachDrag(week, { scroller: scrollerOf, change: apply, create, settled: redraw }),
+    attachDrag(timeline, { scroller: () => feed, change: apply, create, settled: redraw }),
   ];
   attachSwipe(grid, move);
   attachSwipe(week, move);
