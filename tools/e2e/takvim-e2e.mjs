@@ -1097,10 +1097,14 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
   };
   await withTab(opts, async a => {
     await a.openApp();
-    await a.tap('#menu-toggle');
-    await click(a, '#sync-connect');
-    await a.until(status + "?.includes('Kurulum bekliyor')");
-    t.eq(traffic.length, 0, 'istemci kimliği yokken GIS ve Drive isteği yok');
+    // Gerçek istemci kimliği yazılınca bu durum artık oluşmaz; kimlik boşken sınanır.
+    const source = await readFile(new URL('../../js/sync.js', import.meta.url), 'utf8');
+    if (source.includes("GOOGLE_CLIENT_ID = ''")) {
+      await a.tap('#menu-toggle');
+      await click(a, '#sync-connect');
+      await a.until(status + "?.includes('Kurulum bekliyor')");
+      t.eq(traffic.length, 0, 'istemci kimliği yokken GIS ve Drive isteği yok');
+    }
     await a.seed({ notes: [], groups: [], routines: mainSeed().routines, checks: [] });
     const directory = await mkdtemp(path.join(scratch, 'backup-'));
     try {

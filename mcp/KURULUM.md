@@ -19,19 +19,41 @@ Kurulum bir kez yapılır. Girişleri, izinleri ve gizli anahtarları yalnız se
 3. **Yetkili JavaScript kaynakları**: `https://huseyintanriver409-lab.github.io`
 4. **Yetkili yönlendirme URI'leri**: `https://huseyintanriver409-lab.github.io/notita/baglayici.html`
 5. **Oluştur**'a bas. İki değer çıkar:
-   - **İstemci kimliği** (`….apps.googleusercontent.com`): gizli değil, Claude'a sohbette ver.
+   - **İstemci kimliği** (`….apps.googleusercontent.com`): gizli değil, 2. adımda kullanılır.
    - **İstemci gizli anahtarı**: yalnız 3. adımda terminale yapıştırılır. Pencereyi o ana kadar açık tut.
 6. https://console.cloud.google.com/auth/audience?project=spor-defteri-513413 sayfasında yayın durumuna bak. **Test** yazıyorsa **Uygulamayı yayınla**'ya bas; yoksa Google izni 7 günde bir düşer.
 
 Proje ortak olduğu için Google'ın izin ekranında ad olarak "Spor Defteri" yazabilir.
 
-## 2. Kimliği koda yazma ve yayın (Claude, senin onayınla)
+## 2. Kimliği yazma ve yayınlama (sen)
 
-İstemci kimliği iki yere aynı biçimde yazılır: `js/sync.js` (`GOOGLE_CLIENT_ID`) ve `mcp/wrangler.jsonc` (`GOOGLE_CLIENT_ID`). Uygulama sürümü artırılır (`?v=`, `sw.js`, `mcp/src` içindeki `?v=`), testler çalışır ve GitHub Pages'e gönderilir. `baglayici.html` yayında olmadan giriş tamamlanmaz.
+Notita klasöründe, sondaki örnek kimliğin yerine 1. adımdaki **istemci kimliğini** koyup çalıştır. Komut kimliği uygulamaya ve sunucuya yazar, uygulama sürümünü artırır:
+
+```powershell
+node tools/google-istemcisi.mjs KIMLIK.apps.googleusercontent.com
+```
+
+```powershell
+git commit -am "Google istemci kimliği"
+```
+
+Sonra yayınla (GitHub Pages birkaç dakikada güncellenir):
+
+```powershell
+git push
+```
+
+`baglayici.html` yayında olmadan Claude girişi tamamlanmaz. İstersen kimliği Claude'a ver; bu adımı o yapar, yayınlamadan önce onayını alır.
 
 ## 3. Cloudflare (sen)
 
-2. adım bittikten sonra, bu klasörde:
+2. adım bittikten sonra `mcp` klasörüne geç:
+
+```powershell
+cd C:\Users\Hüseyin\Documents\Notita\mcp
+```
+
+Cloudflare'e giriş yap:
 
 ```powershell
 npx.cmd wrangler login
