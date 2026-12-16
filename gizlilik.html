@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Notita'nın verileri nerede sakladığı ve Google izinlerini ne için kullandığı.">
+  <title>Gizlilik · Notita</title>
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <style>
+    :root { --background: #EDE3D0; --text: #030303; --muted: #6b6458; --accent: #0C19FB; --border: #C3B9A8; }
+    @media (prefers-color-scheme: dark) { :root { --background: #111413; --text: #ecede8; --muted: #9aa39e; --accent: #929bff; --border: #2a302d; } }
+    body { margin: 0; background: var(--background); color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 42rem; margin: 0 auto; padding: 32px 16px 64px; overflow-wrap: anywhere; }
+    h1, h2 { font-family: Georgia, serif; font-weight: 400; line-height: 1.2; }
+    h1 { font-size: 2.2rem; margin: .4em 0 .2em; }
+    h2 { font-size: 1.4rem; margin: 1.8em 0 .4em; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); }
+    hr { border: 0; border-top: 1px solid var(--border); margin: 40px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <a href="./">Notita</a>
+  <h1>Gizlilik</h1>
+  <p class="muted">Son güncelleme: 16 Aralık 2026 · <a href="#english">English</a></p>
+  <p>Notita kişisel bir not, takvim ve kütüphane uygulamasıdır. Verilerin kendi cihazında durur. Geliştirici verilerini görmez ve toplamaz. Reklam, analiz ya da izleme yoktur.</p>
+
+  <h2>Cihazındaki veriler</h2>
+  <p>Notların, grupların, rutinlerin ve kütüphanen tarayıcının yerel deposunda tutulur. Tarayıcı verilerini temizlersen bu kopya silinir. ••• menüsünden istediğin zaman yedek alabilirsin.</p>
+
+  <h2>Google Drive (isteğe bağlı)</h2>
+  <p>Eşitlemeyi açarsan kayıtlarının bir kopyası kendi Google Drive'ındaki gizli uygulama klasörüne yazılır (<code>drive.appdata</code> izni). Notita Drive'daki diğer dosyalarını göremez, okuyamaz, değiştiremez.</p>
+
+  <h2>Claude bağlayıcısı (isteğe bağlı)</h2>
+  <p>Notita'yı Claude'a bağlarsan bağlantı <code>notita-mcp.spor-defteri.workers.dev</code> adresindeki küçük bir sunucudan (Cloudflare Workers) geçer. Sunucu girişte e-posta adresini (seni tanımak için) ve Drive uygulama klasörü iznini ister. Yalnız izinli hesaplar bağlanabilir.</p>
+  <p>Sunucu e-posta adresini ve Google'ın verdiği yenileme anahtarını şifreli saklar. Bunları yalnız Claude bir Notita aracını çağırdığında kullanır. Notlarını saklamaz: her çağrıda Drive'dan okur, istenen kısmı Claude'a verir. Sen istediğinde Claude kayıt ekleyebilir, değiştirebilir ve silebilir. Claude'a giden bilgiler Claude'un kendi gizlilik koşullarına tabidir.</p>
+  <p>Bağlantı 90 gün kullanılmazsa geçersiz olur. Claude'daki bağlayıcıyı kaldırarak bağlantıyı istediğin zaman kesebilirsin. Sunucu yalnız teknik hata satırlarını günlüğe yazar; not içeriği, e-posta ve anahtar günlüğe yazılmaz.</p>
+
+  <h2>Kapak görselleri</h2>
+  <p>Kütüphanedeki eserlerin kapakları için yalnız eser adı AniList, TVmaze, Wikipedia ve Open Library'ye sorulur; görseller bu servislerin sunucularından yüklenir. Yazı tipleri Google Fonts'tan gelir.</p>
+
+  <h2>Google verilerinin sınırlı kullanımı</h2>
+  <p>Notita'nın Google API'lerinden aldığı bilgileri kullanması ve aktarması, Sınırlı Kullanım koşulları dahil <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Hizmetleri Kullanıcı Verileri Politikası</a>'na uyar. Bu veriler yalnız yukarıdaki özellikler için kullanılır; satılmaz, reklamda ya da yapay zekâ eğitiminde kullanılmaz, senin bağladığın Claude dışında kimseye aktarılmaz.</p>
+
+  <h2>Silme ve izinleri geri alma</h2>
+  <ul>
+    <li>Cihaz: tarayıcıda Notita'nın site verilerini temizle.</li>
+    <li>Drive kopyası: Google Drive → Ayarlar → Uygulamaları yönet → Notita → gizli uygulama verilerini sil.</li>
+    <li>İzinler: <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> sayfasından erişimi kaldır. Bu, Claude bağlayıcısını da durdurur.</li>
+  </ul>
+  <p>Sorular için: <a href="https://github.com/huseyintanriver409-lab/notita/issues">github.com/huseyintanriver409-lab/notita/issues</a></p>
+
+  <hr>
+  <section id="english" lang="en">
+    <h1>Privacy</h1>
+    <p>Notita is a personal notes, calendar and library app. Your data stays on your device. The developer does not see or collect it. There are no ads, analytics or tracking.</p>
+    <p><b>Google Drive (optional).</b> If you turn on sync, a copy of your records is stored in the hidden app folder of your own Google Drive (<code>drive.appdata</code>). Notita cannot see any other Drive file.</p>
+    <p><b>Claude connector (optional).</b> The connector runs on Cloudflare Workers and asks for your email address and the same Drive app folder permission. It stores your email address and Google refresh token encrypted, and uses them only when Claude calls a Notita tool. At your request Claude can add, change and delete records. The connector does not store your notes, and the connection expires after 90 days without use. What is sent to Claude is subject to Claude's own privacy terms.</p>
+    <p><b>Covers and fonts.</b> Only work titles are sent to AniList, TVmaze, Wikipedia and Open Library to find cover images. Fonts come from Google Fonts.</p>
+    <p>Notita's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. The data is never sold or used for advertising or AI training. You can revoke access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Notita ↔ Claude bağlantısı: plan
 
-Taslak, 2026-12-14. Onaylanmadan kod yazılmaz.
+**Durum (2026-12-16):** 1. ve 2. aşamanın kodu yazıldı ve denetlendi. Gerçek Google ve Cloudflare ile denenmedi. Kalan adımlar: [mcp/KURULUM.md](../mcp/KURULUM.md).
 
 ## Amaç
 
@@ -84,7 +84,7 @@ Spor Defteri'nin `mcp/` sunucusu örnek alınır: Cloudflare Worker, `@cloudflar
 | `ekle` | Not, link, tarif, film, anime ya da kitap ekler (grup, tarih, saat, hatırlatıcı, puan, eleştiri) |
 | `guncelle` | Alanları değiştirir; puan, İzlendi, grup, etkinlik saati vb. |
 | `sil` | Siler, silme izi bırakır |
-| `gruplar` | Grupları listeler, ekler, renk ya da ad değiştirir |
+| `grup_kaydet` | Grup ekler, renk ya da ad değiştirir (liste `ozet`'te) |
 | `rutin_tikle` | Bir günün rutin tikini koyar ya da kaldırır |
 
 - Her yazma işlemi Drive'daki dosyayı okur, birleştirir ve geri yazar. 1. aşamadaki birleştirme kodu iki tarafta da aynı (`model.js`'ten paylaşılır).
@@ -92,6 +92,8 @@ Spor Defteri'nin `mcp/` sunucusu örnek alınır: Cloudflare Worker, `@cloudflar
 - Google'ın dönüş sayfası GitHub Pages'te `baglayici.html` olur (Spor Defteri'ndeki gibi). Gizlilik sayfası da eklenir; Google bunu istiyor.
 
 ## Senin yapacakların (bir kez, yaklaşık 15–20 dakika)
+
+Güncel ve ayrıntılı sıra: [mcp/KURULUM.md](../mcp/KURULUM.md).
 
 1. **Google Cloud:** Spor Defteri projesinde (`spor-defteri-513413`) yeni bir **Notita web** OAuth istemcisi aç.
    Kaynak olarak `https://huseyintanriver409-lab.github.io` ekle. Yönlendirme adresini ben söyleyeceğim. İstemci gizli anahtarını kopyala.
@@ -118,7 +120,7 @@ Parolalara, anahtarlara ve izin ekranlarına ben dokunmam; adımları tek tek ya
 | 1c. Denetim | elestirmen (Sonnet) | Veri kaybı yolu yok |
 | — Senin adımın: Google istemcisi | arch | İstemci kimliği elimde |
 | 1d. Gerçek Drive ile deneme | arch + ben | Telefon ve bilgisayar aynı veriyi görür |
-| 2a. MCP sunucusu ve araçlar | Codex | Worker birim testleri; araçlar sahte Drive'da doğru yazar |
+| 2a. MCP sunucusu ve araçlar | Claude (Codex limiti doluydu) | Worker birim testleri; araçlar sahte Drive'da doğru yazar |
 | 2b. Denetim | elestirmen | Güvenlik: yalnız izinli e-posta, anahtarlar depoda değil |
 | — Senin adımın: Cloudflare ve Claude | arch | Claude'dan "ozet" çalışır |
 | 2c. Uçtan uca | arch + ben | Telefondaki Claude'dan eklenen not, Notita açılınca görünür |

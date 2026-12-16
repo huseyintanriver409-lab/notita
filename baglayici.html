@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Notita bağlayıcısı</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 0 16px; text-align: center; font: 16px/1.5 system-ui, sans-serif; background: #EDE3D0; color: #030303; }
+    a { color: #0C19FB; }
+    @media (prefers-color-scheme: dark) { body { background: #111413; color: #ecede8; } a { color: #929bff; } }
+  </style>
+</head>
+<body>
+  <p id="message">Claude bağlantısına dönülüyor…</p>
+  <script>
+    // Google girişi buraya döner; kod ve durum olduğu gibi bağlayıcı sunucusuna iletilir. Sayfa hiçbir şey saklamaz.
+    var query = location.search;
+    if (/[?&](code|error)=/.test(query)) location.replace('https://notita-mcp.spor-defteri.workers.dev/callback' + query);
+    else document.getElementById('message').innerHTML = 'Bu sayfa yalnız Claude bağlantısı içindir. <a href="./">Notita</a>';
+  </script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+// Notita Claude bağlayıcısı (Cloudflare Worker). Kurulum: KURULUM.md
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "notita-mcp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  // Claude'a verilen erişim anahtarları, şifreli. Kimliğini ilk yüklemede wrangler oluşturur.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  "vars": {
+    // Gizli değil; js/sync.js içindeki GOOGLE_CLIENT_ID ile AYNI olmalı (Drive'ın gizli klasörü istemciye bağlı).
+    "GOOGLE_CLIENT_ID": "",
+    // "bugün" bu saat dilimine göre
+    "TIME_ZONE": "Europe/Istanbul",
+    // Google girişi GitHub Pages'teki bu sayfaya döner; sayfa kodu bu sunucunun /callback'ine iletir.
+    "GOOGLE_REDIRECT_URI": "https://huseyintanriver409-lab.github.io/notita/baglayici.html"
+  },
+  // Gizli değerler depoda durmaz: GOOGLE_CLIENT_SECRET ve ALLOWED_EMAILS (virgülle ayrılır; boşsa kimse bağlanamaz).
+  // Yalnız hata satırları kaydedilir; istek adresleri (girişte tek kullanımlık kod taşır) kaydedilmez.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
