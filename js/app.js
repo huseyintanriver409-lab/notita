@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=28';
-import { kindManagerButton } from './ui.js?v=28';
-import * as db from './db.js?v=28';
+import { setKinds, libraryKinds } from './kinds.js?v=29';
+import { kindManagerButton } from './ui.js?v=29';
+import * as db from './db.js?v=29';
 import {
   dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=28';
+} from './model.js?v=29';
 import {
   cloneIcon, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=28';
+} from './ui.js?v=29';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -97,14 +97,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=28'),
-  routines: () => import('./routines.js?v=28'),
-  backup: () => import('./backup.js?v=28'),
-  editor: () => import('./editor.js?v=28'),
-  sync: () => import('./sync.js?v=28'),
-  inbox: () => import('./inbox.js?v=28'),
+  calendar: () => import('./calendar.js?v=29'),
+  routines: () => import('./routines.js?v=29'),
+  backup: () => import('./backup.js?v=29'),
+  editor: () => import('./editor.js?v=29'),
+  sync: () => import('./sync.js?v=29'),
+  inbox: () => import('./inbox.js?v=29'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=28', routines: './css/routines.css?v=28', inbox: './css/inbox.css?v=28' };
+const styleFiles = { calendar: './css/calendar.css?v=29', routines: './css/routines.css?v=29', inbox: './css/inbox.css?v=29' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -396,7 +396,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=28').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=29').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -534,7 +534,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect) {
   try {
-    const manager = await import('./kinds-dialog.js?v=28');
+    const manager = await import('./kinds-dialog.js?v=29');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();

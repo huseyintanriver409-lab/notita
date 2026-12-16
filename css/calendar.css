@@ -114,7 +114,8 @@
 .tg[data-days="7"] .timeline-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; font-size: .72rem; line-height: 1.15; }
 .tg[data-days="7"] .short .timeline-title { display: block; white-space: nowrap; overflow-wrap: normal; text-overflow: clip; }
 @media (max-width: 899px) {
-  .tg[data-days="7"] { --gutter-w: 34px; }
+  .tg[data-days="7"] { --gutter-w: 36px; }
+  .tg[data-days="7"] .tg-hours span { right: 4px; font-size: .64rem; }
   .tg[data-days="7"] .timeline-time { display: none; }
   .tg[data-days="7"] .drag-ghost .timeline-time { display: block; font-size: .66rem; }
   .tg[data-days="7"] .timeline-block { padding: 3px 3px 3px 4px; border-radius: 6px; }

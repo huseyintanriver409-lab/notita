@@ -1,4 +1,4 @@
-import { addDays, isValidDateKey, todayKey as localToday } from './dates.js?v=28';
+import { addDays, isValidDateKey, todayKey as localToday } from './dates.js?v=29';
 
 const months = 'ocak şubat mart nisan mayıs haziran temmuz ağustos eylül ekim kasım aralık'.split(' ');
 const weekdays = 'pazar pazartesi salı çarşamba perşembe cuma cumartesi'.split(' ');

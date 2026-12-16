@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=28';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=28';
+import { icon } from './icons.js?v=29';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=29';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=28';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=29';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -197,7 +197,7 @@ function notebookCard(note) {
   if (note.score) caption.append(scoreBadge(note.score));
   button.append(book, caption);
   row.append(button, status);
-  import('./covers.js?v=28').then(({ observeCover }) => {
+  import('./covers.js?v=29').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, (image, foundYear) => {
       if (foundYear) year.textContent = foundYear;

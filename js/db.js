@@ -1,5 +1,5 @@
-import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=28';
-import { completeReminder, reminderAt } from './recurrence.js?v=28';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=29';
+import { completeReminder, reminderAt } from './recurrence.js?v=29';
 
 let connection;
 

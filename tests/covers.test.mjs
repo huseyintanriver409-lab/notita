@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverQueries, matchCover, matchManga, parseAniList, parseOpenLibrary, parseTVMaze, parseWikipedia } from '../js/covers.js?v=28';
-import { archivesEqual, mergeArchives, normalizeCover } from '../js/model.js?v=28';
-import { validateImport } from '../js/backup.js?v=28';
+import { coverQueries, matchCover, matchManga, parseAniList, parseOpenLibrary, parseTVMaze, parseWikipedia } from '../js/covers.js?v=29';
+import { archivesEqual, mergeArchives, normalizeCover } from '../js/model.js?v=29';
+import { validateImport } from '../js/backup.js?v=29';
 
 const al = 'https://s4.anilist.co/a.jpg';
 const wiki = (id, title, description, extra = {}) => ({ [id]: { index: id, title, description,
