@@ -170,8 +170,38 @@ kbd { font: 600 .8rem var(--sans); }
   #calendar-views button[aria-pressed="false"]:hover, .tg-day:hover, .year-month:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 }
 
+/* Ay görünümü: hücrede kayıtların adları. Gün sayfasındaki küçük ay noktaları gösterir. */
+[data-view="month"] #calendar-grid { border-top: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
+.calendar-cell { --pad: 2px; }
+[data-view="month"] .calendar-cell { align-content: start; justify-items: start; min-height: 92px; padding: var(--pad); border: 0; border-bottom: 1px solid var(--border); border-inline-end: 1px solid var(--border); border-radius: 0; }
+[data-view="month"] .calendar-cell[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.cell-names { display: grid; gap: 2px; width: 100%; min-width: 0; }
+.cell-name, .cell-holiday, .cell-more { overflow: hidden; padding: 1px 2px; border-radius: 4px; font-size: .64rem; line-height: 1.35; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.cell-name { position: relative; max-width: 100%; border-inline-start: 2px solid var(--group-color, var(--accent)); color: var(--text); cursor: grab; }
+.cell-name.all-day { background: color-mix(in srgb, var(--group-color, var(--accent)) 16%, var(--background)); }
+.cell-holiday { color: var(--danger); }
+.cell-more { color: var(--muted); }
+.cell-name > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.cell-name.gap { visibility: hidden; border: 0; }
+.cell-name.gap::before { content: "\00a0"; }
+/* Çubuk, iç boşluk ve çizgiyle birlikte gün sayısı kadar hücrenin üstünden uzanır. */
+.cell-name.all-day { z-index: 1; max-width: none; width: calc(var(--span) * (100% + 2 * var(--pad) + 1px) - 2 * var(--pad) - 1px); }
+.cell-name.before { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-style: dotted; }
+.cell-name.after { border-start-end-radius: 0; border-end-end-radius: 0; }
+.calendar-cell.drop { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+@media (max-width: 899px) {
+  /* Telefonda ay, ekranın kalan boyunu doldurur; ad yeri için kenar boşluğu daralır. */
+  #calendar[data-view="month"] { display: flex; flex-direction: column; }
+  [data-view="month"] #calendar-month-view:not([hidden]) { display: flex; flex: 1 0 auto; margin-inline: calc(var(--right) * -.6) calc(var(--left) * -.6); }
+  [data-view="month"] .month-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  [data-view="month"] #calendar-grid { flex: 1; grid-auto-rows: minmax(92px, 1fr); }
+  [data-view="month"] .cell-number { width: 24px; height: 24px; justify-self: center; font-size: .82rem; }
+  [data-view="month"] .cell-name { text-overflow: clip; }
+  [data-view="month"] .cell-name > span { text-overflow: clip; }
+  .cell-time { display: none; }
+}
+
 /* Geniş ekran: hafta, ay ve yıl sayfanın genişliğini kullanır. */
-.cell-names { display: none; }
 @media (min-width: 900px) {
   #calendar:is([data-view="week"], [data-view="month"], [data-view="year"]) { align-self: center; width: min(100vw, 1160px); }
   [data-tab="calendar"]:has(#calendar:is([data-view="week"], [data-view="month"], [data-view="year"])) > .home-header { right: calc((640px - min(100vw, 1160px)) / 2); }
@@ -181,26 +211,11 @@ kbd { font: 600 .8rem var(--sans); }
   .tg[data-days="7"] .timeline-title { font-size: .8rem; }
   #calendar-month-view:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; margin-top: 6px; }
   #calendar-day { margin-top: 0; padding: 10px 0 0 24px; border-top: 0; border-inline-start: 1px solid var(--border); }
-  .week-labels { text-align: start; padding-inline-start: 8px; }
-  #calendar-grid { border-top: 1px solid var(--border); border-inline-start: 1px solid var(--border); }
-  .calendar-cell { align-content: start; justify-items: start; min-height: 104px; padding: 4px; border: 0; border-bottom: 1px solid var(--border); border-inline-end: 1px solid var(--border); border-radius: 0; }
-  .calendar-cell[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 5%, transparent); }
-  .calendar-cell .cell-dots { display: none; }
-  .cell-names { display: grid; gap: 2px; width: 100%; min-width: 0; }
-  .cell-name, .cell-holiday, .cell-more { overflow: hidden; padding: 1px 5px; border-radius: 4px; font-size: .72rem; line-height: 1.35; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
-  .cell-name { border-inline-start: 3px solid var(--group-color, var(--accent)); color: var(--text); }
-  .cell-name.all-day { background: color-mix(in srgb, var(--group-color, var(--accent)) 16%, var(--background)); }
-  .cell-holiday { color: var(--danger); }
-  .cell-more { color: var(--muted); }
-  .cell-name { position: relative; max-width: 100%; cursor: grab; }
-  .cell-name > span { display: block; overflow: hidden; text-overflow: ellipsis; }
-  .cell-name.gap { visibility: hidden; border: 0; }
-  .cell-name.gap::before { content: "\00a0"; }
-  /* Hücre iç boşluğu ve çizgisi 9 px: çubuk gün sayısı kadar hücrenin üstünden uzanır. */
-  .cell-name.all-day { z-index: 1; max-width: none; width: calc(var(--span) * (100% + 9px) - 9px); }
-  .cell-name.before { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start-style: dotted; }
-  .cell-name.after { border-start-end-radius: 0; border-end-end-radius: 0; }
-  .calendar-cell.drop { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .calendar-cell { --pad: 4px; }
+  [data-view="month"] .week-labels { text-align: start; padding-inline-start: 8px; }
+  [data-view="month"] .calendar-cell { min-height: 104px; }
+  .cell-name, .cell-holiday, .cell-more { padding-inline: 5px; font-size: .72rem; }
+  .cell-name { border-inline-start-width: 3px; }
   .year-grid { grid-template-columns: repeat(4, 1fr); gap: 22px 30px; }
 }
 

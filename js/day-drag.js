@@ -1,5 +1,5 @@
-import { addDays } from './model.js?v=30';
-import { daysBetween } from './calendar-data.js?v=30';
+import { addDays } from './model.js?v=31';
+import { daysBetween } from './calendar-data.js?v=31';
 
 const HOLD = 350;
 

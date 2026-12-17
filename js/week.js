@@ -1,7 +1,7 @@
-import { addDays } from './model.js?v=30';
-import { repeatText } from './recurrence.js?v=30';
-import { clock, layoutBars, minutes, spanFields, weekday, weekNumber } from './calendar-data.js?v=30';
-import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=30';
+import { addDays } from './model.js?v=31';
+import { repeatText } from './recurrence.js?v=31';
+import { clock, layoutBars, minutes, spanFields, weekday, weekNumber } from './calendar-data.js?v=31';
+import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=31';
 
 export const HOUR = 56;                 // bir saatin piksel yüksekliği
 const LANES = 3;                        // kapalıyken görünen tüm gün satırı

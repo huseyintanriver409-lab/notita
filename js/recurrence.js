@@ -1,4 +1,4 @@
-import { addDays, isValidDateKey, todayKey } from './dates.js?v=30';
+import { addDays, isValidDateKey, todayKey } from './dates.js?v=31';
 
 const DAY = 86400000;
 const LAST = '9999-12-31';

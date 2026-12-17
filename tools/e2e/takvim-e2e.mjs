@@ -1213,7 +1213,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=30');
+      const { icon } = await import('/js/icons.js?v=31');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#feed .card-icon svg'));
@@ -1393,7 +1393,7 @@ const openCalendar = async (tab, data, prefs) => {
   await tab.openApp();
   await tab.tap(S.calTab);
   await tab.until(`!document.getElementById('calendar').hidden && !!document.getElementById('calendar').dataset.view`);
-  if (prefs?.view) await view(tab, prefs.view); // Telefon boyutunda açılış hep Ay
+  if (prefs?.view) await view(tab, prefs.view); // Telefon boyutunda açılış hep Gün
 };
 const view = async (tab, id) => { await tab.ev(`document.querySelector('[data-view="${id}"]').click()`); await tab.settle(40); };
 const size = (tab, width, height = 812, mobile = true) => tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
@@ -1428,7 +1428,7 @@ const rowOf = async (tab, id) => noteById(await tab.dump(), id);
 await scenario(13, 'Takvim görünümleri: Hafta, 3 Gün, Gün, Program, Yıl', async t => {
   await withTab({ origin }, async tab => {
     await openCalendar(tab, weekSeed());
-    t.eq(await tab.ev(`document.getElementById('calendar').dataset.view`), 'month', 'ilk açılış Ay');
+    t.eq(await tab.ev(`document.getElementById('calendar').dataset.view`), 'day', 'telefonda ilk açılış Gün');
     await view(tab, 'week');
     t.eq(await tab.ev(`[...document.querySelectorAll('.tg-day')].map(d => d.dataset.openDay)`), ['07', '08', '09', '10', '11', '12', '13'].map(d => '2026-12-' + d), 'hafta Pazartesi başlar');
     t.eq(await tab.ev(`document.querySelector('.tg-day[aria-current]').dataset.openDay`), today, 'bugün işaretli');
@@ -1458,14 +1458,33 @@ await scenario(13, 'Takvim görünümleri: Hafta, 3 Gün, Gün, Program, Yıl', 
     await tab.tap('#calendar-today');
     t.eq(await tab.ev(`document.querySelector('.tg-day').dataset.openDay`), '2026-12-07', 'bu haftaya döner');
     await tab.tap('.tg-day[data-open-day="2026-12-08"]');
-    t.eq(await tab.ev(`[document.getElementById('calendar').dataset.view, document.querySelector('[data-view="day"]').getAttribute('aria-pressed'), document.querySelectorAll('#calendar-week-view .tg-col').length]`), ['week', 'true', 1], 'başlığa dokununca gün');
+    const page = `[document.querySelector('#calendar-views [aria-pressed="true"]').dataset.view, document.getElementById('calendar-week-view').hidden, document.querySelector('#calendar-grid [aria-pressed="true"]')?.dataset.day, document.getElementById('calendar-day').hidden, document.querySelectorAll('.cell-dots').length, document.querySelectorAll('.cell-names').length]`;
+    t.eq(await tab.ev(page), ['day', true, '2026-12-08', false, 42, 0], 'başlığa dokununca Gün: küçük ay ve çizelge');
+    t.eq(await tab.ev(`document.querySelector('#calendar-date .date-number').textContent`), '8', 'çizelge dokunulan günün');
     await tab.shot('13-gun-390.png');
+    // Telefonda Ay: adlar görünür, gün çizelgesi yoktur; güne dokununca Gün sayfası açılır
+    await view(tab, 'month');
+    t.eq(await tab.ev(page), ['month', true, '2026-12-08', true, 0, 42], 'telefonda adlı ay');
+    t.ok(await tab.ev(`[...document.querySelectorAll('.cell-name')].some(n => n.textContent.includes('Diş hekimi'))`), 'ayda etkinlik adı');
+    for (const width of [320, 390]) { await size(tab, width); t.eq(await overflow(tab), { page: false, bad: [] }, 'adlı ay taşma ' + width); }
+    await tab.shot('13-ay-390.png');
+    await tab.tap('#calendar-grid [data-day="2026-12-11"] .cell-number');
+    t.eq(await tab.ev(page), ['day', true, '2026-12-11', false, 42, 0], 'aydan güne');
+    await tab.tap('#calendar-next');
+    t.eq(await monthLabel(tab), 'Ocak 2027', 'Gün sayfasında ok bir ay ilerler');
+    await tab.setValue('#calendar-goto', '2026-12-08');
+    // Geniş ekranda Gün saatlik ızgaradır
+    await size(tab, 1280, 860, false);
+    await tab.settle(80);
+    t.eq(await tab.ev(`[document.getElementById('calendar').dataset.view, document.querySelectorAll('#calendar-week-view .tg-col').length]`), ['week', 1], 'geniş ekranda Gün');
+    await size(tab, 390, 844);
+    await tab.settle(80);
     await view(tab, 'days3');
     t.eq(await tab.count('#calendar-week-view .tg-col'), 3, '3 gün');
     await tab.tap('#calendar-next');
     t.eq(await tab.ev(`document.querySelector('.tg-day').dataset.openDay`), '2026-12-11', 'üç gün ileri');
     await tab.shot('13-uc-gun-390.png');
-    // Kayıttan dönünce yer korunur; telefonda açılış Ay, geniş ekranda son görünüm
+    // Kayıttan dönünce yer korunur; telefonda açılış Gün, geniş ekranda son görünüm
     await tab.ev(`document.querySelector('.tg-scroll').scrollTop = 700`);
     await tab.settle(60);
     await tab.ev(`document.querySelector('${block('wBugun')}').click()`);
@@ -1476,7 +1495,7 @@ await scenario(13, 'Takvim görünümleri: Hafta, 3 Gün, Gün, Program, Yıl', 
     await tab.openApp();
     await tab.tap(S.calTab);
     const opened = `document.getElementById('calendar').dataset.view + ' ' + !document.getElementById('calendar-month-view').hidden`;
-    await tab.until(`(${opened}) === 'month true'`, 5000, 'telefonda açılış Ay');
+    await tab.until(`(${opened}) === 'day true'`, 5000, 'telefonda açılış Gün');
     t.eq(await tab.ev(`document.querySelector('#calendar-grid [aria-pressed="true"]').dataset.day`), today, 'açılışta bugün seçili');
     await size(tab, 1280, 860, false);
     await view(tab, 'days3');

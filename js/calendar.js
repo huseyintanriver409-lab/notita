@@ -1,13 +1,13 @@
-import { addDays, isValidDateKey, todayKey } from './model.js?v=30';
-import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=30';
-import { attachDayDrag } from './day-drag.js?v=30';
-import { attachDrag } from './drag.js?v=30';
-import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=30';
+import { addDays, isValidDateKey, todayKey } from './model.js?v=31';
+import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=31';
+import { attachDayDrag } from './day-drag.js?v=31';
+import { attachDrag } from './drag.js?v=31';
+import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=31';
 import {
   attachWeek, HOUR, keyChange, layoutColumns, pauseNow, renderWeek, restoreWeek, scrollerOf, scrollToNow, segmentOf, showDraft, timeBlock, toggleAllDay,
-} from './week.js?v=30';
-import { change, copy } from './change.js?v=30';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=30';
+} from './week.js?v=31';
+import { change, copy } from './change.js?v=31';
+import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=31';
 
 export { layoutColumns };
 
@@ -57,6 +57,12 @@ const markup = `
 <button id="calendar-today" type="button" hidden>Bugün</button>`;
 
 const byId = (id) => document.getElementById(id);
+// Telefonda Gün, küçük ay ile seçili günün çizelgesidir; Ay ise adları gösteren tam aydır.
+// Geniş ekranda Gün saatlik ızgara, Ay iki parçanın yan yana hâlidir.
+const isCompactDay = (view = prefs.view) => view === 'day' && !wide.matches;
+const isHours = (view = prefs.view) => view in spans && !isCompactDay(view);
+const isMonth = (view = prefs.view) => view === 'month' || isCompactDay(view);
+const hasDayPanel = () => isCompactDay() || (wide.matches && prefs.view === 'month');
 let wide;
 let ctx;
 let feed;
@@ -107,7 +113,7 @@ function rangeOf(from, to) {
 function drawNowLine(first) {
   timeline.querySelector('.timeline-now')?.remove();
   clearTimeout(nowTimer);
-  if (selectedDay !== ctx.day() || feed.hidden || prefs.view !== 'month') return;
+  if (selectedDay !== ctx.day() || feed.hidden || !hasDayPanel()) return;
   const now = new Date();
   const total = now.getHours() * 60 + now.getMinutes();
   const top = (total - first * 60) / 60 * HOUR;
@@ -162,7 +168,7 @@ function cellMarks(entry, groups) {
   });
 }
 
-// Geniş ekranda hücre, noktalar yerine en çok üç ad gösterir. Çok günlü kayıt tek çubuktur:
+// Ay görünümünde hücre, noktalar yerine en çok üç ad gösterir. Çok günlü kayıt tek çubuktur:
 // ilk hücrede çizilir, sonraki günlerin üstünden uzanır; o günlerde yeri boş tutulur.
 function cellNames(key, column, { rows, more }) {
   const list = rows.map(entry => {
@@ -171,7 +177,10 @@ function cellNames(key, column, { rows, more }) {
     if (bar?.item.holiday) return element('span', 'cell-holiday', bar.item.holiday.name);
     const { item } = bar ?? block;
     const row = element('span', 'cell-name');
-    row.append(element('span', '', (block ? clock(block.start) + ' ' : '') + (item.note.title || 'Başlıksız')));
+    const label = element('span');
+    if (block) label.append(element('span', 'cell-time', clock(block.start) + ' '));
+    label.append(item.note.title || 'Başlıksız');
+    row.append(label);
     groupColor(row, item.color);
     if (bar) {
       row.classList.add('all-day');
@@ -197,14 +206,9 @@ function drawCell({ key, inMonth }, range, column, rows) {
   button.setAttribute('aria-pressed', String(key === selectedDay));
   const kinds = ['events', 'reminders', 'notes', 'checks'].filter(kind => entry[kind].length);
   button.setAttribute('aria-label', [fullDate.format(dayDate(key)), ...entry.holidays.map(day => day.name), ...kinds.map(kind => contentLabels[kind])].join(', '));
-  const dots = element('span', 'cell-dots');
-  dots.append(...cellMarks(entry, ctx.groups()));
-  button.append(element('span', 'cell-number', String(Number(key.slice(-2)))), dots);
-  if (wide.matches) {
-    const names = element('span', 'cell-names');
-    names.append(...cellNames(key, column, rows));
-    button.append(names);
-  }
+  const content = element('span', rows ? 'cell-names' : 'cell-dots');
+  content.append(...(rows ? cellNames(key, column, rows) : cellMarks(entry, ctx.groups())));
+  button.append(element('span', 'cell-number', String(Number(key.slice(-2)))), content);
   return button;
 }
 
@@ -223,7 +227,7 @@ function renderMonth() {
   const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
   grid.replaceChildren(...weeks.flatMap(week => {
     const shown = week.filter(open);
-    const rows = wide.matches ? weekRows(range, shown.map(({ key }) => key)) : null;
+    const rows = prefs.view === 'month' ? weekRows(range, shown.map(({ key }) => key)) : null;
     const buttons = shown.map((cell, column) => drawCell(cell, range, column, rows?.get(cell.key)));
     if (!prefs.weekNumbers) return buttons;
     const number = weekNumber(week.find(({ key }) => weekday(key) === 4)?.key ?? week[0].key);
@@ -233,7 +237,8 @@ function renderMonth() {
     return [label, ...buttons];
   }));
   if (focused) (grid.querySelector('[aria-pressed="true"]') ?? grid.querySelector('button')).focus({ preventScroll: true });
-  renderDay(range);
+  byId('calendar-day').hidden = !hasDayPanel();
+  if (hasDayPanel()) renderDay(range);
 }
 
 function renderDay(range) {
@@ -287,14 +292,15 @@ export function draw() {
   const today = ctx.day();
   selectedDay ??= today;
   const { view } = prefs;
-  const isWeek = view in spans;
+  const isWeek = isHours();
   feed.dataset.view = isWeek ? 'week' : view;
-  byId('calendar-month-view').hidden = view !== 'month';
+  byId('calendar-month-view').hidden = !isMonth();
   byId('calendar-week-view').hidden = !isWeek;
-  byId('calendar-list-view').hidden = isWeek || view === 'month';
+  byId('calendar-list-view').hidden = isWeek || isMonth();
   for (const button of byId('calendar-views').children) button.setAttribute('aria-pressed', String(button.dataset.view === view));
-  byId('calendar-prev').setAttribute('aria-label', 'Önceki ' + stepNames[view]);
-  byId('calendar-next').setAttribute('aria-label', 'Sonraki ' + stepNames[view]);
+  const step = stepNames[isCompactDay() ? 'month' : view];
+  byId('calendar-prev').setAttribute('aria-label', 'Önceki ' + step);
+  byId('calendar-next').setAttribute('aria-label', 'Sonraki ' + step);
   const days = isWeek ? visibleDays() : null;
   byId('calendar-month').textContent = headingText(days);
   let hasToday = selectedDay === today;
@@ -305,7 +311,7 @@ export function draw() {
     if (!settled) scrollToNow(range, today);
     settled = true;
   } else pauseNow();
-  if (view === 'month') renderMonth();
+  if (isMonth()) renderMonth();
   const list = byId('calendar-list-view');
   if (view === 'agenda') renderAgenda(list, selectedDay, today, rangeOf);
   else stopAgenda();
@@ -320,7 +326,7 @@ export function draw() {
 
 export function restore() {
   if (dirty) draw();
-  if (prefs.view in spans) restoreWeek(ctx.day());
+  if (isHours()) restoreWeek(ctx.day());
   else if (selectedDay === ctx.day()) drawNowLine(Number(timeline.dataset.first));
 }
 
@@ -337,7 +343,7 @@ export function dayChanged(previous, key) {
 }
 
 export const currentDay = () => selectedDay ?? ctx.day();
-export const draft = (day, range) => { if (prefs.view in spans) showDraft(day, range); };
+export const draft = (day, range) => { if (isHours()) showDraft(day, range); };
 
 function selectDay(key) {
   if (!isValidDateKey(key)) return;
@@ -347,7 +353,7 @@ function selectDay(key) {
 }
 
 function setView(view, day = selectedDay) {
-  if (view in spans && !(prefs.view in spans)) settled = false;
+  if (isHours(view) && !isHours()) settled = false;
   const changed = view !== prefs.view;
   savePrefs({ view });
   if (changed) feed.scrollTop = 0;
@@ -358,7 +364,7 @@ function move(offset) {
   if (!selectedDay) return;
   const { view } = prefs;
   const today = ctx.day();
-  if (view in spans) {
+  if (isHours()) {
     selectedDay = addDays(selectedDay, offset * spans[view]) ?? selectedDay;
     // Haftada bugün varsa seçili gün odur; Gün ve 3 Gün kaldığı günden ilerler.
     selectDay(view === 'week' && visibleDays().includes(today) ? today : selectedDay);
@@ -377,7 +383,7 @@ function move(offset) {
 function goToday() {
   if (prefs.view === 'agenda') feed.scrollTop = 0;
   selectDay(todayKey());
-  if (prefs.view in spans) {
+  if (isHours()) {
     const days = visibleDays();
     scrollToNow(rangeOf(days[0], days.at(-1)), ctx.day());
   }
@@ -469,7 +475,7 @@ function setPrefs(changes) {
   invalidate();
 }
 
-const openOptions = (withKeys = false) => import('./calendar-options.js?v=30')
+const openOptions = (withKeys = false) => import('./calendar-options.js?v=31')
   .then(mod => mod.open(ctx, setPrefs, withKeys)).catch(() => ctx.showMessage('Seçenekler açılamadı.'));
 
 function shortcut(event) {
@@ -517,8 +523,8 @@ function shortcut(event) {
 export function init(context) {
   ctx = context;
   wide = matchMedia('(min-width: 900px)');
-  // Telefonda uygulama hep ay + gün çizelgesiyle açılır; geniş ekranda son görünüm hatırlanır (arch, 2026-12-17).
-  if (!wide.matches) savePrefs({ view: 'month' });
+  // Telefonda uygulama hep Gün sayfasıyla (ay + gün çizelgesi) açılır; geniş ekranda son görünüm hatırlanır (arch, 2026-12-17).
+  if (!wide.matches) savePrefs({ view: 'day' });
   feed = byId('calendar');
   feed.innerHTML = markup;
   setupIcons(feed);
@@ -563,12 +569,14 @@ export function init(context) {
   grid.addEventListener('click', event => {
     // Çok günlü çubuk ilk günün hücresindedir; dokunulan gün yerinden bulunur.
     const cell = (event.detail && days.cellAt(event.clientX, event.clientY)) || event.target.closest('[data-day]');
-    if (cell) selectDay(cell.dataset.day);
+    if (!cell) return;
+    if (hasDayPanel()) selectDay(cell.dataset.day);
+    else setView('day', cell.dataset.day);
   });
   const redraw = () => { if (dirty) draw(); };
   const days = attachDayDrag(grid, {
     cells: '.calendar-cell', name: 'day', change: apply, create: createDays, settled: redraw,
-    itemOf: target => (wide.matches ? named.get(target.closest('.cell-name')) ?? null : undefined),
+    itemOf: target => (prefs.view === 'month' ? named.get(target.closest('.cell-name')) ?? null : undefined),
   });
   const strip = attachDayDrag(week, {
     cells: '.tg-cell', name: 'newDay', change: apply, create: createDays, settled: redraw,
