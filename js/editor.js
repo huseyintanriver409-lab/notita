@@ -1,18 +1,18 @@
-import { builtins, libraryKinds } from './kinds.js?v=29';
-import { kindManagerButton } from './ui.js?v=29';
-import * as db from './db.js?v=29';
-import { icon } from './icons.js?v=29';
-import * as schedule from './event-fields.js?v=29';
-import { change } from './change.js?v=29';
-import { addDays } from './dates.js?v=29';
-import { nextOccurrence } from './recurrence.js?v=29';
-import { daysBetween } from './calendar-data.js?v=29';
+import { builtins, libraryKinds } from './kinds.js?v=30';
+import { kindManagerButton } from './ui.js?v=30';
+import * as db from './db.js?v=30';
+import { icon } from './icons.js?v=30';
+import * as schedule from './event-fields.js?v=30';
+import { change } from './change.js?v=30';
+import { addDays } from './dates.js?v=30';
+import { nextOccurrence } from './recurrence.js?v=30';
+import { daysBetween } from './calendar-data.js?v=30';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=29';
+} from './model.js?v=30';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=29';
+} from './ui.js?v=30';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -377,7 +377,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=29');
+      const dialog = await import('./covers-dialog.js?v=30');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

@@ -1,7 +1,7 @@
-import * as db from './db.js?v=29';
-import { nextUpdatedAt } from './model.js?v=29';
-import { splitOccurrence } from './recurrence.js?v=29';
-import { element } from './ui.js?v=29';
+import * as db from './db.js?v=30';
+import { nextUpdatedAt } from './model.js?v=30';
+import { splitOccurrence } from './recurrence.js?v=30';
+import { element } from './ui.js?v=30';
 
 let dialog;
 

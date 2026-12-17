@@ -62,7 +62,7 @@ Korunacak: 90 günlük silme izleri, `updatedAt` kuralı (`nextUpdatedAt`), `mer
 
 ## Görünümler
 
-Takvim başlığında ay adının yanında görünüm seçici: **Program · Gün · 3 Gün · Hafta · Ay · Yıl**. Seçim cihazda hatırlanır (`localStorage`), varsayılan Ay.
+Takvim başlığında ay adının yanında görünüm seçici: **Program · Gün · 3 Gün · Hafta · Ay · Yıl**. Varsayılan Ay. Telefonda (< 900 px) uygulama her açılışta Ay görünümüyle başlar (arch, 2026-12-17); geniş ekranda son seçim hatırlanır (`localStorage`).
 Telefonda (320–430 px) tek satıra sığan, dokunması kolay (en az 44 px) bir menü; "Bugün" düğmesi her görünümde.
 
 **Saatlik ızgara (Gün / 3 Gün / Hafta)**

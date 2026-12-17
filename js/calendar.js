@@ -1,13 +1,13 @@
-import { addDays, isValidDateKey, todayKey } from './model.js?v=29';
-import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=29';
-import { attachDayDrag } from './day-drag.js?v=29';
-import { attachDrag } from './drag.js?v=29';
-import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=29';
+import { addDays, isValidDateKey, todayKey } from './model.js?v=30';
+import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=30';
+import { attachDayDrag } from './day-drag.js?v=30';
+import { attachDrag } from './drag.js?v=30';
+import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=30';
 import {
   attachWeek, HOUR, keyChange, layoutColumns, pauseNow, renderWeek, restoreWeek, scrollerOf, scrollToNow, segmentOf, showDraft, timeBlock, toggleAllDay,
-} from './week.js?v=29';
-import { change, copy } from './change.js?v=29';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=29';
+} from './week.js?v=30';
+import { change, copy } from './change.js?v=30';
+import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=30';
 
 export { layoutColumns };
 
@@ -469,7 +469,7 @@ function setPrefs(changes) {
   invalidate();
 }
 
-const openOptions = (withKeys = false) => import('./calendar-options.js?v=29')
+const openOptions = (withKeys = false) => import('./calendar-options.js?v=30')
   .then(mod => mod.open(ctx, setPrefs, withKeys)).catch(() => ctx.showMessage('Seçenekler açılamadı.'));
 
 function shortcut(event) {
@@ -517,6 +517,8 @@ function shortcut(event) {
 export function init(context) {
   ctx = context;
   wide = matchMedia('(min-width: 900px)');
+  // Telefonda uygulama hep ay + gün çizelgesiyle açılır; geniş ekranda son görünüm hatırlanır (arch, 2026-12-17).
+  if (!wide.matches) savePrefs({ view: 'month' });
   feed = byId('calendar');
   feed.innerHTML = markup;
   setupIcons(feed);
