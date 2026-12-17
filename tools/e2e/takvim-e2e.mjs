@@ -1878,7 +1878,7 @@ await scenario(16, 'Hız: kalabalık takvimde görünüm çizimi', async t => {
     await openCalendar(tab, { ...weekSeed(), notes }, { view: 'week' });
     await tab.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const times = await tab.ev(`(async () => { const out = {}; const next = document.getElementById('calendar-next');
-      for (const view of ['day', 'week', 'month', 'year', 'agenda']) { document.querySelector('[data-view="' + view + '"]').click();
+      for (const view of ['day', 'days3', 'week', 'month', 'year', 'agenda']) { document.querySelector('[data-view="' + view + '"]').click();
         const list = []; for (let i = 0; i < 7; i++) { const a = performance.now(); next.click(); list.push(performance.now() - a); await new Promise(r => setTimeout(r, 30)); }
         out[view] = Math.round(list.sort((a, b) => a - b)[3] * 10) / 10; } return out; })()`);
     await tab.send('Emulation.setCPUThrottlingRate', { rate: 1 });
