@@ -13,22 +13,22 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=36">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=38">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=36">
+  <link rel="stylesheet" href="./css/covers.css?v=38">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=36">
-  <link rel="modulepreload" href="./js/db.js?v=36">
-  <link rel="modulepreload" href="./js/model.js?v=36">
-  <link rel="modulepreload" href="./js/ui.js?v=36">
-  <link rel="modulepreload" href="./js/icons.js?v=36">
-  <script type="module" src="./js/app.js?v=36"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=36">
+  <link rel="modulepreload" href="./js/app.js?v=38">
+  <link rel="modulepreload" href="./js/db.js?v=38">
+  <link rel="modulepreload" href="./js/model.js?v=38">
+  <link rel="modulepreload" href="./js/ui.js?v=38">
+  <link rel="modulepreload" href="./js/icons.js?v=38">
+  <script type="module" src="./js/app.js?v=38"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=38">
 </head>
 <body>
   <div class="app">
@@ -56,8 +56,7 @@
         <div id="search-row" class="search-row archive-only" hidden>
           <input id="search" type="search" placeholder="Ara" aria-label="Notlarda ara" autocomplete="off">
         </div>
-        <nav id="group-filters" class="chips filter-row archive-only" aria-label="Grup filtresi"></nav>
-        <nav id="filters" class="chips filter-row archive-only" aria-label="Tür ve durum filtresi"></nav>
+        <nav id="filters" class="chips filter-row archive-only" aria-label="Liste filtreleri"></nav>
         <input id="import-file" type="file" accept=".json,application/json" hidden>
       </header>
       <main id="today" class="feed today" aria-label="Bugün" tabindex="0" aria-busy="true">
@@ -116,7 +115,9 @@
         </div>
         <p id="home-message" class="message" role="status" hidden></p>
         <button id="quick-date" type="button" class="chip quick-date" aria-pressed="false" hidden></button>
+        <div id="capture-calendars" class="capture-calendars" role="listbox" aria-label="Takvim" hidden></div>
         <form id="capture" class="capture" hidden>
+          <button id="capture-calendar" type="button" class="capture-calendar" aria-haspopup="listbox" aria-expanded="false" aria-label="Takvim" hidden></button>
           <textarea id="capture-text" rows="1" placeholder="Yaz…" aria-label="Yeni kayıt" enterkeyhint="send"></textarea>
           <button id="send" type="submit" class="icon-button accent" data-icon="send" aria-label="Gönder" disabled></button>
         </form>
@@ -140,12 +141,15 @@
       <form id="editor" class="editor" novalidate>
         <div class="editor-body">
           <input id="title" class="title-input" type="text" aria-label="Başlık" placeholder="Başlık" autocomplete="off">
-          <div id="kinds" class="chips" role="group" aria-label="Kayıt türü"></div>
+          <details id="group-picker" class="group-picker calendar-band" hidden>
+            <summary id="note-group-value" aria-label="Takvim"></summary>
+            <div id="note-groups" class="group-options" role="group" aria-label="Takvim"></div>
+          </details>
+          <div id="kind-row" class="field kind-row">
+            <span id="kinds-title" class="field-title">Grup</span>
+            <div id="kinds" class="chips" role="group" aria-labelledby="kinds-title"></div>
+          </div>
           <div class="editor-options">
-            <details id="group-picker" class="group-picker">
-              <summary id="note-group-value" class="chip" aria-label="Kayıt grubu"></summary>
-              <div id="note-groups" class="group-options" role="group" aria-label="Kayıt grubu"></div>
-            </details>
             <button id="note-status" class="icon-button status-button" type="button" hidden></button>
           </div>
           <div class="field">
@@ -311,7 +315,7 @@
 </dialog>
 <dialog id="kinds-dialog" aria-labelledby="kinds-heading">
   <form class="dialog-content">
-    <div class="dialog-heading"><h2 id="kinds-heading">Türler</h2><button class="icon-button" type="button" data-close data-icon="close" aria-label="Kapat"></button></div>
+    <div class="dialog-heading"><h2 id="kinds-heading" data-heading>Türler</h2><button class="icon-button" type="button" data-close data-icon="close" aria-label="Kapat"></button></div>
     <div data-added></div>
     <div class="kind-options" data-presets></div>
     <h3 data-form-title>Kendi türün</h3>

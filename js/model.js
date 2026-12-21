@@ -1,6 +1,6 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=36';
-import { builtins, isMedia } from './kinds.js?v=36';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=36';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=38';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=38';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=38';
 export { addDays, isMedia, isValidDateKey, todayKey };
 export const kinds = builtins;
 
@@ -412,7 +412,7 @@ export function detectNote(text, filter = 'all') {
     ? titleText.replace(/^[ \t()\[\]{}.,!?;:…|—-]+$/gmu, '').replace(/[ \t]{2,}/gu, ' ')
     : text);
   return {
-    kind: (filter === 'tarif' || isMedia(filter)) ? filter : (url ? 'link' : 'not'),
+    kind: (filter === 'tarif' || isMedia(filter) || (noteKinds().includes(filter) && filter !== 'not' && filter !== 'link')) ? filter : (url ? 'link' : 'not'),
     title: Array.from(title || urlDomain(url)).slice(0, 80).join(''),
     url,
     source: sourceFor(url),
@@ -466,30 +466,20 @@ export function inboxNotes(notes) {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-const fold = (value) => (value ?? '').toLocaleLowerCase('tr').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/gu, 'i');
-
-// Grup önerisi: önce başlıkta veya metinde geçen grup adı (en uzun eşleşme),
-// sonra aynı siteden daha önce en çok hangi gruba kayıt konduysa o.
-export function suggestGroup(note, notes, groups) {
-  const haystack = fold(`${note.title ?? ''}\n${note.text ?? ''}`);
-  let named = null;
-  for (const group of groups.values()) {
-    const name = fold(group.name).trim();
-    if (name.length < 2 || (named && name.length <= fold(named.name).length)) continue;
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(haystack)) named = group;
-  }
-  if (named) return named.id;
+// Gelen kutusu önerisi: aynı siteden daha önce en çok hangi türe (grup) kayıt kondu.
+// Yalnız tarihsiz, Gelen'de olmayan, bilinen bir türdeki kayıtlar sayılır.
+export function suggestKind(note, notes, allowed) {
   const domain = note.url ? urlDomain(note.url) : '';
   if (!domain) return null;
   const counts = new Map();
   for (const other of notes) {
-    if (other.id === note.id || other.inbox === true || !other.url || !groups.has(other.groupId)) continue;
+    if (other.id === note.id || other.inbox === true || !other.url || isValidDateKey(other.date)
+        || other.kind === 'not' || other.kind === 'link' || !allowed.includes(other.kind)) continue;
     if (urlDomain(other.url) !== domain) continue;
-    const entry = counts.get(other.groupId) ?? { count: 0, last: '' };
+    const entry = counts.get(other.kind) ?? { count: 0, last: '' };
     entry.count++;
     if (other.updatedAt > entry.last) entry.last = other.updatedAt;
-    counts.set(other.groupId, entry);
+    counts.set(other.kind, entry);
   }
   let best = null;
   for (const [id, entry] of counts) {

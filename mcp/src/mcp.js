@@ -1,12 +1,14 @@
 // MCP (Streamable HTTP, durumsuz): Claude JSON-RPC isteğini POST eder, cevap tek JSON döner.
-import { driveStore } from '../../js/drive.js?v=36';
-import { archivesEqual, mergeArchives } from '../../js/model.js?v=36';
+import { driveStore } from '../../js/drive.js?v=38';
+import { archivesEqual, mergeArchives } from '../../js/model.js?v=38';
 import { GoogleRevoked } from './google.js';
 import { clock, ToolError, tools } from './tools.js';
+import { setKinds } from '../../js/kinds.js?v=38';
 
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'];
 const instructions = `Notita, kullanıcının kişisel not, takvim ve kütüphane (film, dizi, anime, kitap) uygulaması. Bu araçlar kullanıcının Google Drive'ındaki verisini okur ve değiştirir.
-- Önce ozet ile gruplara, türlere ve bugüne bak. Kayıt kimliklerini ara ile bul; kimlik uydurma.
+- Önce ozet ile takvimlere (grup), kayıt türlerine ve bugüne bak. Takvimler yalnız tarihli kayıtlara aittir; tarihsiz notlar türlerle ayrılır (türlerde alan not ya da kutuphane olur). Adları aynıysa kimliği kullan.
+- Kayıt kimliklerini ara ile bul; kimlik uydurma.
 - "Solaris'e 85 ver" gibi isteklerde önce ara: tek eşleşme varsa guncelle, yoksa kullanıcıya sor.
 - Tarihleri ozet'teki simdi alanına göre hesapla (Türkiye saati).
 - Tekrarlanan kayıtta tek bir gün mü, o gün ve sonrası mı, bütün seri mi kastedildiği belli değilse değiştirmeden ya da silmeden önce sor.
@@ -34,6 +36,7 @@ export async function callTool(name, input, context) {
     const { meta, archive } = await readAll(store);
     const draft = structuredClone(archive);
     const now = new Date();
+    setKinds(draft.kinds); // not alanı grupları eser sayılmaz
     const result = tool.run(draft, input ?? {}, { time: clock(context.zone, now), stamp: now.toISOString(), uid: () => crypto.randomUUID() });
     if (!tool.write) return result;
     if (archivesEqual(archive, draft)) return { ...result, kayit_durumu: 'Değişiklik gerekmedi.' };

@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=36';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=36';
+import { icon } from './icons.js?v=38';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=38';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=36';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=38';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -56,10 +56,16 @@ export function renderChips(container, iconsOnly = false, scope = kinds) {
   }));
 }
 
-export function kindManagerButton(text = false) {
+// area 'notes': Notlar'daki simge sırasının sonundaki "+" (yeni grup).
+export function kindManagerButton(text = false, area = 'library') {
   const button = element('button','chip');
   button.type = 'button';
   button.dataset.manageKinds = '';
+  if (area === 'notes') {
+    button.dataset.area = 'notes';
+    labelIcon(button, 'plus', 'Yeni grup');
+    return button;
+  }
   labelIcon(button, 'tag', 'Türler');
   button.title = 'Tür ekle';
   if (text) button.append(element('span','','Tür ekle'));
@@ -84,32 +90,6 @@ export function dot(color) {
   groupColor(node, color);
   node.setAttribute('aria-hidden', 'true');
   return node;
-}
-
-export function renderGroupChips(container, groups, selected) {
-  const chips = groups.map((group) => {
-    const item = element('div', 'group-chip');
-    const button = element('button', 'chip');
-    button.type = 'button';
-    button.dataset.group = group.id;
-    button.title = group.name;
-    button.setAttribute('aria-pressed', String(group.id === selected));
-    button.append(dot(group.color), element('span', 'group-label', group.name));
-    item.append(button);
-    if (group.id === selected) {
-      const edit = element('button', 'chip group-edit');
-      edit.type = 'button';
-      edit.dataset.editGroup = group.id;
-      labelIcon(edit, 'edit', `${group.name} grubunu düzenle`);
-      item.append(edit);
-    }
-    return item;
-  });
-  const add = element('button', 'chip group-add');
-  add.type = 'button';
-  add.dataset.newGroup = '';
-  labelIcon(add, 'plus', 'Yeni grup');
-  container.replaceChildren(add, ...chips);
 }
 
 export function renderGroupColors(container) {
@@ -185,7 +165,7 @@ function posterCard(note) {
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=36').then(({ observeCover }) => {
+  import('./covers.js?v=38').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});

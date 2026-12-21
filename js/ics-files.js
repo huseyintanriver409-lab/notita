@@ -1,6 +1,6 @@
-import * as db from './db.js?v=36';
-import { isValidDateKey, todayKey } from './model.js?v=36';
-import { fromIcs, toIcs } from './ics.js?v=36';
+import * as db from './db.js?v=38';
+import { isValidDateKey, todayKey } from './model.js?v=38';
+import { fromIcs, toIcs } from './ics.js?v=38';
 
 export function exportIcs(ctx) {
   const notes = ctx.notes().filter(note => isValidDateKey(note.date));
@@ -20,11 +20,21 @@ export async function importIcs(ctx, file) {
   catch (error) { return error.message; }
   const known = new Set(ctx.notes().flatMap(note => [note.id, note.icsUid, note.id + '@notita']));
   const fresh = found.notes.filter(note => !known.has(note.id) && !known.has(note.icsUid));
-  // Aynı adlı grup varsa yeni grup açılmaz.
-  const names = new Map([...ctx.groups().values()].map(group => [group.name.toLocaleLowerCase('tr'), group.id]));
-  const groupIds = new Map(found.groups.map(group => [group.id, names.get(group.name.toLocaleLowerCase('tr')) ?? group.id]));
+  const existing = ctx.groups();
+  const names = new Map([...existing.values()]
+    .map(group => [group.name.toLocaleLowerCase('tr'), group.id]));
+  const groupIds = new Map();
   const used = new Set(fresh.map(note => note.groupId));
-  for (const group of found.groups) if (groupIds.get(group.id) === group.id && used.has(group.id)) await db.putGroup(group);
+  for (const group of found.groups) {
+    if (!used.has(group.id)) continue;
+    const name = group.name.toLocaleLowerCase('tr');
+    if (!names.has(name)) {
+      const id = existing.has(group.id) ? crypto.randomUUID() : group.id;
+      await db.putGroup({ ...group, id });
+      names.set(name, id);
+    }
+    groupIds.set(group.id, names.get(name));
+  }
   for (const note of fresh) await db.addIfMissing({ ...note, groupId: groupIds.get(note.groupId) ?? null });
   if (fresh.length) {
     ctx.scheduleSync();

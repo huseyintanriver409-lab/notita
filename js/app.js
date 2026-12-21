@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=36';
-import { kindManagerButton } from './ui.js?v=36';
-import * as db from './db.js?v=36';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=38';
+import { kindManagerButton } from './ui.js?v=38';
+import * as db from './db.js?v=38';
 import {
   dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=36';
+} from './model.js?v=38';
 import {
-  cloneIcon, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
-  renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
+  cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
+  renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=36';
+} from './ui.js?v=38';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -27,7 +27,6 @@ const themeToggle = byId('theme-toggle');
 const list = byId('notes');
 const empty = byId('empty');
 const filters = byId('filters');
-const groupFilters = byId('group-filters');
 const statusChip = document.createElement('button');
 const search = byId('search');
 const searchToggle = byId('search-toggle');
@@ -37,6 +36,8 @@ const captureForm = byId('capture');
 const captureToggle = byId('capture-toggle');
 const capture = byId('capture-text');
 const send = byId('send');
+const captureCalendar = byId('capture-calendar');
+const captureCalendars = byId('capture-calendars');
 const homeMessage = byId('home-message');
 const detail = byId('detail');
 const deleteDialog = byId('delete-dialog');
@@ -63,6 +64,8 @@ let clockTimer;
 let captureDay;
 let captureEvent = null;
 let captureDated = false;
+let captureGroup = null; // Hızlı yakalamada seçili takvim (grup kimliği); null: Diğer.
+const captureGroupKey = 'notita-capture-calendar';
 let quick = null;
 let parseQuick;
 let calReady = false;
@@ -70,17 +73,15 @@ const reminderNotes = new Map();
 let due = [];
 const checkingRoutines = new Set();
 let filter = 'all';
-let groupFilter = null;
 let statusFilter = null;
 // Notlar (iç adı archive) ve Kütüphane aynı listeyi kullanır; her biri kendi türlerini ve filtresini tutar.
 const listViews = {
-  archive: { title: 'Notlar', search: 'Notlarda ara', kinds: ['not', 'link', 'tarif'], filter: 'all', status: null },
+  archive: { title: 'Notlar', search: 'Notlarda ara', kinds: noteKinds(), filter: 'all', status: null },
   library: { title: 'Kütüphane', search: 'Kütüphanede ara', kinds: libraryKinds(), filter: 'all', status: null },
 };
 const isListTab = (tab) => tab in listViews;
 let listTab = 'archive';
 let editingGroup;
-let groupFocusId;
 let groupBusy = false;
 let ready = false;
 let sending = false;
@@ -97,14 +98,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=36'),
-  routines: () => import('./routines.js?v=36'),
-  backup: () => import('./backup.js?v=36'),
-  editor: () => import('./editor.js?v=36'),
-  sync: () => import('./sync.js?v=36'),
-  inbox: () => import('./inbox.js?v=36'),
+  calendar: () => import('./calendar.js?v=38'),
+  routines: () => import('./routines.js?v=38'),
+  backup: () => import('./backup.js?v=38'),
+  editor: () => import('./editor.js?v=38'),
+  sync: () => import('./sync.js?v=38'),
+  inbox: () => import('./inbox.js?v=38'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=36', routines: './css/routines.css?v=36', inbox: './css/inbox.css?v=36' };
+const styleFiles = { calendar: './css/calendar.css?v=38', routines: './css/routines.css?v=38', inbox: './css/inbox.css?v=38' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -153,7 +154,7 @@ const lazyContext = {
   },
   refreshNote: (id) => refreshNote(id),
   reloadNotes: () => refresh(),
-  openGroup: (group) => openGroup(group),
+  openGroup,
   groupDialog,
   toggleMenu: (open) => toggleMenu(open),
 };
@@ -299,28 +300,10 @@ async function updateBadge(count) {
   }
 }
 
-const groupFilterKey = 'notita-group-filter';
-
-function rememberGroup(id) {
-  groupFilter = id;
-  try {
-    if (id === null) localStorage.removeItem(groupFilterKey);
-    else localStorage.setItem(groupFilterKey, id);
-  } catch {
-    // Filtering still works for the open page if storage is unavailable.
-  }
-}
-
 async function refreshGroups() {
   groups = new Map((await db.listGroups()).map((group) => [group.id, group]));
-  if (groupFilter !== null && !groups.has(groupFilter)) rememberGroup(null);
-  drawGroupChips();
-}
-
-// Grup satırı listelerde gösterilmez: gruplar Takvim seçeneklerinden süzülür ve düzenlenir.
-function drawGroupChips() {
-  renderGroupChips(groupFilters, [...groups.values()], null);
-  groupFilters.hidden = true;
+  if (captureGroup !== null && !groups.has(captureGroup)) rememberCaptureGroup(null);
+  drawCaptureCalendar();
 }
 
 async function refresh(showNewest = false) {
@@ -363,6 +346,43 @@ async function refreshRoutines() {
   mods.calendar?.invalidate();
 }
 
+function rememberCaptureGroup(id) {
+  captureGroup = id;
+  try {
+    if (id === null) localStorage.removeItem(captureGroupKey);
+    else localStorage.setItem(captureGroupKey, id);
+  } catch {
+    // Seçim açık sayfada geçerli kalır.
+  }
+}
+
+// Takvim düğmesi yalnız Bugün ve Takvim sekmelerinde, yakalama açıkken görünür.
+function drawCaptureCalendar() {
+  const group = groups.get(captureGroup);
+  captureCalendar.hidden = captureForm.hidden || isListTab(home.dataset.tab);
+  const name = group?.name ?? 'Diğer';
+  captureCalendar.replaceChildren(dot(group?.color), element('span', 'capture-calendar-name', name), cloneIcon('chevron'));
+  captureCalendar.setAttribute('aria-label', 'Takvim: ' + name);
+  captureCalendar.title = 'Takvim: ' + name;
+}
+
+function toggleCaptureCalendars(open) {
+  captureCalendar.setAttribute('aria-expanded', String(open));
+  captureCalendars.hidden = !open;
+  if (!open) return;
+  const rows = [{ id: null, name: 'Diğer' }, ...groups.values()];
+  captureCalendars.replaceChildren(...rows.map((group) => {
+    const option = element('button', 'group-option');
+    option.type = 'button';
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(group.id === captureGroup));
+    option.dataset.calendar = group.id ?? '';
+    option.append(dot(group.color), element('span', 'capture-calendar-name', group.name));
+    return option;
+  }));
+  (captureCalendars.querySelector('[aria-selected="true"]') ?? captureCalendars.firstElementChild)?.focus({ preventScroll: true });
+}
+
 function resizeCapture() {
   if (captureForm.hidden || home.hidden) return;
   capture.style.removeProperty('height');
@@ -377,6 +397,8 @@ function toggleCapture(open, targetDay = null, timeRange = null, dated = false) 
   captureEvent = open && targetDay && timeRange ? timeRange : null;
   capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : typeof captureDated === 'string' ? `${quickDay.format(new Date(targetDay + 'T00:00:00Z'))} – ${quickDay.format(new Date(captureDated + 'T00:00:00Z'))} için başlık…` : captureDated ? 'Tüm gün için başlık…' : 'Yaz…';
   captureForm.hidden = !open;
+  toggleCaptureCalendars(false);
+  drawCaptureCalendar();
   captureToggle.setAttribute('aria-expanded', String(open));
   if (open) {
     resizeCapture();
@@ -393,7 +415,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=36').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=38').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -518,26 +540,28 @@ function syncStatusChip() {
 // Listeyi Notlar ya da Kütüphane kipine geçirir: başlık, tür düğmeleri, durum filtresi.
 async function refreshKinds() {
   setKinds(await db.listKinds());
-  const view = listViews.library;
-  view.kinds = libraryKinds();
-  const selected = listTab === 'library' ? filter : view.filter;
-  view.filter = view.kinds.includes(selected) ? selected : 'all';
-  if (listTab === 'library') {
-    view.status = statusFilter;
-    applyListView(listTab);
+  for (const [tab, kinds] of [['library', libraryKinds()], ['archive', noteKinds()]]) {
+    const view = listViews[tab];
+    view.kinds = kinds;
+    const selected = listTab === tab ? filter : view.filter;
+    view.filter = view.kinds.includes(selected) ? selected : 'all';
+    if (listTab === tab) {
+      view.status = statusFilter;
+      applyListView(tab);
+    }
   }
   mods.editor?.refreshKinds();
 }
 
-async function openKinds(button, onSelect) {
+async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=36');
+    const manager = await import('./kinds-dialog.js?v=38');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
       await refresh();
       if (id) onSelect?.(id);
-    });
+    }, area);
   } catch { showMessage(homeMessage, 'Türler açılamadı.'); }
 }
 
@@ -548,13 +572,18 @@ function applyListView(tab) {
   statusFilter = view.status;
   byId('app-title').textContent = view.title;
   search.setAttribute('aria-label', view.search);
-  const add = filters.querySelector('.group-add');
-  // Kütüphane'de türler yazılı sekme, Notlar'da simge.
-  if (tab === 'library') renderChips(filters, false, ['all', ...view.kinds]);
-  else renderChips(filters, true, view.kinds);
-  filters.append(statusChip);
-  if (tab === 'library') filters.append(kindManagerButton());
-  if (add) filters.prepend(add);
+  drawFilters();
+}
+
+function drawFilters() {
+  const view = listViews[listTab];
+  if (listTab === 'library') {
+    renderChips(filters, false, ['all', ...view.kinds]);
+    filters.append(statusChip, kindManagerButton());
+  } else {
+    renderChips(filters, true, view.kinds);
+    filters.append(kindManagerButton(false, 'notes'));
+  }
   selectChip(filters, filter);
   syncStatusChip();
 }
@@ -726,12 +755,17 @@ async function submitCapture(event) {
     // Kütüphane'de "Tümü" seçiliyken yakalanan kayıt film olur; tür düzenleyicide değiştirilebilir.
     const kind = !archive ? 'all' : listTab === 'library' && filter === 'all' ? 'film' : filter;
     const planned = quick?.on ? quick : null;
-    const note = { ...createNote(planned?.title || draft, kind), groupId: archive ? groupFilter : null };
+    const note = createNote(planned?.title || draft, kind);
     const timeRange = captureEvent;
     if (captureDay && (timeRange || captureDated || captureDay !== todayKey())) note.date = captureDay;
     if (timeRange) note.event = timeRange;
     if (typeof captureDated === 'string' && note.date) note.endDate = captureDated;
     if (planned) Object.assign(note, { date: planned.date, endDate: null, event: planned.event, repeat: planned.repeat });
+    // Bugün ve Takvim'de yazılan kayıt takvime gider: tarihsizse bugüne, seçili takvime ("Diğer" = takvimsiz).
+    if (!archive) {
+      note.date ??= todayKey();
+      note.groupId = captureGroup !== null && groups.has(captureGroup) ? captureGroup : null;
+    }
     if (await db.addIfMissing(note)) scheduleSync();
     if (capture.value === draft) capture.value = '';
     if ((timeRange && captureEvent === timeRange) || captureDated) toggleCapture(false);
@@ -770,24 +804,23 @@ async function toggleCardStatus(button, note) {
   }
 }
 
+// Gruplar takvimdir: yalnız tarihli kayıtlar bir takvime bağlanır.
 function openGroup(group) {
   if (!ready || groupBusy) return;
   editingGroup = group;
-  groupFocusId = group?.id;
   groupName.value = group?.name ?? '';
   groupName.setCustomValidity('');
   groupForm.elements.color.value = group ? normalizeGroupColor(group.color) : groupColors[0];
-  byId('group-dialog-title').textContent = group ? 'Grubu düzenle' : 'Yeni grup';
+  byId('group-dialog-title').textContent = group ? 'Takvimi düzenle' : 'Yeni takvim';
+  groupForm.querySelector('label[for="group-name"]').textContent = 'Takvim adı';
+  byId('group-colors').setAttribute('aria-label', 'Takvim rengi');
+  byId('group-delete-title').textContent = 'Takvim silinsin mi?';
+  groupDelete.title = 'Takvimi sil';
+  groupDelete.setAttribute('aria-label', groupDelete.title);
   groupDelete.hidden = !group;
   showMessage(groupMessage, '');
+  groupDialog.returnValue = '';
   groupDialog.showModal();
-}
-
-function focusGroup(id, preferEdit = false) {
-  const button = Array.from(groupFilters.querySelectorAll('button')).find(
-    (item) => id != null && (preferEdit ? item.dataset.editGroup : item.dataset.group) === id,
-  );
-  (button ?? byId('home').querySelector('[data-new-group]'))?.focus();
 }
 
 async function changeGroup(action, focusId, errorMessage) {
@@ -803,8 +836,7 @@ async function changeGroup(action, focusId, errorMessage) {
     mods.calendar?.invalidate();
     drawNotes(true);
     drawTodayNotes();
-    groupFocusId = focusId;
-    groupDialog.close();
+    groupDialog.close(focusId ?? '');
   } catch {
     showMessage(groupMessage, errorMessage);
   } finally {
@@ -818,7 +850,7 @@ function submitGroup(event) {
   if (groupBusy) return;
   const name = groupName.value.trim();
   if (!name) {
-    groupName.setCustomValidity('Grup adı yazın.');
+    groupName.setCustomValidity('Takvim adı yazın.');
     groupName.reportValidity();
     return;
   }
@@ -830,7 +862,7 @@ function submitGroup(event) {
     createdAt: editingGroup?.createdAt ?? now,
     updatedAt: now,
   };
-  changeGroup(() => db.putGroup(group), group.id, 'Grup kaydedilemedi.');
+  changeGroup(() => db.putGroup(group), group.id, 'Takvim kaydedilemedi.');
 }
 
 async function removeGroup(group) {
@@ -911,7 +943,7 @@ async function restoreDeleted() {
       scheduleSync();
       await refreshGroups();
       await refresh();
-      announce('Grup geri yüklendi.');
+      announce('Takvim geri yüklendi.');
     } else {
       const restored = await db.addIfMissing({ ...item.note, updatedAt: restoredAt(item.note.updatedAt) });
       if (restored) scheduleSync();
@@ -926,7 +958,7 @@ async function restoreDeleted() {
         if (home.dataset.tab === 'library') replacement?.scrollIntoView({ block: 'nearest' });
       }
       if (item.group && pane === feed) {
-        replacement = Array.from(groupFilters.querySelectorAll('[data-group]'))
+        replacement = Array.from(filters.querySelectorAll('[data-group]'))
           .find((button) => button.dataset.group === item.group.id);
       }
       if (item.routine) {
@@ -1003,6 +1035,15 @@ function attachEvents() {
   todayTab.addEventListener('click', () => navigateTab('today'));
   archiveTab.addEventListener('click', () => navigateTab('archive'));
   libraryTab.addEventListener('click', () => navigateTab('library'));
+  captureCalendar.addEventListener('click', () => toggleCaptureCalendars(captureCalendars.hidden));
+  captureCalendars.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-calendar]');
+    if (!option) return;
+    rememberCaptureGroup(option.dataset.calendar || null);
+    drawCaptureCalendar();
+    toggleCaptureCalendars(false);
+    capture.focus({ preventScroll: true });
+  });
   captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden, calendarFeed.hidden ? null : mods.calendar?.currentDay()));
   captureForm.addEventListener('submit', submitCapture);
   capture.addEventListener('input', () => { resizeCapture(); suggestQuick(); });
@@ -1025,21 +1066,6 @@ function attachEvents() {
   search.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) drawNotes(true);
   });
-  groupFilters.addEventListener('click', (event) => {
-    const button = event.target.closest('button');
-    if (!button || !ready) return;
-    if ('newGroup' in button.dataset) {
-      openGroup();
-    } else if ('editGroup' in button.dataset) {
-      openGroup(groups.get(button.dataset.editGroup));
-    } else {
-      const id = button.dataset.group;
-      rememberGroup(groupFilter === id ? null : id);
-      drawGroupChips();
-      focusGroup(id);
-      drawNotes(true);
-    }
-  });
   groupForm.addEventListener('submit', submitGroup);
   groupName.addEventListener('input', () => groupName.setCustomValidity(''));
   byId('group-cancel').addEventListener('click', () => groupDialog.close());
@@ -1047,9 +1073,7 @@ function attachEvents() {
     if (groupBusy) event.preventDefault();
   });
   groupDialog.addEventListener('close', () => {
-    const hasEdit = groupFocusId != null && groupFocusId === groupFilter;
     if (pendingUndo?.group && pendingUndo.group.id === editingGroup?.id) undoButton.focus();
-    else focusGroup(groupFocusId, hasEdit);
     editingGroup = undefined;
   });
   groupDelete.addEventListener('click', () => {
@@ -1059,7 +1083,7 @@ function attachEvents() {
   groupDeleteDialog.addEventListener('close', () => {
     if (editingGroup && groupDeleteDialog.returnValue === 'delete') {
       const group = editingGroup;
-      changeGroup(() => removeGroup(group), undefined, 'Grup silinemedi.');
+      changeGroup(() => removeGroup(group), undefined, 'Takvim silinemedi.');
     }
   });
   statusChip.addEventListener('click', () => {
@@ -1068,14 +1092,11 @@ function attachEvents() {
     drawNotes(true);
   });
   filters.addEventListener('click', (event) => {
-    if (event.target.closest('[data-manage-kinds]')) return openKinds(event.target.closest('button'));
-    if (event.target.closest('[data-new-group]')) {
-      if (ready) openGroup();
-      return;
-    }
-    const chip = event.target.closest('[data-kind]');
-    if (!chip) return;
-    filter = chip.dataset.kind;
+    const manager = event.target.closest('[data-manage-kinds]');
+    if (manager) return openKinds(manager, undefined, listTab === 'archive' ? 'notes' : 'library');
+    const button = event.target.closest('button');
+    if (!button?.dataset.kind || !ready) return;
+    filter = button.dataset.kind;
     selectChip(filters, filter);
     syncStatusChip();
     drawNotes(true);
@@ -1161,8 +1182,10 @@ async function init() {
   setTab(routeTab(route));
   syncDay();
   try {
-    // Grup satırı kalktı: eskiden seçili kalan grup görünmeden yeni notlara geçmesin.
-    localStorage.removeItem(groupFilterKey);
+    // v45'in Notlar grup süzgeci kalktı; eski seçim anahtarları temizlenir.
+    localStorage.removeItem('notita-note-group');
+    captureGroup = localStorage.getItem(captureGroupKey);
+    localStorage.removeItem('notita-group-filter');
   } catch {
     // Depolama yoksa silinecek bir seçim de yoktur.
   }

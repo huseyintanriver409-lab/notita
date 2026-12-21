@@ -1,18 +1,18 @@
-import { builtins, libraryKinds } from './kinds.js?v=36';
-import { kindManagerButton } from './ui.js?v=36';
-import * as db from './db.js?v=36';
-import { icon } from './icons.js?v=36';
-import * as schedule from './event-fields.js?v=36';
-import { change } from './change.js?v=36';
-import { addDays } from './dates.js?v=36';
-import { nextOccurrence } from './recurrence.js?v=36';
-import { daysBetween } from './calendar-data.js?v=36';
+import { builtins, libraryKinds, noteKinds } from './kinds.js?v=38';
+import { kindManagerButton } from './ui.js?v=38';
+import * as db from './db.js?v=38';
+import { icon } from './icons.js?v=38';
+import * as schedule from './event-fields.js?v=38';
+import { change } from './change.js?v=38';
+import { addDays } from './dates.js?v=38';
+import { nextOccurrence } from './recurrence.js?v=38';
+import { daysBetween } from './calendar-data.js?v=38';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=36';
+} from './model.js?v=38';
 import {
-  dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=36';
+  dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
+} from './ui.js?v=38';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -35,8 +35,14 @@ let clearEvent;
 // Açık kayıt oturumu; ayrıntı kapalıyken tanımsız.
 export let session;
 
-function renderGroupOptions(container, groups) {
-  container.replaceChildren(...[{ id: '', name: 'Grupsuz' }, ...groups].map((group) => {
+// Tarihli kayıt bir takvime bağlanır (şerit); tarihsiz kayıt grup (tür) satırını gösterir.
+// Yazarken tarih bir an boş kalsa da seçim session'da durduğu için kaybolmaz.
+const dated = () => Boolean(byId('note-date').value);
+
+function renderGroupOptions() {
+  const options = [...ctx.groups().values()];
+  options.unshift({ id: '', name: 'Diğer' });
+  noteGroups.replaceChildren(...options.map((group) => {
     const label = element('label', 'group-option');
     const input = element('input');
     input.type = 'radio';
@@ -44,29 +50,38 @@ function renderGroupOptions(container, groups) {
     input.value = group.id;
     label.append(input, dot(group.color), element('span', '', group.name));
     return label;
-  }), Object.assign(element('button', 'group-option group-new-option', '+ Yeni grup'), { type: 'button' }));
+  }), Object.assign(element('button', 'group-option group-new-option', '+ Yeni takvim'), { type: 'button' }));
+  selectGroup(ctx.groups().get(session.groupId));
+  const isDated = dated();
+  groupPickerNode().hidden = !isDated;
+  byId('kind-row').hidden = isDated;
 }
 
-// Düzenleyiciden yeni grup: grup penceresi kapanınca yeni grup bu kayda seçilir.
+const groupPickerNode = () => byId('group-picker');
+
+// Düzenleyiciden yeni takvim: pencere kapanınca yeni takvim bu kayda seçilir.
 function newGroup(picker) {
   picker.open = false;
-  const known = new Set(ctx.groups().keys());
+  const draft = session;
   ctx.openGroup();
   if (!ctx.groupDialog.open) return;
-  ctx.groupDialog.addEventListener('close', () => setTimeout(() => {
-    const groups = ctx.groups();
-    const created = [...groups.keys()].find((id) => !known.has(id));
-    if (created && session && !session.busy) session.groupId = created;
-    renderGroupOptions(noteGroups, [...groups.values()]);
-    selectGroup(groups.get(session?.groupId));
+  ctx.groupDialog.addEventListener('close', () => {
+    if (session !== draft || draft.busy) return;
+    const created = ctx.groups().get(ctx.groupDialog.returnValue);
+    if (created) draft.groupId = created.id;
+    renderGroupOptions();
     groupSummary.focus();
-  }), { once: true });
+  }, { once: true });
 }
 
 function selectGroup(group) {
-  groupSummary.replaceChildren(dot(group?.color), element('span', 'group-label', group?.name ?? 'Grupsuz'));
-  groupSummary.setAttribute('aria-label', `Kayıt grubu: ${group?.name ?? 'Grupsuz'}`);
+  const name = group?.name ?? 'Diğer';
+  groupSummary.replaceChildren(dot(group?.color), element('span', 'group-label', 'Takvim: ' + name),
+    element('span', 'band-change', 'değiştir'));
+  groupSummary.setAttribute('aria-label', 'Takvim: ' + name + ', değiştir');
   groupSummary.insertAdjacentHTML('beforeend', icon('chevron'));
+  delete groupPickerNode().dataset.color;
+  groupColor(groupPickerNode(), group?.color);
   for (const input of noteGroups.querySelectorAll('input')) input.checked = input.value === (group?.id ?? '');
 }
 
@@ -129,10 +144,12 @@ function suggestEnd() {
 }
 
 export function refreshKinds() {
-  const options = [...builtins.slice(0,3), ...libraryKinds()];
+  // Kütüphane kaydı Kütüphane türlerini, diğer kayıtlar Notlar'daki grupları gösterir.
+  const library = !session || isMedia(session.original.kind);
+  const options = library ? [...builtins.slice(0,3), ...libraryKinds()] : noteKinds();
   if (session && !options.includes(session.kind)) options.push(session.kind);
   renderChips(kinds, false, options);
-  kinds.append(kindManagerButton(true));
+  if (library) kinds.append(kindManagerButton(true));
   if (session) drawEditor();
 }
 
@@ -170,9 +187,7 @@ export function open(note, occurrence) {
   schedule.fill({ ...shown, repeat: note.repeat });
   byId('review').value = note.review;
   byId('group-picker').open = false;
-  const groups = ctx.groups();
-  renderGroupOptions(noteGroups, [...groups.values()]);
-  selectGroup(groups.get(session.groupId));
+  renderGroupOptions();
   save.disabled = false;
   deleteButton.disabled = false;
   showMessage(detailMessage, '');
@@ -256,9 +271,10 @@ function readForm() {
     source: sourceFor(href),
     score: isMedia(draft.kind) ? draft.score : null,
     ...statusFields(original, draft.status),
-    groupId: draft.groupId,
-    // Gruba konan paylaşım Gelen kutusundan çıkar.
-    inbox: original.inbox === true && !draft.groupId,
+    // Tarihsiz kayıt takvime bağlanmaz; tarih silinip kaydedilince groupId düşer.
+    groupId: noteDate.value ? ctx.groups().get(draft.groupId)?.id ?? null : null,
+    // Takvime konan paylaşım Gelen kutusundan çıkar.
+    inbox: original.inbox === true && !(noteDate.value && ctx.groups().has(draft.groupId)) && draft.kind === original.kind,
     date: noteDate.value || null,
     event: noteDate.value ? timeRange : null,
     ...fields,
@@ -393,7 +409,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=36');
+      const dialog = await import('./covers-dialog.js?v=38');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -436,11 +452,13 @@ export function init(context) {
   noteDate.addEventListener('input', () => {
     clearDate.hidden = !noteDate.value && !noteDate.validity.badInput;
     updateEventFields();
+    renderGroupOptions();
   });
   clearDate.addEventListener('click', () => {
     noteDate.value = '';
     clearDate.hidden = true;
     updateEventFields();
+    renderGroupOptions();
     noteDate.focus();
   });
   eventStart?.addEventListener('change', suggestEnd);

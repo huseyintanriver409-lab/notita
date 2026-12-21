@@ -110,7 +110,7 @@ async function seed(n, base) {
   };
   const iso = offset => new Date(base + offset * 86400000).toISOString();
   const stamp = { createdAt: iso(-100), updatedAt: iso(-1) };
-  const groups = Array.from({ length: n ? 20 : 0 }, (_, i) => ({ ...stamp, id: 'g'+i,
+  const groups = Array.from({ length: n ? 20 : 0 }, (_, i) => ({ ...stamp, id: 'g'+i, scope: 'notes',
     name: ['Keşif','Çalışma','Öğrenme','Günlük'][i%4]+' '+(i+1), color: groupColors[i%groupColors.length] }));
   const routines = groups.slice(0,10).map((_, i) => ({ ...stamp, id: 'r'+i,
     name: ['Yürüyüş','Okuma','Çizim'][i%3]+' '+(i+1), days: [0,1,2,3,4,5,6] }));
@@ -319,7 +319,7 @@ async function measure(send, targets, n, rate, repeat, row) {
     await click('#search-toggle');
   });
   await safely('filter',async () => {
-    const selector = n ? '#group-filters [data-group="g0"]' : '#filters [data-kind="not"]';
+    const selector = n ? '#filters [data-group="g0"], #group-filters [data-group="g0"]' : '#filters [data-kind="not"]';
     row.filter = await timedClick(selector);
     await click(n ? selector : '#filters [data-kind="all"]');
   });

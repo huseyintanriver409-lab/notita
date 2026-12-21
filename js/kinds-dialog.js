@@ -1,9 +1,10 @@
-import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=36';
-import { symbolNames, symbolLabels } from './icons.js?v=36';
-import { cloneIcon, element } from './ui.js?v=36';
-import * as db from './db.js?v=36';
+import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=38';
+import { symbolNames, symbolLabels } from './icons.js?v=38';
+import { cloneIcon, element } from './ui.js?v=38';
+import * as db from './db.js?v=38';
 
-export function open(opener, changed) {
+// kindArea: 'library' (Kütüphane türleri) ya da 'notes' (Notlar'daki gruplar).
+export function open(opener, changed, kindArea = 'library') {
   const dialog = document.querySelector('#kinds-dialog');
   if (dialog.open) return;
   const find = selector => dialog.querySelector(selector);
@@ -12,8 +13,18 @@ export function open(opener, changed) {
   const feedback = find('[data-feedback]');
   // Tür eklenince satır yeniden çizilir ve opener sayfadan kopar; nereden açıldığı baştan alınır.
   const area = opener.closest('#kinds') ? 'kinds' : 'filters';
+  const notes = kindArea === 'notes';
+  const words = notes
+    ? { title: 'Gruplar', add: 'Yeni grup', edit: 'Grubu düzenle', name: 'Grup adı', remove: ' grubunu sil', removeFail: 'Grup silinemedi.', open: 'Açık kayıt bu grupta.' }
+    : { title: 'Türler', add: 'Kendi türün', edit: 'Türü düzenle', name: 'Tür adı', remove: ' türünü sil', removeFail: 'Tür silinemedi.', open: 'Açık kayıt bu türde.' };
+  find('[data-heading]').textContent = words.title;
+  input.placeholder = words.name;
+  input.setAttribute('aria-label', words.name);
+  find('[data-verbs]').hidden = notes;
+  find('[data-presets]').hidden = notes;
   let editing;
   let busy = false;
+  let pendingRemove = null; // Not grubu silinmeden önce bir kez uyarılır.
 
   function button(name, icon, action, compact = false) {
     const node = element('button', compact ? 'icon-button' : 'chip');
@@ -46,7 +57,7 @@ export function open(opener, changed) {
 
   function fill(row) {
     editing = row;
-    find('[data-form-title]').textContent = row ? 'Türü düzenle' : 'Kendi türün';
+    find('[data-form-title]').textContent = row ? words.edit : words.add;
     input.value = row?.name ?? '';
     form.elements.symbol.value = row?.icon ?? 'tag';
     form.elements.verb.value = row?.verb ?? 'izle';
@@ -56,12 +67,12 @@ export function open(opener, changed) {
     if (busy) return;
     busy = true;
     try {
-      const row = makeKind(fields,original);
+      const row = makeKind({ ...fields, area: kindArea },original);
       await db.putKind(row);
       // Tür kaydedildi: ekran yenilenemezse bile "kaydedilemedi" deme.
       await changed(original ? null : row.id).catch(() => {});
       // Kütüphane'den açılınca hazır türler art arda eklenebilsin; düzenleyicide seçilen tür kayda geçer ve pencere kapanır.
-      if (preset && area === 'filters') {
+      if (preset && area === 'filters' && !notes) {
         draw();
         (find('[data-presets] button') ?? input).focus({ preventScroll: true });
       } else dialog.close();
@@ -76,9 +87,17 @@ export function open(opener, changed) {
     // Açık kaydın henüz kaydedilmemiş türü veritabanında görünmez.
     if (area === 'kinds' && document.querySelector('#kinds [aria-pressed="true"]')?.dataset.kind === row.id) {
       find('[data-added]').after(feedback);
-      feedback.textContent = 'Açık kayıt bu türde.';
+      feedback.textContent = words.open;
       return;
     }
+    if (notes && pendingRemove !== row.id) {
+      pendingRemove = row.id;
+      find('[data-added]').after(feedback);
+      feedback.textContent = `"${row.name}" silinsin mi? İçindeki notlar Not grubuna geçer. Onaylamak için silme düğmesine tekrar dokun.`;
+      feedback.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    pendingRemove = null;
     busy = true;
     try {
       const count = await db.deleteKind(row.id);
@@ -88,23 +107,24 @@ export function open(opener, changed) {
       fill(null);
       draw();
       input.focus();
-    } catch { feedback.textContent = 'Tür silinemedi.'; }
+    } catch { feedback.textContent = words.removeFail; }
     finally { busy = false; }
   }
   function draw() {
-    const rows = customKinds();
-    find('[data-presets]').replaceChildren(...catalog.filter(p => !rows.some(row => row.id === p.id))
+    const all = customKinds();
+    const rows = all.filter(row => (row.area === 'notes') === notes);
+    find('[data-presets]').replaceChildren(...catalog.filter(p => !all.some(row => row.id === p.id))
       .map(p => button(p.name,p.icon,() => save(p, undefined, true))));
     find('[data-added]').replaceChildren(...rows.map(row => {
       const line = element('div','kind-entry');
       line.append(button(row.name,row.icon,() => { fill(row); input.focus(); }),
-        button(row.name + ' türünü sil','trash',() => remove(row),true));
+        button(row.name + words.remove,'trash',() => remove(row),true));
       return line;
     }));
   }
   form.onsubmit = event => {
     event.preventDefault();
-    save({ name: input.value, icon: form.elements.symbol.value, verb: form.elements.verb.value },editing);
+    save({ name: input.value, icon: form.elements.symbol.value, verb: notes ? undefined : form.elements.verb.value },editing);
   };
   find('[data-close]').onclick = () => dialog.close();
   dialog.onclose = () => {

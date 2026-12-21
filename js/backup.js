@@ -1,10 +1,10 @@
-import { validId, normalizeKind } from './kinds.js?v=36';
-import * as db from './db.js?v=36';
+import { validId, normalizeKind } from './kinds.js?v=38';
+import * as db from './db.js?v=38';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=36';
-import { showMessage } from './ui.js?v=36';
+} from './model.js?v=38';
+import { showMessage } from './ui.js?v=38';
 
 let ctx;
 
@@ -24,7 +24,7 @@ function isoDate(value) {
   return date.toISOString();
 }
 
-function normalizeNote(value, schema) {
+function normalizeNote(value, schema, plain = new Set()) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const id = typeof value.id === 'string' ? value.id.trim() : '';
   const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : '';
@@ -45,7 +45,7 @@ function normalizeNote(value, schema) {
     text,
     url,
     source: sourceFor(url),
-    score: isMedia(kind) ? noteScore(value) : null,
+    score: isMedia(kind) && !plain.has(kind) ? noteScore(value) : null,
     review: typeof value.review === 'string' ? value.review : '',
   };
 }
@@ -87,6 +87,7 @@ export function validateImport(value) {
   const importedKinds = definitions.map(normalizeKind).filter(row => row && isoDate(row.createdAt)
     && isoDate(row.updatedAt) && Date.parse(row.updatedAt) >= Date.parse(row.createdAt))
     .map(row => ({ ...row, createdAt: isoDate(row.createdAt), updatedAt: isoDate(row.updatedAt) }));
+  const plain = new Set(importedKinds.filter(row => row.area === 'notes').map(row => row.id));
   const legacy = value.schema === 1;
   const incomingGroups = legacy ? [] : value.groups;
   const groups = incomingGroups.map(normalizeGroup).filter(Boolean);
@@ -99,12 +100,12 @@ export function validateImport(value) {
   const checks = incomingChecks.map((check) => normalizeCheck(check, routineIds)).filter(Boolean);
   const notes = [];
   for (const incoming of value.notes) {
-    const note = normalizeNote(incoming, value.schema);
+    const note = normalizeNote(incoming, value.schema, plain);
     if (!note) continue;
     const groupId = typeof incoming.groupId === 'string' ? incoming.groupId.trim() : null;
     note.groupId = !legacy && groupIds.has(groupId) ? groupId : null;
     note.status = null;
-    if (isMedia(note.kind)) {
+    if (isMedia(note.kind) && !plain.has(note.kind)) {
       note.status = !legacy && ['todo', 'done'].includes(incoming.status)
         ? incoming.status
         : (note.score === null ? 'todo' : 'done');
@@ -128,7 +129,9 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
     kinds,
     exportedAt: new Date().toISOString(),
     // notes[].score: 100 üzerinden puan; eski yedeklerdeki rating (1–5) içe aktarırken ×20 çevrilir.
-    groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({ id, name, color, createdAt, updatedAt: updatedAt ?? createdAt })),
+    groups: groups.map(({ id, name, color, createdAt, updatedAt }) => ({
+      id, name, color, createdAt, updatedAt: updatedAt ?? createdAt,
+    })),
     notes: notes.map(({ rating, ...note }) => ({
       ...note,
       cover: normalizeCover(note.cover),

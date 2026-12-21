@@ -1,5 +1,5 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=36';
-import { coverDataLimit, normalizeCover } from './model.js?v=36';
+import { getCover, putCoverIfCurrent } from './db.js?v=38';
+import { coverDataLimit, normalizeCover } from './model.js?v=38';
 
 const month = 30 * 86400000;
 

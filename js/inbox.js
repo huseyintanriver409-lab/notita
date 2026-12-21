@@ -1,13 +1,11 @@
-import { kindIcon } from './kinds.js?v=36';
+import { kindIcon, kindLabel, noteKinds } from './kinds.js?v=38';
 // Gelen kutusu: paylaşım menüsünden gelen kayıtları toplu olarak gruplara ayırır.
-import * as db from './db.js?v=36';
-import { inboxNotes, nextUpdatedAt, suggestGroup } from './model.js?v=36';
-import { cloneIcon, element, showMessage } from './ui.js?v=36';
+import * as db from './db.js?v=38';
+import { inboxNotes, nextUpdatedAt, suggestKind } from './model.js?v=38';
+import { cloneIcon, element, showMessage } from './ui.js?v=38';
 
 const byId = (id) => document.getElementById(id);
 const KEEP = '';
-const NONE = 'none';
-const NEW = 'new';
 
 let ctx;
 let dialog;
@@ -17,22 +15,19 @@ let all;
 let message;
 let busy = false;
 let items = [];
-let waiting; // Yeni grup isteyen seçim kutusu ve o anki grup kimlikleri.
 
 function options(select, value, withKeep) {
   const list = [];
   if (withKeep) list.push(new Option('Gelen', KEEP));
-  list.push(new Option('Grupsuz', NONE));
-  for (const group of ctx.groups().values()) list.push(new Option(group.name, group.id));
-  list.push(new Option('+ Yeni grup', NEW));
+  for (const kind of noteKinds()) list.push(new Option(kindLabel(kind), kind));
   select.replaceChildren(...list);
   select.value = value;
   select.dataset.value = value;
 }
 
 function draw() {
-  const groups = ctx.groups();
   const notes = ctx.notes();
+  const known = noteKinds();
   const previous = new Map(Array.from(rows.querySelectorAll('select'), (select) => [select.dataset.id, select.value]));
   rows.replaceChildren(...items.map((note) => {
     const row = element('li', 'inbox-row');
@@ -42,8 +37,8 @@ function draw() {
     select.dataset.id = note.id;
     select.setAttribute('aria-label', (note.title || 'Başlıksız') + ' için grup');
     const kept = previous.get(note.id);
-    const suggested = suggestGroup(note, notes, groups);
-    options(select, kept !== undefined && kept !== NEW && (kept === KEEP || kept === NONE || groups.has(kept)) ? kept : suggested ?? KEEP, true);
+    const suggested = suggestKind(note, notes, known);
+    options(select, kept === KEEP || known.includes(kept) ? kept : suggested ?? KEEP, true);
     row.append(label, select);
     return row;
   }));
@@ -62,29 +57,6 @@ export function open() {
   rows.querySelector('select')?.focus();
 }
 
-function askGroup(select) {
-  select.value = select.dataset.value;
-  waiting = { select, known: new Set(ctx.groups().keys()) };
-  ctx.openGroup();
-  if (!ctx.groupDialog.open) waiting = undefined;
-}
-
-function groupClosed() {
-  if (!waiting || !dialog.open) return;
-  const { select, known } = waiting;
-  waiting = undefined;
-  const created = [...ctx.groups().keys()].find((id) => !known.has(id));
-  draw();
-  if (created) {
-    if (select === all) setAll(created);
-    else {
-      const fresh = rows.querySelector(`select[data-id="${CSS.escape(select.dataset.id)}"]`);
-      if (fresh) { fresh.value = created; fresh.dataset.value = created; }
-    }
-  }
-  (select === all ? all : rows.querySelector(`select[data-id="${CSS.escape(select.dataset.id)}"]`))?.focus();
-}
-
 function setAll(value) {
   for (const select of rows.querySelectorAll('select')) {
     select.value = value;
@@ -99,11 +71,10 @@ async function save(event) {
   const byNote = new Map(ctx.notes().map((note) => [note.id, note]));
   const changes = [];
   for (const select of rows.querySelectorAll('select')) {
-    if (select.value === KEEP || select.value === NEW) continue;
+    if (select.value === KEEP) continue;
     const note = byNote.get(select.dataset.id);
     if (!note || note.inbox !== true) continue;
-    const groupId = select.value === NONE ? null : select.value;
-    changes.push([note, { ...note, groupId, inbox: false, updatedAt: nextUpdatedAt(note.updatedAt) }]);
+    changes.push([note, { ...note, kind: select.value, inbox: false, updatedAt: nextUpdatedAt(note.updatedAt) }]);
   }
   if (!changes.length) {
     dialog.close();
@@ -143,13 +114,10 @@ export function init(context) {
   message = byId('inbox-message');
   rows.addEventListener('change', (event) => {
     const select = event.target.closest('select');
-    if (!select) return;
-    if (select.value === NEW) askGroup(select);
-    else select.dataset.value = select.value;
+    if (select) select.dataset.value = select.value;
   });
   all.addEventListener('change', () => {
-    if (all.value === NEW) askGroup(all);
-    else if (all.value !== KEEP) setAll(all.value);
+    if (all.value !== KEEP) setAll(all.value);
   });
   form.addEventListener('submit', save);
   byId('inbox-cancel').addEventListener('click', () => dialog.close());
@@ -157,10 +125,8 @@ export function init(context) {
     if (busy) event.preventDefault();
   });
   dialog.addEventListener('close', () => {
-    waiting = undefined;
     const button = byId('sort-inbox');
     if (button.closest('section').hidden) byId('today').focus({ preventScroll: true });
     else button.focus({ preventScroll: true });
   });
-  ctx.groupDialog.addEventListener('close', groupClosed);
 }

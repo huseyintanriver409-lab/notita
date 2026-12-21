@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeKind, catalog, setKinds, customKinds, libraryKinds, kindLabel, kindIcon, statusLabels, isMedia } from '../js/kinds.js?v=36';
-import { icon, symbolNames } from '../js/icons.js?v=36';
+import { makeKind, normalizeKind, catalog, setKinds, customKinds, libraryKinds, noteKinds, kindLabel, kindIcon, statusLabels, isMedia } from '../js/kinds.js?v=38';
+import { icon, symbolNames } from '../js/icons.js?v=38';
 import { makeExport, validateImport } from '../js/backup.js';
 import { createNote, mergeArchives, archivesEqual } from '../js/model.js';
 import { driveStore } from '../js/drive.js';
@@ -68,4 +68,30 @@ test('Drive eski dosyayı ve özel türleri okur, hatalı tanımı reddeder', as
   assert.deepEqual((await read(payload)).kinds,[row]);
   assert.deepEqual((await read({...payload,schema:4,kinds:undefined})).kinds,[]);
   await assert.rejects(read({...payload,kinds:[{...row,name:''}]}));
+});
+
+test('not alanı grupları: alan normalize edilir, eser sayılmaz, Kütüphane ve Notlar ayrı listelenir', () => {
+  const group = makeKind({ name: 'Okul', area: 'notes', icon: 'heart' });
+  const shelf = makeKind({ name: 'Şiir' });
+  assert.equal(group.area, 'notes');
+  assert.equal(shelf.area, 'library');
+  assert.equal(normalizeKind({ ...shelf, area: 'bozuk' }).area, 'library');
+  assert.equal(normalizeKind({ id: shelf.id, name: 'Şiir' }).area, 'library');
+  setKinds([group, shelf]);
+  try {
+    assert.equal(isMedia(group.id), false);
+    assert.equal(isMedia(shelf.id), true);
+    assert.deepEqual(noteKinds(), ['not', 'link', 'tarif', group.id]);
+    assert.ok(libraryKinds().includes(shelf.id) && !libraryKinds().includes(group.id));
+    assert.throws(() => makeKind({ name: 'okul', area: 'library' }), /zaten var/);
+    assert.throws(() => makeKind({ name: 'ŞİİR', area: 'notes' }), /Bu grup zaten var/);
+    // Not alanında katalog önayarı uygulanmaz: Tiyatro rastgele kimlikli bir gruptur.
+    assert.match(makeKind({ name: 'Tiyatro', area: 'notes' }).id, /^k-/);
+    const read = value => validateImport(JSON.parse(JSON.stringify(value)));
+    const note = { ...createNote('Defter', 'not', 'd1'), kind: group.id, score: 50, status: 'done' };
+    const result = read(makeExport([note], [], [], [], [group]));
+    assert.deepEqual(result.kinds, [group]);
+    assert.equal(result.notes[0].score, null);
+    assert.equal(result.notes[0].status, null);
+  } finally { setKinds([]); }
 });

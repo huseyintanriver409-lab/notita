@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { driveStore } from '../js/drive.js?v=36';
-import { createNote, mergeArchives } from '../js/model.js?v=36';
+import { driveStore } from '../js/drive.js?v=38';
+import { createNote, mergeArchives } from '../js/model.js?v=38';
 import { allowedEmail } from '../mcp/src/google.js';
 import { callTool, mcpFetch } from '../mcp/src/mcp.js';
 import { clock, tools } from '../mcp/src/tools.js';
@@ -69,6 +69,10 @@ test('özet ve arama yalnız okur, gömülü görseli Claude\'a göndermez', asy
   assert.equal(summary.gelen_kutusu[0].id, 'n1');
   assert.equal(summary.bugunun_rutinleri[0].yapildi, false);
   assert.equal(summary.gruplar[0].renk, 'Mavi');
+  assert.equal(summary.gruplar[0].tur, undefined);
+  assert.ok(summary.turler.every(row => ['not', 'kutuphane'].includes(row.alan)));
+  assert.equal(summary.turler.find(row => row.ad === 'Film').alan, 'kutuphane');
+  assert.equal(summary.turler.find(row => row.ad === 'Tarif').alan, 'not');
   const found = await d.call('ara', { metin: 'SOLARIS', tur: 'film', durum: 'yapilacak' });
   assert.deepEqual(found.kayitlar.map(row => row.id), ['f1']);
   assert.equal((await d.call('ara', { en_az_puan: 80 })).toplam, 1);
@@ -91,7 +95,8 @@ test('puan vermek eseri bitirir, öteki alanlara dokunmaz ve telefondaki kopyay�
   assert.equal(d.archive.rev, 4);
   assert.equal(d.archive.writtenBy, 'claude');
   assert.equal(mergeArchives(phone, d.archive).notes.find(row => row.id === 'f1').score, 85);
-  await d.call('guncelle', { id: 'n1', degisiklikler: { grup: 'dersler' } });
+  await assert.rejects(d.call('guncelle', { id: 'n1', degisiklikler: { grup: 'dersler' } }), /tarihli/);
+  await d.call('guncelle', { id: 'n1', degisiklikler: { grup: 'dersler', tarih: '2026-06-01' } });
   assert.equal(d.find('n1').inbox, false);
   assert.equal(d.find('n1').ozel, 'koru');
 });
@@ -140,9 +145,16 @@ test('grup eklenir, adı ve rengi değişir, aynı ad ikinci kez alınmaz', asyn
   const d = drive();
   const { eklenen } = await d.call('grup_kaydet', { ad: 'Yemek planı', renk: 'çam' });
   assert.equal(eklenen.renk, 'Çam');
+  assert.equal(eklenen.tur, undefined);
   await d.call('grup_kaydet', { grup: 'yemek plani', ad: 'Yemekler' });
   assert.equal(d.archive.groups.find(row => row.id === eklenen.id).name, 'Yemekler');
   await assert.rejects(d.call('grup_kaydet', { ad: 'DERSLER' }), /zaten var/);
+  const { eklenen: dersler } = await d.call('grup_kaydet', { ad: 'Sınavlar' });
+  assert.equal(dersler.tur, undefined);
+  assert.equal(d.archive.groups.find(row => row.id === dersler.id).scope, undefined);
+  const changed = await d.call('grup_kaydet', { grup: dersler.id, ad: 'Projeler' });
+  assert.equal(changed.grup.ad, 'Projeler');
+  await assert.rejects(d.call('grup_kaydet', { grup: dersler.id }), /ad ya da renk/);
 });
 
 test('geçersiz girdide hiçbir şey yazılmaz ve neden söylenir', async () => {

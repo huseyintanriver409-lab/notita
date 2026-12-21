@@ -1,5 +1,5 @@
-import { NO_GROUP, prefs } from './calendar-data.js?v=36';
-import { dot, element, setupIcons, showMessage } from './ui.js?v=36';
+import { NO_GROUP, prefs } from './calendar-data.js?v=38';
+import { dot, element, setupIcons, showMessage } from './ui.js?v=38';
 
 const keys = [
   ['b', 'Bugün'], ['p g 3 h a y', 'Görünümler'], ['← →', 'Önceki, sonraki'], ['n', 'Yeni kayıt'], ['t', 'Tarihe git'], ['/', 'Ara'],
@@ -14,7 +14,7 @@ function build(ctx) {
   dialog.innerHTML = `<div class="dialog-content">
     <div class="dialog-heading"><h2 id="calendar-dialog-title">Takvim</h2><button type="button" class="icon-button" data-close data-icon="close" aria-label="Kapat"></button></div>
     <div data-show></div>
-    <h3 class="eyebrow">Gruplar</h3>
+    <h3 class="eyebrow">Takvimler</h3>
     <div data-groups></div>
     <h3 class="eyebrow">Takvim dosyası</h3>
     <div class="option-actions"><button type="button" class="chip" data-ics-in data-icon="upload">İçe aktar</button><button type="button" class="chip" data-ics-out data-icon="download">Dışa aktar</button></div>
@@ -33,7 +33,7 @@ function build(ctx) {
     else if (hit('print')) { dialog.close(); window.print(); }
     else if (hit('ics-in')) file.click();
     else if (hit('ics-out')) {
-      import('./ics-files.js?v=36').then(mod => say(mod.exportIcs(ctx))).catch(() => say('Dosya hazırlanamadı.'));
+      import('./ics-files.js?v=38').then(mod => say(mod.exportIcs(ctx))).catch(() => say('Dosya hazırlanamadı.'));
     }
   });
   dialog.addEventListener('close', () => document.getElementById('calendar-options').focus({ preventScroll: true }));
@@ -41,7 +41,7 @@ function build(ctx) {
     const [picked] = file.files;
     if (!picked) return;
     say('Okunuyor…');
-    try { say(await (await import('./ics-files.js?v=36')).importIcs(ctx, picked)); }
+    try { say(await (await import('./ics-files.js?v=38')).importIcs(ctx, picked)); }
     catch { say('Dosya okunamadı.'); }
     file.value = '';
   });
@@ -83,13 +83,14 @@ export function open(ctx, setPrefs, withKeys) {
     option('Hafta numarası', prefs.weekNumbers, weekNumbers => setPrefs({ weekNumbers })),
     weekStart(setPrefs),
   );
-  const groups = [...ctx.groups().values(), { id: NO_GROUP, name: 'Grupsuz' }];
+  const groups = [...ctx.groups().values()];
+  groups.push({ id: NO_GROUP, name: 'Diğer' });
   const editGroup = group => { dialog.close(); ctx.openGroup(group); };
   dialog.querySelector('[data-groups]').replaceChildren(...groups.map(group => {
     const row = option(group.name, !prefs.hidden.includes(group.id),
       shown => setPrefs({ hidden: shown ? prefs.hidden.filter(id => id !== group.id) : [...prefs.hidden, group.id] }), group.color ?? null);
     const wrap = element('div', 'group-toggle');
-    // Grupsuz düzenlenmez; boşluk onay kutularını aynı hizada tutar.
+    // Diğer satırındaki boşluk onay kutularını aynı hizada tutar.
     if (group.id === NO_GROUP) {
       wrap.append(row, element('span', 'group-edit-space'));
       return wrap;
@@ -97,11 +98,11 @@ export function open(ctx, setPrefs, withKeys) {
     const edit = element('button', 'icon-button');
     edit.type = 'button';
     edit.dataset.icon = 'edit';
-    edit.setAttribute('aria-label', `${group.name} grubunu düzenle`);
+    edit.setAttribute('aria-label', `${group.name} takvimini düzenle`);
     edit.addEventListener('click', () => editGroup(group));
     wrap.append(row, edit);
     return wrap;
-  }), Object.assign(element('button', 'chip group-new', '+ Yeni grup'), { type: 'button', onclick: () => editGroup() }));
+  }), Object.assign(element('button', 'chip group-new', '+ Yeni takvim'), { type: 'button', onclick: () => editGroup() }));
   setupIcons(dialog.querySelector('[data-groups]'));
   if (!dialog.open) dialog.showModal();
   toggleKeys(withKeys);

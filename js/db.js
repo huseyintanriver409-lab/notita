@@ -1,5 +1,5 @@
-import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=36';
-import { completeReminder, reminderAt } from './recurrence.js?v=36';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=38';
+import { completeReminder, reminderAt } from './recurrence.js?v=38';
 
 let connection;
 
@@ -295,12 +295,14 @@ export function clearGoogleEvents() {
   return transaction('gcal', 'readwrite', (tx) => tx.objectStore('gcal').clear());
 }
 
-export function listGroups() {
+function readGroups() {
   return transaction('groups', 'readonly', (tx, finish) => {
     const request = tx.objectStore('groups').getAll();
     request.onsuccess = () => finish(request.result.sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
   });
 }
+
+export function listGroups() { return readGroups(); }
 
 export function putGroup(group) {
   return transaction('groups', 'readwrite', (tx) => tx.objectStore('groups').put(group));
@@ -432,13 +434,16 @@ export function deleteKind(id) {
   return transaction(['notes','kinds','deleted'],'readwrite',(tx,finish) => {
     const rows = tx.objectStore('notes').getAll();
     rows.onsuccess = () => {
-      const count = rows.result.filter(note => note.kind === id).length;
-      finish(count);
-      if (count) return;
+      const used = rows.result.filter(note => note.kind === id);
       const store = tx.objectStore('kinds');
       const current = store.get(id);
       current.onsuccess = () => {
-        if (!current.result) return;
+        // Not grubu silinince kayıtları düz nota döner; kitaplık türü kayıt taşıyorsa silinmez.
+        const notesArea = current.result?.area === 'notes';
+        finish(notesArea ? 0 : used.length);
+        if (!current.result || (used.length && !notesArea)) return;
+        const now = new Date().toISOString();
+        for (const note of used) tx.objectStore('notes').put({ ...note, kind: 'not', updatedAt: nextUpdatedAt(note.updatedAt ?? now) });
         markDeleted(tx,'kinds',id,nextUpdatedAt(current.result.updatedAt));
         store.delete(id);
       };

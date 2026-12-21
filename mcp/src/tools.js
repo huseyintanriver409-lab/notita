@@ -4,11 +4,11 @@ import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isValidDateKey, nextUpdatedAt,
   normalizeEvent, normalizeGroupColor, normalizeUrl, noteMatches, noteScore, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=36';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=36';
+} from '../../js/model.js?v=38';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=38';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
-} from '../../js/recurrence.js?v=36';
+} from '../../js/recurrence.js?v=38';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };
@@ -147,7 +147,8 @@ function view(archive, record, full = false) {
     ...(full && { bitirme: note.doneAt, kapak: coverName(note.cover), eklendi: note.createdAt, degisti: note.updatedAt }),
   });
 }
-const groupView = row => ({ id: row.id, ad: row.name, renk: groupColorNames[groupColors.indexOf(normalizeGroupColor(row.color))] });
+const groupView = row => ({ id: row.id, ad: row.name,
+  renk: groupColorNames[groupColors.indexOf(normalizeGroupColor(row.color))] });
 
 // ---- alanlar
 const limits = { baslik: 300, metin: 50000, elestiri: 20000, konum: 200 };
@@ -205,6 +206,8 @@ function applyFields(archive, original, fields, stamp, now) {
     note.groupId = empty(fields.grup) ? null : findNamed(archive.groups, fields.grup, 'grup').id;
     if (note.groupId) note.inbox = false;
   }
+  if (has(fields, 'grup') && note.groupId && !(has(fields, 'tarih') ? !empty(fields.tarih) : note.date)) fail('Takvim yalnız tarihli kayda verilir; tarih de ver.');
+  if (has(fields, 'tarih') && empty(fields.tarih)) note.groupId = null; // tarihsiz kayıt takvim taşımaz
   if (has(fields, 'link')) {
     note.url = empty(fields.link) ? null : normalizeUrl(fields.link) ?? fail('Link http:// ya da https:// ile başlamalı.');
     note.source = sourceFor(note.url);
@@ -295,7 +298,8 @@ function overview(archive, _input, { time: { today, now } }) {
       .map(kind => [kindName(archive, kind), todo.filter(note => note.kind === kind).length])),
     gruplar: archive.groups.map(group => ({ ...groupView(group),
       kayit: archive.notes.filter(note => note.groupId === group.id).length })),
-    turler: [...Object.values(builtinNames), ...archive.kinds.map(row => row.name)],
+    turler: [...builtins.map(id => ({ ad: builtinNames[id], alan: ['not', 'link', 'tarif'].includes(id) ? 'not' : 'kutuphane' })),
+      ...archive.kinds.map(row => ({ ad: row.name, alan: row.area === 'notes' ? 'not' : 'kutuphane' }))],
     toplam_kayit: archive.notes.length,
   };
 }
@@ -428,21 +432,24 @@ function remove(archive, { id, olusum, kapsam }, { stamp, time: { now } }) {
 }
 
 function saveGroup(archive, { grup, ad, renk }, { stamp, uid }) {
-  const name = ad === undefined ? undefined : text(ad, 'Ad', 60).trim() || fail('Grup adı boş olamaz.');
+  const name = ad === undefined ? undefined : text(ad, 'Ad', 60).trim() || fail('Takvim adı boş olamaz.');
   let color;
   if (renk !== undefined) {
     color = groupColors[groupColorNames.findIndex(item => fold(item) === fold(renk))] ?? fail(`Renkler: ${groupColorNames.join(', ')}.`);
   }
   const original = grup === undefined ? null : findNamed(archive.groups, grup, 'grup');
-  if (!original && !name) fail('Yeni grup için ad ver; var olanı değiştirmek için grup ver.');
+  if (!original && !name) fail('Yeni takvim için ad ver; var olanı değiştirmek için grup ver.');
   if (original && !name && !color) fail('Yeni ad ya da renk ver.');
-  if (name && archive.groups.some(row => row !== original && fold(row.name) === fold(name))) fail(`"${name}" adında bir grup zaten var.`);
+  const targetName = name ?? original.name;
+  if (archive.groups.some(row => row !== original && fold(row.name) === fold(targetName))) {
+    fail(`"${targetName}" adında bir takvim zaten var.`);
+  }
   if (!original) {
     const row = { id: uid(), name, color: color ?? groupColors[archive.groups.length % groupColors.length], createdAt: stamp, updatedAt: stamp };
     archive.groups.push(row);
     return { eklenen: groupView(row) };
   }
-  const row = { ...original, name: name ?? original.name, color: color ?? original.color,
+  const row = { ...original, name: targetName, color: color ?? original.color,
     updatedAt: nextUpdatedAt(original.updatedAt ?? original.createdAt) };
   archive.groups[archive.groups.indexOf(original)] = row;
   return { grup: groupView(row) };
@@ -480,7 +487,7 @@ const fields = {
   baslik: string('Başlık ya da eser adı. Verilmezse metnin ilk satırı.', { maxLength: limits.baslik }),
   metin: string('Notun gövdesi (tarifte malzeme ve yapılış).', { maxLength: limits.metin }),
   tur: string('Not, Link, Tarif, Film, Dizi, Anime, Kitap; hazır türler (Tiyatro, Opera, Müzikal, Konser, Sergi, Belgesel, Oyun, Albüm, Podcast, Manga) ya da ozet aracındaki özel tür adı. Verilmezse Not, link varsa Link.'),
-  grup: nullable('Var olan grubun adı ya da kimliği. Boş: grupsuz.'),
+  grup: nullable('Takvimin (grubun) adı ya da kimliği; yalnız tarihli kayıtlara verilir. Boş: Diğer takvim.'),
   link: nullable('http(s) adresi. Boş: kaldır.'),
   tarih: nullable('Takvim günü YYYY-AA-GG. Boş: tarihsiz.'),
   baslangic: nullable('Etkinlik başlangıcı SS:DD (tarih ve bitis de gerekir).'),
@@ -511,7 +518,7 @@ const fields = {
 export const tools = [
   {
     name: 'ozet', title: 'Notita özeti', run: overview, annotations: { readOnlyHint: true },
-    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, gelen kutusu, son değişenler, gruplar ve türler. Değişiklik yapmadan önce çağır.',
+    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, gelen kutusu, son değişenler, gruplar (takvimler; yalnız tarihli kayıtlara aittir) ve türler (alan: not ya da kutuphane). Değişiklik yapmadan önce çağır.',
     inputSchema: schema({}),
   },
   {
@@ -548,8 +555,8 @@ export const tools = [
     inputSchema: schema({ id: recordId, ...seriesFields }, ['id']),
   },
   {
-    name: 'grup_kaydet', title: 'Grup ekle ya da değiştir', run: saveGroup, write: true, annotations: { readOnlyHint: false, destructiveHint: false },
-    description: 'grup verilmezse yeni grup ekler; verilirse o grubun adını ya da rengini değiştirir. Grupların listesi ozet aracındadır.',
+    name: 'grup_kaydet', title: 'Takvim ekle ya da değiştir', run: saveGroup, write: true, annotations: { readOnlyHint: false, destructiveHint: false },
+    description: 'Yeni takvim (grup) oluşturur. Takvimler yalnız tarihli kayıtlara aittir. grup verilirse adını ya da rengini günceller. Liste ve kimlikler ozet aracındadır.',
     inputSchema: schema({ grup: string('Değiştirilecek grubun adı ya da kimliği.'), ad: string('Yeni ad.', { maxLength: 60 }),
       renk: string('Renk adı.', { enum: groupColorNames }) }),
   },

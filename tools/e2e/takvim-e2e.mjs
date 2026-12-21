@@ -563,7 +563,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
       s.value = 'a'; s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); const n = document.querySelectorAll('#notes .card').length;
       s.value = ''; s.dispatchEvent(new Event('input')); return n > 2; })()`), true, 'aranınca tarihli not da bulunur');
     t.eq(await tab.q('#app-title'), 'Notlar', 'Notlar başlığı');
-    t.ok(await tab.ev(`document.querySelector('#filters .status-chip').hidden`), 'Notlar’da durum filtresi gizli');
+    t.ok(!(await tab.visible('#filters .status-chip')), 'Notlar’da durum filtresi gizli');
     t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'not', 'link', 'tarif'], 'Notlar tür düğmeleri');
     await tab.tap('#library-tab');
     t.eq(await tab.count('#notes .card'), 2, 'Kütüphane’de eser sayısı');
@@ -702,7 +702,8 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     await tab.tap('#send');
     await tab.until(`[...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Bugüne eklenen not')`, 8000, 'bugünün listesinde');
     dump = await tab.dump();
-    t.eq(dump.stores.notes.rows.find(n => n.title === 'Bugüne eklenen not')?.date ?? null, null, 'bugün için date boş kalmalı');
+    // Bugün ve Takvim'de yazılan kayıt bugünün takvimine gider (seçili takvim "Diğer" olsa da tarihli).
+    t.eq(dump.stores.notes.rows.find(n => n.title === 'Bugüne eklenen not')?.date ?? null, '2026-12-13', 'bugün için tarih bugün olur');
     // Açık form gece yarısında seçili günle birlikte ilerler.
     await tab.tap(S.calAdd);
     await tab.type('#capture-text', 'Gece yarısından sonra');
@@ -772,7 +773,8 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     t.eq(await badge(), 1, 'ertelemeden sonra rozet = 1');
     await tab.tap(S.calTab);
     await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
-    t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-reminders:0'), 'yarının hücresinde Keşif (mavi) hatırlatıcı noktası');
+    // Tarihsiz kayıt düzenleyiciden kaydedilince takvimi (Keşif) düşer: nokta renksizdir.
+    t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-reminders'), 'yarının hücresinde hatırlatıcı noktası');
     await tab.tap(S.cell('2026-12-14'));
     t.ok((await tab.ev(`[...document.querySelectorAll('#calendar-timeline .timeline-block')].map(b => b.getAttribute('aria-label'))`)).some(x => x.startsWith('09:00') && x.includes('Bugünkü not')), 'yarının şeridinde hatırlatıcı');
     t.ok((await dotsOf(tab, today)).includes('dot-reminders'), 'bugünün hücresinde gelecek saatli hatırlatıcı noktası (18:00)');
@@ -1205,16 +1207,101 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
 });
 
 // 9 ---------------------------------------------------------------- Hata denetimi
-await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
+await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', async t => {
   await withTab({ origin }, async tab => {
     const openManager = async area => {
       await tab.tap(area + ' [data-manage-kinds]');
       await tab.until("document.querySelector('#kinds-dialog').open");
     };
     const preset = name => tab.tap('#kinds-dialog [data-presets] [aria-label="' + name + '"]');
+    await tab.seed(mainSeed());
     await tab.openApp();
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
+    await tab.tap(S.archiveTab);
+    t.eq(await tab.count('#filters [data-group], #group-filters'), 0, 'Notlar’da renkli grup çipi ya da grup satırı yok');
+    t.eq(await tab.ev("[...document.querySelectorAll('#filters > button')].at(-1).dataset.area"), 'notes', '"+" simgesi sırada en sonda');
+    t.eq(await tab.q('#filters [data-manage-kinds]', 'ariaLabel'), 'Yeni grup', '"+" düğmesinin adı Yeni grup');
+    await openManager('#filters');
+    t.eq(await tab.q('#kinds-heading'), 'Gruplar', 'pencere başlığı Gruplar');
+    t.ok(!(await tab.visible('#kinds-dialog [data-verbs]')) && !(await tab.visible('#kinds-dialog [data-presets] button')), 'fiil seçimi ve katalog önerileri gizli');
+    await tab.setValue('#kinds-dialog [name=name]', 'Okul');
+    await tab.tap('#kinds-dialog [value=heart]');
+    await tab.tap('#kinds-dialog [type=submit]');
+    await tab.until("!document.querySelector('#kinds-dialog').open");
+    const chip = '#filters [data-kind^="k-"]';
+    await tab.until("document.querySelector('#filters [data-kind^=\"k-\"]')");
+    t.eq(await tab.q(chip, 'ariaLabel'), 'Okul', 'Okul simgesi sırada');
+    t.eq(await tab.count('#filters [data-kind^="k-"]'), 1, 'tek özel grup');
+    t.ok(await tab.ev("document.querySelector('#filters [data-kind^=\"k-\"]').nextElementSibling.dataset.area === 'notes'"), '"+" Okul’un da sonunda');
+    await tab.tap(chip);
+    t.eq(await tab.count('#notes .card'), 0, 'yeni grup boş');
+    await tab.tap('#capture-toggle');
+    await tab.type('#capture-text', 'Okul defteri');
+    await tab.tap('#send');
+    await tab.until("document.querySelectorAll('#notes .card').length === 1");
+    const kindId = await tab.q(chip, 'dataset.kind');
+    const captured = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Okul defteri');
+    t.eq([captured?.kind, captured?.groupId, captured?.date ?? null], [kindId, null, null], 'yakalanan not seçili grubun türünü alır, takvime bağlanmaz');
+    t.ok(!(await tab.visible('#capture-calendar')), 'Notlar’da yakalama çubuğunda takvim düğmesi yok');
+    await tab.tap('#filters [data-kind="link"]');
+    t.eq(await tab.texts('#notes .card-title'), ['Beş Aralık bağlantısı'], 'başka simge süzer');
+    await tab.tap('#filters [data-kind="all"]');
+    t.ok(await tab.count('#notes .card') > 1, 'Tümü hepsini gösterir');
+    await tab.tap(chip);
+    // Düzenleyici: tarihsiz kayıtta Grup satırı, tarihli kayıtta takvim şeridi.
+    await tab.tap('#notes .card');
+    await tab.until("!document.getElementById('detail').hidden");
+    t.ok(await tab.visible('#kind-row') && !(await tab.visible('#group-picker')), 'tarihsiz kayıtta Grup satırı var, takvim şeridi yok');
+    t.eq(await tab.q('#kinds-title'), 'Grup', 'satır etiketi Grup');
+    t.eq(await tab.texts('#kinds [data-kind]'), ['Not', 'Link', 'Tarif', 'Okul'], 'tarihsiz kayıt Not gruplarını sunar');
+    t.eq(await tab.q('#kinds [aria-pressed=true]', 'ariaLabel'), 'Okul', 'Grup satırı Okul’u gösterir');
+    await tab.setValue('#note-date', today);
+    t.ok(!(await tab.visible('#kind-row')) && await tab.visible('#group-picker'), 'tarih eklenince şerit gelir, Grup satırı gizlenir');
+    t.ok((await tab.q('#group-picker summary', 'textContent')).includes('Takvim: Diğer'), 'şerit takvimi gösterir');
+    t.eq(await tab.ev("getComputedStyle(document.querySelector('#group-picker summary')).borderInlineStartWidth"), '4px', 'şeridin sol kenarı 4px');
+    await tab.tap('#group-picker summary');
+    await tab.shot('11-takvim-seridi-320.png');
+    t.eq((await tab.texts('#group-picker label.group-option')).sort(), ['Diğer', 'Keşif', 'Çalışma'].sort(), 'takvim listesi');
+    t.ok(await tab.visible('#group-picker .group-new-option'), 'listede + Yeni takvim var');
+    await tab.tap('#group-picker label.group-option:nth-child(2)');
+    t.ok((await tab.q('#group-picker summary', 'textContent')).includes('Takvim: Keşif'), 'takvim seçildi');
+    await tab.setValue('#note-date', '');
+    t.ok(await tab.visible('#kind-row') && !(await tab.visible('#group-picker')), 'tarih silinince Grup satırı geri gelir');
+    t.eq(await tab.q('#kinds [aria-pressed=true]', 'ariaLabel'), 'Okul', 'grup seçimi kaybolmadı');
+    await tab.setValue('#note-date', today);
+    t.ok((await tab.q('#group-picker summary', 'textContent')).includes('Takvim: Keşif'), 'takvim seçimi session’da kaldı');
+    await tab.setValue('#note-date', '');
+    await tab.tap('#save');
+    await tab.until("document.getElementById('detail').hidden");
+    const saved = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Okul defteri');
+    t.eq([saved.kind, saved.groupId, saved.date ?? null], [kindId, null, null], 'tarihsiz kayıt takvim taşımaz');
+    // Eski veri: tarihsiz ama takvimli kayıt bozulmaz, kaydedilince takvim düşer.
+    await tab.tap('#filters [data-kind="all"]');
+    await tab.ev("[...document.querySelectorAll('#notes .card')].find(card => card.textContent.includes('Bugünkü not')).click()");
+    await tab.until("!document.getElementById('detail').hidden");
+    t.ok(await tab.visible('#kind-row'), 'eski tarihsiz kayıtta da Grup satırı');
+    await tab.tap('#save');
+    await tab.until("document.getElementById('detail').hidden");
+    t.eq((await tab.dump()).stores.notes.rows.find(n => n.id === 'nToday').groupId, null, 'düzenlenip kaydedilen tarihsiz kaydın takvimi düşer');
+    // Grup düzenleme ve silme: kayıtlar düz nota döner.
+    await openManager('#filters');
+    await tab.tap('#kinds-dialog [data-added] .chip:not(.icon-button)');
+    t.eq(await tab.q('#kinds-dialog [data-form-title]'), 'Grubu düzenle', 'düzenleme başlığı');
+    await tab.setValue('#kinds-dialog [name=name]', 'Fikirler');
+    await tab.tap('#kinds-dialog [type=submit]');
+    await tab.until("!document.querySelector('#kinds-dialog').open");
+    t.eq(await tab.q(chip, 'ariaLabel'), 'Fikirler', 'grup yeniden adlandırıldı');
+    await openManager('#filters');
+    await tab.tap('[aria-label="Fikirler grubunu sil"]');
+    t.ok((await tab.ev("document.querySelector('#kinds-dialog [data-feedback]')?.textContent ?? ''")).includes('silinsin mi'), 'not grubu silme önce sorar');
+    await tab.tap('[aria-label="Fikirler grubunu sil"]');
+    await tab.until("!document.querySelector('#filters [data-kind^=\"k-\"]')");
+    t.ok(await tab.ev("document.querySelector('#kinds-dialog').open"), 'pencere açık kalır');
+    await tab.tap('#kinds-dialog [data-close]');
+    t.eq((await tab.dump()).stores.notes.rows.find(n => n.id === captured.id).kind, 'not', 'silinen grubun kayıtları Not olur');
+    t.eq(await tab.ev("localStorage.getItem('notita-note-group')"), null, 'eski not grubu anahtarı yok');
     await tab.tap('#library-tab');
+    t.eq(await tab.count('#filters [data-area="notes"], #filters [data-group]'), 0, 'Kütüphane not gruplarını göstermez');
     await openManager('#filters');
     await preset('Tiyatro');
     await tab.until("!!document.querySelector('[data-added] [aria-label=\"Tiyatro\"]')");
@@ -1228,7 +1315,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=36');
+      const { icon } = await import('/js/icons.js?v=38');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -1267,6 +1354,32 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await openManager('#filters');
     await tab.tap('[aria-label="Tiyatro türünü sil"]');
     await tab.until("!document.querySelector('[data-added] [aria-label^=Tiyatro]')");
+    await tab.tap('#kinds-dialog [data-close]');
+    // Bugün çubuğu: takvim düğmesi, seçim hatırlanır, kayıt seçili takvime bugünün tarihiyle yazılır.
+    await tab.tap(S.todayTab);
+    await tab.tap('#capture-toggle');
+    t.ok(await tab.visible('#capture-calendar'), 'Bugün çubuğunda takvim düğmesi var');
+    t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Diğer', 'varsayılan takvim Diğer');
+    await tab.tap('#capture-calendar');
+    t.eq(await tab.texts('#capture-calendars [role=option]'), ['Diğer', 'Keşif', 'Çalışma'], 'takvim listesi açılır');
+    await tab.tap('#capture-calendars [data-calendar="g1"]');
+    t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Keşif', 'seçilen takvim düğmede');
+    t.eq(await tab.ev("localStorage.getItem('notita-capture-calendar')"), 'g1', 'seçim hatırlanır');
+    t.ok(await tab.ev(`(() => { const form = document.getElementById('capture').getBoundingClientRect(), b = document.getElementById('capture-calendar').getBoundingClientRect(), x = document.getElementById('capture-text').getBoundingClientRect(); return b.width <= form.width * 0.36 && x.width >= 120 && b.height >= 44; })()`), '320 px: takvim düğmesi yazı alanını boğmaz');
+    await tab.shot('11-bugun-yakalama-320.png');
+    await tab.type('#capture-text', 'Keşif kaydı');
+    await tab.tap('#send');
+    await tab.until("document.getElementById('capture-text').value === ''");
+    await tab.settle(200);
+    const quick = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Keşif kaydı');
+    t.eq([quick?.groupId, quick?.date], ['g1', today], 'yakalanan kayıt seçili takvimde ve bugünde');
+    await tab.openApp();
+    await tab.tap('#capture-toggle');
+    t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Keşif', 'seçim yeniden açılışta korunur');
+    await tab.ev("localStorage.setItem('notita-capture-calendar', 'silinmis')");
+    await tab.openApp();
+    await tab.tap('#capture-toggle');
+    t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Diğer', 'silinen takvim Diğer’e düşer');
     t.ok(await tab.ev('document.documentElement.scrollWidth <= 320'),'yatay taşma yok');
   });
 });
@@ -1729,8 +1842,10 @@ await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol,
     await tab.tap('#calendar-options');
     await tab.until(`document.getElementById('calendar-dialog')?.open`, 5000, 'seçenekler');
     await tab.shot('15-secenekler.png');
+    t.eq((await tab.texts('#calendar-dialog [data-groups] .option-row')).sort(),
+      ['Keşif', 'Çalışma', 'Diğer'].sort(), 'seçeneklerde yalnız takvimler ve Diğer görünür');
     const option = name => tab.ev(`[...document.querySelectorAll('#calendar-dialog .option-row')].find(r => r.textContent.trim() === ${JSON.stringify(name)}).querySelector('input').click()`);
-    await option('Grupsuz'); await option('Hafta sonu'); await option('Hafta numarası');
+    await option('Diğer'); await option('Hafta sonu'); await option('Hafta numarası');
     await tab.ev(`document.querySelector('#calendar-dialog [data-close]').click()`);
     await tab.settle(80);
     t.eq(await tab.count('#calendar-week-view .tg-col'), 5, 'hafta sonu gizli');
