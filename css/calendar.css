@@ -161,6 +161,11 @@
 .option-row { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .option-row span:not(.group-dot) { flex: 1; overflow-wrap: anywhere; }
 .option-row input { width: 20px; height: 20px; accent-color: var(--accent); }
+.group-option { display: flex; align-items: center; gap: 2px; }
+.group-option .option-row { flex: 1; min-width: 0; }
+.group-option .icon-button { flex: none; color: var(--muted); }
+.group-edit-space { flex: none; width: 44px; }
+.group-new { margin-top: 6px; min-height: 40px; }
 .option-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .shortcut-list { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 14px 0 0; font-size: .84rem; }
 .shortcut-list dd { margin: 0; color: var(--muted); }

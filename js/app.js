@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=34';
-import { kindManagerButton } from './ui.js?v=34';
-import * as db from './db.js?v=34';
+import { setKinds, libraryKinds } from './kinds.js?v=35';
+import { kindManagerButton } from './ui.js?v=35';
+import * as db from './db.js?v=35';
 import {
   dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=34';
+} from './model.js?v=35';
 import {
   cloneIcon, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=34';
+} from './ui.js?v=35';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -97,14 +97,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=34'),
-  routines: () => import('./routines.js?v=34'),
-  backup: () => import('./backup.js?v=34'),
-  editor: () => import('./editor.js?v=34'),
-  sync: () => import('./sync.js?v=34'),
-  inbox: () => import('./inbox.js?v=34'),
+  calendar: () => import('./calendar.js?v=35'),
+  routines: () => import('./routines.js?v=35'),
+  backup: () => import('./backup.js?v=35'),
+  editor: () => import('./editor.js?v=35'),
+  sync: () => import('./sync.js?v=35'),
+  inbox: () => import('./inbox.js?v=35'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=34', routines: './css/routines.css?v=34', inbox: './css/inbox.css?v=34' };
+const styleFiles = { calendar: './css/calendar.css?v=35', routines: './css/routines.css?v=35', inbox: './css/inbox.css?v=35' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -153,7 +153,7 @@ const lazyContext = {
   },
   refreshNote: (id) => refreshNote(id),
   reloadNotes: () => refresh(),
-  openGroup: () => openGroup(),
+  openGroup: (group) => openGroup(group),
   groupDialog,
   toggleMenu: (open) => toggleMenu(open),
 };
@@ -228,8 +228,7 @@ function drawNotes(showNewest = false) {
   if (resetArchive) scrollPositions[listTab] = newestPosition();
   archiveDirty = feed.hidden || home.hidden;
   if (archiveDirty) return;
-  // Kütüphane'de grup süzgeci yok: seçili grup orada eserleri gizlemesin.
-  renderNotes(list, empty, notes, search.value, filter, groups, listTab === 'library' ? null : groupFilter, statusChip.hidden ? null : statusFilter, resetArchive, listViews[listTab].kinds, listTab);
+  renderNotes(list, empty, notes, search.value, filter, groups, null, statusChip.hidden ? null : statusFilter, resetArchive, listViews[listTab].kinds, listTab);
   if (resetArchive) {
     const tab = listTab;
     requestAnimationFrame(() => {
@@ -318,13 +317,10 @@ async function refreshGroups() {
   drawGroupChips();
 }
 
-// Grup yokken "+" ayrı bir satırda tek kalmasın: tür düğmelerinin başına geçer.
+// Grup satırı listelerde gösterilmez: gruplar Takvim seçeneklerinden süzülür ve düzenlenir.
 function drawGroupChips() {
-  filters.querySelector('.group-add')?.remove();
-  renderGroupChips(groupFilters, [...groups.values()], groupFilter);
-  const empty = groups.size === 0;
-  groupFilters.hidden = empty;
-  if (empty) filters.prepend(groupFilters.querySelector('.group-add'));
+  renderGroupChips(groupFilters, [...groups.values()], null);
+  groupFilters.hidden = true;
 }
 
 async function refresh(showNewest = false) {
@@ -397,7 +393,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=34').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=35').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -535,7 +531,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect) {
   try {
-    const manager = await import('./kinds-dialog.js?v=34');
+    const manager = await import('./kinds-dialog.js?v=35');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -1165,9 +1161,10 @@ async function init() {
   setTab(routeTab(route));
   syncDay();
   try {
-    groupFilter = localStorage.getItem(groupFilterKey);
+    // Grup satırı kalktı: eskiden seçili kalan grup görünmeden yeni notlara geçmesin.
+    localStorage.removeItem(groupFilterKey);
   } catch {
-    // The group row can still be used without a stored selection.
+    // Depolama yoksa silinecek bir seçim de yoktur.
   }
   try {
     await refreshKinds();
