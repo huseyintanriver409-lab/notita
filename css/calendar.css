@@ -161,9 +161,9 @@
 .option-row { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .option-row span:not(.group-dot) { flex: 1; overflow-wrap: anywhere; }
 .option-row input { width: 20px; height: 20px; accent-color: var(--accent); }
-.group-option { display: flex; align-items: center; gap: 2px; }
-.group-option .option-row { flex: 1; min-width: 0; }
-.group-option .icon-button { flex: none; color: var(--muted); }
+.group-toggle { display: flex; align-items: center; gap: 2px; }
+.group-toggle .option-row { flex: 1; min-width: 0; }
+.group-toggle .icon-button { flex: none; color: var(--muted); }
 .group-edit-space { flex: none; width: 44px; }
 .group-new { margin-top: 6px; min-height: 40px; }
 .option-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }

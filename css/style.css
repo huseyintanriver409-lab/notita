@@ -570,6 +570,7 @@ h1 {
   overflow-wrap: anywhere;
 }
 .group-option input { flex: none; margin: 0; accent-color: var(--accent); }
+.group-new-option { position: sticky; bottom: 0; width: 100%; border: 0; border-top: 1px solid var(--border); background: var(--surface); color: var(--accent); font: inherit; font-weight: 500; text-align: start; }
 .editor-options .status-button { border-color: var(--border); }
 .field { display: grid; gap: 7px; margin-top: 16px; }
 .field label { color: var(--muted); font-size: .875rem; font-weight: 500; }

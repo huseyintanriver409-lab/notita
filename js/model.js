@@ -1,6 +1,6 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=35';
-import { builtins, isMedia } from './kinds.js?v=35';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=35';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=36';
+import { builtins, isMedia } from './kinds.js?v=36';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=36';
 export { addDays, isMedia, isValidDateKey, todayKey };
 export const kinds = builtins;
 

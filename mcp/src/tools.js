@@ -4,11 +4,11 @@ import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isValidDateKey, nextUpdatedAt,
   normalizeEvent, normalizeGroupColor, normalizeUrl, noteMatches, noteScore, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=35';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=35';
+} from '../../js/model.js?v=36';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=36';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
-} from '../../js/recurrence.js?v=35';
+} from '../../js/recurrence.js?v=36';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };

@@ -1,4 +1,4 @@
-import { addDays } from './model.js?v=35';
+import { addDays } from './model.js?v=36';
 
 const fixed = [
   ['01-01', 'Yılbaşı'], ['04-23', 'Ulusal Egemenlik ve Çocuk Bayramı'], ['05-01', 'Emek ve Dayanışma Günü'],

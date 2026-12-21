@@ -1,18 +1,18 @@
-import { builtins, libraryKinds } from './kinds.js?v=35';
-import { kindManagerButton } from './ui.js?v=35';
-import * as db from './db.js?v=35';
-import { icon } from './icons.js?v=35';
-import * as schedule from './event-fields.js?v=35';
-import { change } from './change.js?v=35';
-import { addDays } from './dates.js?v=35';
-import { nextOccurrence } from './recurrence.js?v=35';
-import { daysBetween } from './calendar-data.js?v=35';
+import { builtins, libraryKinds } from './kinds.js?v=36';
+import { kindManagerButton } from './ui.js?v=36';
+import * as db from './db.js?v=36';
+import { icon } from './icons.js?v=36';
+import * as schedule from './event-fields.js?v=36';
+import { change } from './change.js?v=36';
+import { addDays } from './dates.js?v=36';
+import { nextOccurrence } from './recurrence.js?v=36';
+import { daysBetween } from './calendar-data.js?v=36';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=35';
+} from './model.js?v=36';
 import {
   dot, element, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=35';
+} from './ui.js?v=36';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -44,7 +44,23 @@ function renderGroupOptions(container, groups) {
     input.value = group.id;
     label.append(input, dot(group.color), element('span', '', group.name));
     return label;
-  }));
+  }), Object.assign(element('button', 'group-option group-new-option', '+ Yeni grup'), { type: 'button' }));
+}
+
+// Düzenleyiciden yeni grup: grup penceresi kapanınca yeni grup bu kayda seçilir.
+function newGroup(picker) {
+  picker.open = false;
+  const known = new Set(ctx.groups().keys());
+  ctx.openGroup();
+  if (!ctx.groupDialog.open) return;
+  ctx.groupDialog.addEventListener('close', () => setTimeout(() => {
+    const groups = ctx.groups();
+    const created = [...groups.keys()].find((id) => !known.has(id));
+    if (created && session && !session.busy) session.groupId = created;
+    renderGroupOptions(noteGroups, [...groups.values()]);
+    selectGroup(groups.get(session?.groupId));
+    groupSummary.focus();
+  }), { once: true });
 }
 
 function selectGroup(group) {
@@ -377,7 +393,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=35');
+      const dialog = await import('./covers-dialog.js?v=36');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -405,6 +421,7 @@ export function init(context) {
     selectGroup(ctx.groups().get(session.groupId));
   });
   noteGroups.addEventListener('click', (event) => {
+    if (event.target.closest('.group-new-option')) return newGroup(groupPicker);
     if (event.target.matches('input')) {
       groupPicker.open = false;
       groupSummary.focus();
