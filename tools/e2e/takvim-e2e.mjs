@@ -564,7 +564,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'not', 'link', 'tarif'], 'Notlar tür düğmeleri');
     await tab.tap('#library-tab');
     t.eq(await tab.count('#notes .card'), 2, 'Kütüphane’de eser sayısı');
-    t.eq(await tab.q('#notes .card[data-id="o1"] .card-score', 'ariaLabel'), '100/100 puan', 'eski 5 yıldız 100 puan olarak görünür');
+    t.eq(await tab.ev(`document.querySelector('#notes .card[data-id="o1"] .poster-meta').textContent.split(' · ').pop()`), '100', 'eski 5 yıldız 100 puan olarak görünür');
     t.eq(await tab.count('#notes .card[data-id="o4"] .card-score'), 0, 'puansız eserde puan rozeti yok');
     await tab.tap('#notes .card[data-id="o4"]');
     await tab.until(`!document.getElementById('detail').hidden`);
@@ -575,7 +575,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     t.eq(await tab.q('#score-range', 'value'), '87', 'kaydırıcı sayı kutusunu izler');
     await tab.tap('#save');
     await tab.until(`document.getElementById('detail').hidden`);
-    t.eq(await tab.q('#notes .card[data-id="o4"] .card-score', 'ariaLabel'), '87/100 puan', 'kaydedilen puan kartta');
+    t.eq(await tab.ev(`document.querySelector('#notes .card[data-id="o4"] .poster-meta').textContent.split(' · ').pop()`), '87', 'kaydedilen puan kartta');
     const scored = noteById(await tab.dump(), 'o4');
     t.eq([scored.score, scored.status, 'rating' in scored], [87, 'done', false], 'kayıtta score 87, durum okundu, rating yok');
     t.eq(await tab.q('#app-title'), 'Kütüphane', 'Kütüphane başlığı');
@@ -1213,12 +1213,12 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=31');
+      const { icon } = await import('/js/icons.js?v=32');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
-      return template.content.firstElementChild.isEqualNode(document.querySelector('#feed .card-icon svg'));
+      return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
     })()`),'maske simgesi');
-    t.eq(await tab.ev("document.querySelector('#feed .card-icon').title"), 'Tiyatro', 'kart türü');
+    t.eq(await tab.ev("document.querySelector('#feed .poster-meta').textContent"), 'Tiyatro · İzlenecek', 'kart türü');
     t.eq(await tab.ev("document.querySelector('#feed .card-status').title"), 'İzlenecek', 'kart durumu');
     await openManager('#filters');
     await tab.tap('[aria-label="Tiyatro türünü sil"]');
@@ -1291,7 +1291,7 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
     await tab.openApp();
     t.eq(traffic.length, 0, 'açılışta kapak isteği yok');
     await tab.tap('#library-tab');
-    const book = id => `.notebook-row:has([data-id="${id}"])`;
+    const book = id => `.poster-row:has([data-id="${id}"])`;
     await tab.until(`document.querySelector('${book('kAnime')} img')?.naturalWidth > 0`);
     await tab.until(`indexedDB && (${async () => {
       const db = await new Promise(done => { const r = indexedDB.open('notita'); r.onsuccess = () => done(r.result); });
@@ -1300,9 +1300,9 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
       return rows.length === 2;
     }})()`);
     t.eq(await tab.ev(`[...document.querySelectorAll('#notes .card')].map(c => c.dataset.id)`), ['kAnime', 'kFilm', 'kTiyatro'], 'en yeni üstte');
-    t.eq(await tab.count('#notes img'), 1, 'emin olunmayan eser bez kapak alır');
-    t.eq(await tab.q(book('kAnime') + ' .notebook-year'), '1998', 'yıl kaynaktan gelir');
-    t.eq([await tab.count(book('kAnime') + ' .notebook-ribbon'), await tab.count(book('kFilm') + ' .notebook-band')], [1, 1], 'ayraç ve bant');
+    t.eq(await tab.count('#notes img'), 1, 'emin olunmayan eser düz kart alır');
+    t.eq([await tab.q(book('kAnime') + ' .poster-meta'), await tab.q(book('kFilm') + ' .poster-meta')], ['Anime · 91', 'Film · İzlenecek'], 'kartta tür ve puan ya da durum');
+    t.eq(await tab.ev(`getComputedStyle(document.querySelector('#filters [data-kind="all"]')).boxShadow !== 'none' && document.querySelector('#filters [data-kind="film"]').textContent`), 'Film', 'türler yazılı sekme');
     t.ok(!traffic.some(line => /gizli|Uzun|91/.test(decodeURIComponent(line))), 'not metni, puan ve desteklenmeyen tür dışarı gitmez');
     const before = await tab.dump();
     t.eq(before.stores.notes.rows, seeded, 'otomatik kapak notu değiştirmez');
@@ -1310,7 +1310,7 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
 
     await tab.ev(`window.__poster = document.querySelector('${book('kAnime')} img')`);
     await tab.tap(`.status-button[data-id="kAnime"]`);
-    await tab.until(`!!document.querySelector('${book('kAnime')} .notebook-band, ${book('kAnime')} .status-button[data-status=""]')`);
+    await tab.until(`document.querySelector('${book('kAnime')} .status-button')?.dataset.status !== 'done'`);
     t.ok(await tab.ev(`document.querySelector('${book('kAnime')} img') === window.__poster && window.__poster.naturalWidth > 0`), 'durum değişince afiş yeniden yüklenmez');
 
     const choose = async (id, selector) => {
@@ -1355,12 +1355,12 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
 
     await tab.tap('#archive-tab');
     t.eq(await tab.ev(`[...document.querySelectorAll('#notes .card')].map(c => c.dataset.id)`), ['nEski', 'nYeni'], 'Notlar: en yeni altta');
-    t.eq(await tab.count('#notes .notebook-row'), 0, 'Notlar defter olmaz');
+    t.eq(await tab.count('#notes .poster-row'), 0, 'Notlar afiş olmaz');
 
     offline = true;
     await tab.openApp();
     await tab.tap('#library-tab');
-    await tab.until(`['kFilm', 'kTiyatro'].every(id => document.querySelector('.notebook-row:has([data-id="' + id + '"]) img')?.naturalWidth > 0)`, 10000, 'çevrimdışı afiş');
+    await tab.until(`['kFilm', 'kTiyatro'].every(id => document.querySelector('.poster-row:has([data-id="' + id + '"]) img')?.naturalWidth > 0)`, 10000, 'çevrimdışı afiş');
     await tab.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 2, mobile: true });
     await tab.settle();
     t.eq(await tab.audit('defterler 320'), [], '320 px görsel denetim');

@@ -1,17 +1,17 @@
-import { setKinds, libraryKinds } from './kinds.js?v=31';
-import { kindManagerButton } from './ui.js?v=31';
-import * as db from './db.js?v=31';
+import { setKinds, libraryKinds } from './kinds.js?v=32';
+import { kindManagerButton } from './ui.js?v=32';
+import * as db from './db.js?v=32';
 import {
   dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=31';
+} from './model.js?v=32';
 import {
   cloneIcon, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
   renderChips, renderDayHeader, renderGroupChips, renderGroupColors, renderNotes,
   renderTodayNotes, renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=31';
+} from './ui.js?v=32';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -97,14 +97,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=31'),
-  routines: () => import('./routines.js?v=31'),
-  backup: () => import('./backup.js?v=31'),
-  editor: () => import('./editor.js?v=31'),
-  sync: () => import('./sync.js?v=31'),
-  inbox: () => import('./inbox.js?v=31'),
+  calendar: () => import('./calendar.js?v=32'),
+  routines: () => import('./routines.js?v=32'),
+  backup: () => import('./backup.js?v=32'),
+  editor: () => import('./editor.js?v=32'),
+  sync: () => import('./sync.js?v=32'),
+  inbox: () => import('./inbox.js?v=32'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=31', routines: './css/routines.css?v=31', inbox: './css/inbox.css?v=31' };
+const styleFiles = { calendar: './css/calendar.css?v=32', routines: './css/routines.css?v=32', inbox: './css/inbox.css?v=32' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -396,7 +396,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=31').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=32').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -534,7 +534,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect) {
   try {
-    const manager = await import('./kinds-dialog.js?v=31');
+    const manager = await import('./kinds-dialog.js?v=32');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -552,7 +552,9 @@ function applyListView(tab) {
   byId('app-title').textContent = view.title;
   search.setAttribute('aria-label', view.search);
   const add = filters.querySelector('.group-add');
-  renderChips(filters, true, view.kinds);
+  // Kütüphane'de türler yazılı sekme, Notlar'da simge.
+  if (tab === 'library') renderChips(filters, false, ['all', ...view.kinds]);
+  else renderChips(filters, true, view.kinds);
   filters.append(statusChip);
   if (tab === 'library') filters.append(kindManagerButton());
   if (add) filters.prepend(add);

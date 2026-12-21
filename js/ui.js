@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=31';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=31';
+import { icon } from './icons.js?v=32';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=32';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=31';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=32';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -163,46 +163,31 @@ function statusButton(note) {
   return status;
 }
 
-const clothColors = ['#23406f', '#405140', '#703d38', '#4e485d', '#365765', '#654a32'];
-
-function notebookCard(note) {
-  const row = element('li', 'notebook-row');
+// Kütüphane kartı: yalnız afiş, altında ad ve tek satır bilgi (tür · puan ya da durum).
+// Afişi olmayan eser düz kâğıt kartta adıyla durur.
+function posterCard(note) {
+  const row = element('li', 'poster-row');
   const title = note.title || 'Başlıksız';
-  // Rafta yalnız asıl ad; parantezdeki özgün ad ve yıl düzenleyicide ve erişilebilir adda durur.
+  // Kartta yalnız asıl ad; parantezdeki özgün ad ve yıl düzenleyicide ve erişilebilir adda durur.
   const name = title.replace(/(?:\s*\([^()]*\))+$/u, '') || title;
-  const button = element('button', 'card notebook-card');
+  const button = element('button', 'card poster-card');
   button.type = 'button';
   button.dataset.id = note.id;
   const status = statusButton(note);
   button.setAttribute('aria-label', [title, kindLabel(note.kind), status.title,
     note.score ? `${note.score}/100 puan` : 'Puansız'].join(', '));
 
-  const book = element('span', 'notebook');
-  let hash = 0;
-  for (const letter of note.id) hash = (31 * hash + letter.charCodeAt(0)) >>> 0;
-  book.style.setProperty('--cloth', clothColors[hash % clothColors.length]);
-  const cover = element('span', 'notebook-cover');
-  const cloth = element('span', 'notebook-cloth');
-  const symbol = element('span', 'card-icon');
-  symbol.title = kindLabel(note.kind);
-  symbol.append(cloneIcon(kindIcon(note.kind)));
-  cloth.append(element('b', '', name), symbol);
-  cover.append(cloth);
-  book.append(cover);
-  if (note.status) book.append(element('span', note.status === 'done' ? 'notebook-ribbon' : 'notebook-band'));
-
-  const caption = element('span', 'notebook-caption');
-  const year = element('span', 'notebook-year', title.match(/\((\d{4})\)/u)?.[1]);
-  caption.append(element('span', 'card-title', name), year);
-  if (note.score) caption.append(scoreBadge(note.score));
-  button.append(book, caption);
+  const cover = element('span', 'poster');
+  cover.append(element('span', 'poster-blank', name));
+  const caption = element('span', 'poster-caption');
+  const state = note.score ? String(note.score) : note.status ? statusLabels(note.kind)[note.status === 'todo' ? 0 : 1] : '';
+  const meta = element('span', 'poster-meta', [kindLabel(note.kind), state].filter(Boolean).join(' · '));
+  caption.append(element('span', 'card-title', name), meta);
+  button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=31').then(({ observeCover }) => {
+  import('./covers.js?v=32').then(({ observeCover }) => {
     if (!row.isConnected) return;
-    observeCover(row, note, (image, foundYear) => {
-      if (foundYear) year.textContent = foundYear;
-      cover.append(image);
-    });
+    observeCover(row, note, image => cover.append(image));
   }).catch(() => {});
   return row;
 }
@@ -305,7 +290,7 @@ export function renderCards(list, items, groups, today, layout, reset = false) {
       const color = page.groups.get(note.groupId)?.color;
       let entry = page.rows.get(note.id);
       if (!entry || entry.note !== note || entry.color !== color || entry.today !== page.today) {
-        const row = layout === 'library' ? notebookCard(note) : noteCard(note, page.today, page.groups.get(note.groupId), layout);
+        const row = layout === 'library' ? posterCard(note) : noteCard(note, page.today, page.groups.get(note.groupId), layout);
         if (entry) {
           if (cursor === entry.row) cursor = row;
           entry.row.replaceWith(row);
