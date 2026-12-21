@@ -45,14 +45,15 @@
 .poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .poster-blank {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: flex-end;
   height: 100%;
-  padding: 10px;
+  padding: 9px;
   border: 1px solid var(--border);
   border-radius: inherit;
   color: var(--muted);
-  font: 400 15px/1.15 var(--serif);
-  overflow-wrap: anywhere;
+  font: 400 14px/1.15 var(--serif);
+  overflow-wrap: break-word;
 }
 .poster:has(img) .poster-blank { visibility: hidden; }
 .poster-caption { display: block; padding-top: 7px; }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { driveStore } from '../js/drive.js?v=32';
-import { createNote, mergeArchives } from '../js/model.js?v=32';
+import { driveStore } from '../js/drive.js?v=33';
+import { createNote, mergeArchives } from '../js/model.js?v=33';
 import { allowedEmail } from '../mcp/src/google.js';
 import { callTool, mcpFetch } from '../mcp/src/mcp.js';
 import { clock, tools } from '../mcp/src/tools.js';

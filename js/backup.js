@@ -1,10 +1,10 @@
-import { validId, normalizeKind } from './kinds.js?v=32';
-import * as db from './db.js?v=32';
+import { validId, normalizeKind } from './kinds.js?v=33';
+import * as db from './db.js?v=33';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=32';
-import { showMessage } from './ui.js?v=32';
+} from './model.js?v=33';
+import { showMessage } from './ui.js?v=33';
 
 let ctx;
 

@@ -1,6 +1,6 @@
-import * as db from './db.js?v=32';
-import { isValidDateKey, todayKey } from './model.js?v=32';
-import { fromIcs, toIcs } from './ics.js?v=32';
+import * as db from './db.js?v=33';
+import { isValidDateKey, todayKey } from './model.js?v=33';
+import { fromIcs, toIcs } from './ics.js?v=33';
 
 export function exportIcs(ctx) {
   const notes = ctx.notes().filter(note => isValidDateKey(note.date));

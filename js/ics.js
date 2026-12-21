@@ -1,5 +1,5 @@
-import { addDays, createNote, groupColors, isValidDateKey } from './model.js?v=32';
-import { normalizeEndDate, normalizeRepeat, occurrences, reminderAt } from './recurrence.js?v=32';
+import { addDays, createNote, groupColors, isValidDateKey } from './model.js?v=33';
+import { normalizeEndDate, normalizeRepeat, occurrences, reminderAt } from './recurrence.js?v=33';
 
 const weekdays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const frequencies = { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' };

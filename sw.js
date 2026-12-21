@@ -1,13 +1,13 @@
-const CACHE = 'notita-v40';
+const CACHE = 'notita-v41';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './js/dates.js?v=32', './js/recurrence.js?v=32', './js/quickdate.js?v=32', './js/ics.js?v=32',
-  './js/holidays.js?v=32', './js/calendar-data.js?v=32', './js/week.js?v=32', './js/agenda.js?v=32', './js/drag.js?v=32', './js/day-drag.js?v=32', './js/change.js?v=32',
-  './js/calendar-options.js?v=32', './js/ics-files.js?v=32', './js/event-fields.js?v=32',
-  './js/covers.js?v=32', './js/covers-dialog.js?v=32', './css/covers.css?v=32',
-  './', './index.html', './css/style.css?v=32',
-  './js/kinds.js?v=32', './js/kinds-dialog.js?v=32', './js/app.js?v=32', './js/db.js?v=32', './js/model.js?v=32', './js/ui.js?v=32', './js/icons.js?v=32', './js/calendar.js?v=32', './js/routines.js?v=32', './js/backup.js?v=32', './js/editor.js?v=32', './js/sync.js?v=32', './js/drive.js?v=32',
-  './css/calendar.css?v=32', './css/routines.css?v=32', './js/inbox.js?v=32', './css/inbox.css?v=32',
+  './js/dates.js?v=33', './js/recurrence.js?v=33', './js/quickdate.js?v=33', './js/ics.js?v=33',
+  './js/holidays.js?v=33', './js/calendar-data.js?v=33', './js/week.js?v=33', './js/agenda.js?v=33', './js/drag.js?v=33', './js/day-drag.js?v=33', './js/change.js?v=33',
+  './js/calendar-options.js?v=33', './js/ics-files.js?v=33', './js/event-fields.js?v=33',
+  './js/covers.js?v=33', './js/covers-dialog.js?v=33', './css/covers.css?v=33',
+  './', './index.html', './css/style.css?v=33',
+  './js/kinds.js?v=33', './js/kinds-dialog.js?v=33', './js/app.js?v=33', './js/db.js?v=33', './js/model.js?v=33', './js/ui.js?v=33', './js/icons.js?v=33', './js/calendar.js?v=33', './js/routines.js?v=33', './js/backup.js?v=33', './js/editor.js?v=33', './js/sync.js?v=33', './js/drive.js?v=33',
+  './css/calendar.css?v=33', './css/routines.css?v=33', './js/inbox.js?v=33', './css/inbox.css?v=33',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

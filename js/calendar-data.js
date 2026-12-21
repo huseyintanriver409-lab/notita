@@ -1,6 +1,6 @@
-import { addDays, calendarDay, isValidDateKey, normalizeEvent } from './model.js?v=32';
-import { occurrences } from './recurrence.js?v=32';
-import { holidaysFor } from './holidays.js?v=32';
+import { addDays, calendarDay, isValidDateKey, normalizeEvent } from './model.js?v=33';
+import { occurrences } from './recurrence.js?v=33';
+import { holidaysFor } from './holidays.js?v=33';
 
 const storageKey = 'notita.calendar';
 export const views = { agenda: 'Program', day: 'Gün', days3: '3 Gün', week: 'Hafta', month: 'Ay', year: 'Yıl' };

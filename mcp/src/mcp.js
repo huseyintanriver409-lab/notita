@@ -1,6 +1,6 @@
 // MCP (Streamable HTTP, durumsuz): Claude JSON-RPC isteğini POST eder, cevap tek JSON döner.
-import { driveStore } from '../../js/drive.js?v=32';
-import { archivesEqual, mergeArchives } from '../../js/model.js?v=32';
+import { driveStore } from '../../js/drive.js?v=33';
+import { archivesEqual, mergeArchives } from '../../js/model.js?v=33';
 import { GoogleRevoked } from './google.js';
 import { clock, ToolError, tools } from './tools.js';
 
