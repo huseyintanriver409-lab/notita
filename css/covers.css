@@ -9,6 +9,9 @@
   [data-tab="library"] #notes:not(:empty) { grid-template-columns: repeat(auto-fill,minmax(132px,1fr)); gap: 22px 16px; }
 }
 
+/* Kütüphane'de grup satırı yok. */
+[data-tab="library"] #group-filters, [data-tab="library"] #filters .group-add { display: none; }
+
 /* Kütüphane türleri: tek sıra yazılı sekme, seçili olanın altı çizili. */
 [data-tab="library"] #filters { gap: 15px; padding-bottom: 0; border-bottom: 1px solid var(--border); }
 [data-tab="library"] #filters .chip {

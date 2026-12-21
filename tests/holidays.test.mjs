@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { holidaysFor } from '../js/holidays.js?v=33';
+import { holidaysFor } from '../js/holidays.js?v=34';
 
 test('dini bayramlar doğrulanmış tarihlerde, süreleri ve arifeleriyle çıkar', () => {
   const on = (year, date) => holidaysFor(year).filter(day => day.date === date).map(day => day.name);

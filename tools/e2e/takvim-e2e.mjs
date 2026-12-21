@@ -556,9 +556,12 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     })()`);
     const o1 = appNotes.find(n => n.id === 'o1');
     t.ok(o1 && o1.doneAt === null && o1.remindAt === null && o1.remindDone === false, 'normalize: eski notta doneAt/remindAt null, remindDone false olmalı: ' + JSON.stringify(o1));
-    // Arayüz: Notlar'da 3 kart (not/link/tarif), Kütüphane'de 2 eser; takvimde done not oluşturma gününde
+    // Arayüz: Notlar'da tarihsiz 2 kart (tarihli not takvimde), Kütüphane'de 2 eser; takvimde done not oluşturma gününde
     await tab.tap(S.archiveTab);
-    t.eq(await tab.count('#notes .card'), 3, 'Notlar sekmesinde kart sayısı (eserler hariç)');
+    t.eq(await tab.count('#notes .card'), 2, 'Notlar sekmesinde kart sayısı (eserler ve tarihliler hariç)');
+    t.eq(await tab.ev(`(async () => { const s = document.getElementById('search'); s.value = ' '; s.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 300));
+      s.value = 'a'; s.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); const n = document.querySelectorAll('#notes .card').length;
+      s.value = ''; s.dispatchEvent(new Event('input')); return n > 2; })()`), true, 'aranınca tarihli not da bulunur');
     t.eq(await tab.q('#app-title'), 'Notlar', 'Notlar başlığı');
     t.ok(await tab.ev(`document.querySelector('#filters .status-chip').hidden`), 'Notlar’da durum filtresi gizli');
     t.eq(await tab.ev(`[...document.querySelectorAll('#filters [data-kind]')].map(c => c.dataset.kind)`), ['all', 'not', 'link', 'tarif'], 'Notlar tür düğmeleri');
@@ -720,10 +723,18 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     await tab.seed(mainSeed());
     await tab.openApp();
     const badge = () => tab.ev('window.__badge.at(-1)');
+    const openBySearch = async (text, id) => {
+      await tab.ev(`document.getElementById('search-row').hidden && document.getElementById('search-toggle').click()`);
+      await tab.setValue('#search', text);
+      await tab.until(`!!document.querySelector('#notes .card[data-id="${id}"]')`);
+    };
     const setReminder = async (id, date, time) => {
       await tab.tap(S.archiveTab);
+      // Takvime yerleşmiş not Notlar'da yalnız aramayla görünür.
+      if (!await tab.count(`#notes .card[data-id="${id}"]`)) await openBySearch(noteById(await tab.dump(), id).title, id);
       await tab.tap(`#notes .card[data-id="${id}"]`);
       await tab.until(`!document.getElementById('detail').hidden`);
+      if (await tab.q('#search', 'value')) await tab.setValue('#search', '');
       if (!await tab.ev(`document.getElementById('remind-before').hidden || document.getElementById('remind-before').value === 'custom'`)) await tab.setValue('#remind-before', 'custom');
       await tab.setValue('#reminder-date', date);
       if (time) {
@@ -777,6 +788,10 @@ await scenario(4, 'Hatırlatıcı: Bugün kartı, Yarın, Tamam, rozet', async t
     t.ok(await tab.ev('window.__badge.includes(1) && window.__badge.includes(2)'), 'rozet dizisi 1 ve 2 değerlerini görmeli: ' + JSON.stringify(await tab.ev('window.__badge')));
     // hatırlatmayı temizleme: editörde sil → remindAt null
     await tab.tap(S.archiveTab);
+    await tab.ev(`document.getElementById('search-row').hidden && document.querySelector('[aria-controls="search-row"], #search-toggle').click()`);
+    await tab.setValue('#search', 'Tarihli');                // tarihli not Notlar'da yalnız aramayla görünür
+    await tab.until(`!!document.querySelector('#notes .card[data-id="nDated"]')`);
+    await tab.settle(200);
     await tab.tap('#notes .card[data-id="nDated"]');
     await tab.until(`!document.getElementById('detail').hidden`);
     await tab.tap('#clear-reminder');
@@ -1213,7 +1228,7 @@ await scenario(11, 'Kütüphane türleri, taslak ve dar ekran', async t => {
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=33');
+      const { icon } = await import('/js/icons.js?v=34');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -1770,6 +1785,8 @@ await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol,
     await tab.ev(`import('./js/db.js?v=' + document.querySelector('script[src*="app.js"]').src.split('v=')[1]).then(db => db.updateNote(${JSON.stringify(skipped)}, ${JSON.stringify({ ...skipped, repeat: { ...skipped.repeat, except: [skipped.date] }, updatedAt: '2026-12-13T08:00:00.000Z' })}))`);
     await tab.openApp();
     await tab.tap(S.archiveTab);
+    await tab.ev(`document.getElementById('search-row').hidden && document.querySelector('[aria-controls="search-row"], #search-toggle').click()`);
+    await tab.setValue('#search', 'Kültürel');               // takvimdeki seri Notlar'da aramayla bulunur
     await tab.until(`document.querySelector('[data-id="wSeri"]')`, 5000, 'seri listede');
     await tab.ev(`[...document.querySelectorAll('[data-id="wSeri"]')].find(n => n.offsetParent).click()`);
     await tab.until(`!document.getElementById('detail').hidden`);
