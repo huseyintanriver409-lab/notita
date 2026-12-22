@@ -2,13 +2,13 @@
 // Kurallar uygulamanın düzenleyicisiyle aynıdır (js/editor.js) ve js/model.js'ten paylaşılır.
 import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isValidDateKey, nextUpdatedAt,
-  normalizeEvent, normalizeGroupColor, normalizeUrl, noteMatches, noteScore, parseScore, routinesForDay,
+  normalizeEvent, normalizeGroupColor, normalizeUrl, noteMatches, noteProgress, noteScore, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=38';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=38';
+} from '../../js/model.js?v=39';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=39';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
-} from '../../js/recurrence.js?v=38';
+} from '../../js/recurrence.js?v=39';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };
@@ -137,7 +137,7 @@ function view(archive, record, full = false) {
     id: note.id, tur: kindName(archive, note.kind), baslik: note.title,
     metin: full ? note.text : note.text === note.title ? null : short(note.text, 160),
     link: note.url, grup: archive.groups.find(group => group.id === note.groupId)?.name,
-    durum: statusName(archive, note), puan: isMedia(note.kind) ? noteScore(note) : null,
+    durum: statusName(archive, note), ilerleme: noteProgress(note), puan: isMedia(note.kind) ? noteScore(note) : null,
     elestiri: full ? note.review : short(note.review, 160),
     tarih: note.date, bitis_gunu: note.endDate, saat: note.event ? `${note.event.start}–${note.event.end}` : null,
     tekrar: full ? repeatView(note.repeat) : repeatText(start), konum: note.location,
@@ -153,7 +153,7 @@ const groupView = row => ({ id: row.id, ad: row.name,
 // ---- alanlar
 const limits = { baslik: 300, metin: 50000, elestiri: 20000, konum: 200 };
 const fieldNames = ['baslik', 'metin', 'tur', 'grup', 'link', 'tarih', 'bitis_gunu', 'baslangic', 'bitis', 'tekrar', 'konum', 'renk',
-  'hatirlatma', 'once_hatirlat', 'hatirlatma_tamam', 'durum', 'puan', 'elestiri'];
+  'hatirlatma', 'once_hatirlat', 'hatirlatma_tamam', 'durum', 'puan', 'ilerleme', 'elestiri'];
 const empty = value => value === null || value === '';
 
 function text(value, label, limit) {
@@ -258,6 +258,11 @@ function applyFields(archive, original, fields, stamp, now) {
     if (fields.hatirlatma_tamam === true) Object.assign(note, completeReminder(note, wall(now)));
     else note.remindDone = false;
   }
+  if (has(fields, 'ilerleme')) {
+    const progress = fields.ilerleme;
+    if (progress !== null && !noteProgress({ kind: note.kind, progress })) fail('İlerleme yalnız dizi, anime, manga ve kitapta 1–9999 arasında tam sayı olmalı.');
+    note.progress = progress;
+  } else if (note.progress != null) note.progress = noteProgress(note);
   if (has(fields, 'puan') && (isMedia(note.kind) || !empty(fields.puan))) {
     if (!isMedia(note.kind)) fail('Puan yalnız eserlere (film, dizi, anime, kitap…) verilir.');
     note.score = empty(fields.puan) ? null : parseScore(fields.puan) ?? fail('Puan 1–100 arasında tam sayı olmalı.');
@@ -511,6 +516,7 @@ const fields = {
     description: 'Başlangıçtan kaç dakika önce hatırlatılsın; tekrarlarda her seferinde. Saatsiz kayıtta gün başına göre: −540 o gün 09:00. Boş: kaldır.' },
   hatirlatma: nullable('Tek seferlik: YYYY-AA-GG ya da YYYY-AA-GGTSS:DD. Boş: kaldır.'),
   durum: string('Yalnız eserlerde: yapilacak (izlenecek, okunacak) ya da bitti (izlendi, okundu).', { enum: ['yapilacak', 'bitti'] }),
+  ilerleme: { type: ['integer', 'null'], minimum: 1, maximum: 9999, description: 'Dizi, anime ve mangada bölüm, kitapta sayfa.' },
   puan: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Yalnız eserlerde, 100 üzerinden. Puan verilen eser bitti sayılır. Boş: puanı kaldır.' },
   elestiri: string('Kullanıcının eser hakkındaki yorumu.', { maxLength: limits.elestiri }),
 };

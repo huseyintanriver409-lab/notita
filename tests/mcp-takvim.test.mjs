@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateImport } from '../js/backup.js?v=38';
-import { createNote } from '../js/model.js?v=38';
+import { validateImport } from '../js/backup.js?v=39';
+import { createNote } from '../js/model.js?v=39';
 import { tools } from '../mcp/src/tools.js';
 
 const old = '2026-12-01T10:00:00.000Z';

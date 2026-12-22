@@ -1,10 +1,10 @@
-import { validId, normalizeKind } from './kinds.js?v=38';
-import * as db from './db.js?v=38';
+import { validId, normalizeKind } from './kinds.js?v=39';
+import * as db from './db.js?v=39';
 import {
-  calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteScore,
+  calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteProgress, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=38';
-import { showMessage } from './ui.js?v=38';
+} from './model.js?v=39';
+import { showMessage } from './ui.js?v=39';
 
 let ctx;
 
@@ -45,6 +45,7 @@ function normalizeNote(value, schema, plain = new Set()) {
     text,
     url,
     source: sourceFor(url),
+    progress: plain.has(kind) ? null : noteProgress({ kind, progress: value.progress }),
     score: isMedia(kind) && !plain.has(kind) ? noteScore(value) : null,
     review: typeof value.review === 'string' ? value.review : '',
   };
@@ -135,6 +136,7 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
     notes: notes.map(({ rating, ...note }) => ({
       ...note,
       cover: normalizeCover(note.cover),
+      progress: noteProgress(note),
       score: isMedia(note.kind) ? noteScore({ score: note.score, rating }) : null,
       doneAt: note.status === 'done' ? isoDate(note.doneAt) : null,
       remindAt: validReminder(note.remindAt) ? note.remindAt : null,

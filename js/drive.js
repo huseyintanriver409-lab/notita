@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=38';
-import { checkKey, isValidDateKey } from './model.js?v=38';
+import { validateImport } from './backup.js?v=39';
+import { checkKey, isValidDateKey } from './model.js?v=39';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -38,6 +38,7 @@ function validateNote(row, checked) {
   if (row.doneAt != null && !timestamp(row.doneAt)) throw invalid();
   if (row.groupId != null && row.groupId !== checked.groupId) throw invalid();
   if (row.status != null && row.status !== checked.status) throw invalid();
+  if (row.progress != null && row.progress !== checked.progress) throw invalid();
   if (row.score != null && row.score !== checked.score) throw invalid();
   if (row.kind !== checked.kind) throw invalid();
 }

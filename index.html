@@ -13,22 +13,22 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=38">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=39">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=38">
+  <link rel="stylesheet" href="./css/covers.css?v=39">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=38">
-  <link rel="modulepreload" href="./js/db.js?v=38">
-  <link rel="modulepreload" href="./js/model.js?v=38">
-  <link rel="modulepreload" href="./js/ui.js?v=38">
-  <link rel="modulepreload" href="./js/icons.js?v=38">
-  <script type="module" src="./js/app.js?v=38"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=38">
+  <link rel="modulepreload" href="./js/app.js?v=39">
+  <link rel="modulepreload" href="./js/db.js?v=39">
+  <link rel="modulepreload" href="./js/model.js?v=39">
+  <link rel="modulepreload" href="./js/ui.js?v=39">
+  <link rel="modulepreload" href="./js/icons.js?v=39">
+  <script type="module" src="./js/app.js?v=39"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=39">
 </head>
 <body>
   <div class="app">
@@ -64,12 +64,21 @@
         <header class="day-header">
           <h1 id="day-name"></h1>
           <time id="day-date" class="eyebrow"></time>
+          <p id="day-line"></p>
         </header>
+        <section class="today-section" aria-labelledby="past-title" hidden>
+          <h2 id="past-title" class="eyebrow">Nasıldı?</h2>
+          <div id="past-plan"></div>
+        </section>
         <section class="today-section" aria-labelledby="events-title" hidden>
           <div class="section-heading">
             <h2 id="events-title" class="eyebrow">Bugünün planı</h2>
           </div>
-          <ul id="today-events" class="compact-list"></ul>
+          <ul id="today-events" class="day-list"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="evening-title" hidden>
+          <h2 id="evening-title" class="eyebrow">Bu akşam</h2>
+          <div id="evening"></div>
         </section>
         <section class="today-section" aria-labelledby="inbox-title" hidden>
           <div class="section-heading">
@@ -91,15 +100,15 @@
         </section>
         <section class="today-section" aria-labelledby="week-title" hidden>
           <h2 id="week-title" class="eyebrow">Bu hafta</h2>
-          <ul id="week-notes" class="notes"></ul>
+          <ul id="week-notes" class="day-list"></ul>
+        </section>
+        <section class="today-section" aria-labelledby="upcoming-title" hidden>
+          <h2 id="upcoming-title" class="eyebrow">Yaklaşan</h2>
+          <ul id="upcoming" class="day-list"></ul>
         </section>
         <section class="today-section" aria-labelledby="recent-title" hidden>
-          <h2 id="recent-title" class="eyebrow">Kaldığın yer</h2>
+          <h2 id="recent-title" class="eyebrow">Son notlar</h2>
           <ul id="recent-notes" class="notes"></ul>
-        </section>
-        <section class="today-section" aria-labelledby="suggestions-title" hidden>
-          <h2 id="suggestions-title" class="eyebrow">İzlenecek / Okunacak</h2>
-          <ul id="suggested-notes" class="notes"></ul>
         </section>
       </main>
       <main id="calendar" class="feed" aria-label="Takvim" tabindex="0" hidden></main>
@@ -189,6 +198,10 @@
           </div>
           <div id="media" class="media" hidden>
             <button id="change-cover" type="button" class="chip" aria-haspopup="dialog">Kapağı değiştir</button>
+            <div class="field" id="progress-field" hidden>
+              <label for="progress">Kaldığın bölüm</label>
+              <input id="progress" type="number" min="1" max="9999" step="1" inputmode="numeric">
+            </div>
             <div class="field">
               <label for="score">Puan <span class="field-hint">/ 100</span></label>
               <div class="score-row">
@@ -203,6 +216,7 @@
           </div>
         </div>
         <footer class="footer">
+          <div id="draft-message" role="status" hidden>Kaydedilmemiş yazın geri geldi. <button type="button" id="discard-draft">Vazgeç</button></div>
           <p id="detail-message" class="message" role="status" hidden></p>
           <button id="save" type="submit" class="save accent">Kaydet</button>
         </footer>

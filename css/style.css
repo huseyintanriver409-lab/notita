@@ -364,7 +364,6 @@ h1 {
 .status-button { color: var(--muted); }
 .status-button[data-status="done"] { color: var(--forest); }
 .card-compact { align-items: center; min-height: 58px; }
-.week-row { display: grid; grid-template-columns: 47px minmax(0, 1fr); align-items: center; gap: 9px; }
 .week-date { display: grid; justify-items: center; gap: 2px; }
 .week-number { font: 400 1.8rem/.95 var(--serif); font-variant-numeric: lining-nums; }
 .week-date .eyebrow { font-size: .625rem; text-transform: uppercase; }
@@ -691,7 +690,42 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .compact-row .compact-body { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 8px; overflow-wrap: anywhere; }
 .compact-row .card { min-height: 42px; border: 0; background: transparent; }
 .compact-body svg, #reminder-field label svg, #event-field label svg, .schedule label[data-icon] svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
-.event-row { color: var(--muted); }
+
+/* Bugün: saat ve gün aynı sütunda, satırın tamamı dokunulabilir. */
+#day-line { margin: 14px -48px 0 0; font-size: 1.0625rem; line-height: 1.45; overflow-wrap: anywhere; }
+.section-heading:not(:has(button)) { margin-top: 0; }
+.today-section > h2:has(+ .day-list, + div) { margin-bottom: 2px; }
+.day-list { margin: 0; padding: 0; list-style: none; }
+.day-list li + li { border-top: 1px solid var(--border); }
+.today .day-card, .today .week-row, .today #recent-notes .card {
+  width: 100%; min-height: 44px; padding: 10px 0; text-align: start;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+}
+.today .day-card { align-items: center; overflow-wrap: anywhere; }
+.day-body, .plan-time { display: grid; min-width: 0; gap: 3px; }
+.day-body { flex: 1; }
+.day-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 550; }
+.plan-time { flex: 0 0 3.4rem; font-variant-numeric: tabular-nums; }
+.today small, #day-line, #draft-message { color: var(--muted); }
+.today small { font-size: .82rem; }
+.day-body small:empty { display: none; }
+.plan-detail, .week-item { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.past .day-card { color: var(--muted); }
+.day-list .now { position: relative; }
+.day-list .now::before { position: absolute; inset: 10px auto 10px -10px; width: 3px; border-radius: 2px; background: var(--group-color, var(--accent)); content: ""; }
+.now .remaining { color: var(--accent); }
+.today .week-row { display: grid; align-items: center; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 11px; }
+.today .week-date { justify-items: start; }
+.week-item .card-title { display: inline; font: inherit; white-space: nowrap; }
+.week-item small { display: inline-block; min-width: 3rem; font-variant-numeric: tabular-nums; }
+#upcoming small { flex: none; margin-left: auto; }
+.evening-cover { display: grid; place-items: center; text-align: center; color: var(--muted); font: .78rem var(--serif); flex: 0 0 64px; height: 96px; background: var(--surface); border-radius: 4px; overflow: hidden; }
+.evening-cover img { width: 64px; height: 96px; object-fit: cover; }
+.day-actions { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.day-actions button, #discard-draft { min-height: 44px; font-size: .9375rem; font-weight: 500; padding: 0; background: transparent; border: 0; color: var(--accent); }
+#past-plan input { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
+#past-plan .score-row, #draft-message { font-size: .875rem; }
+#progress { width: 7rem; min-height: 44px; }
 .inbox-more { padding: 2px 8px; color: var(--muted); font-size: .8rem; }
 .reminder-snooze { min-width: 42px; min-height: 42px; color: var(--accent); }
 #reminder-field label, #event-field label, .schedule label[data-icon] { display: flex; align-items: center; gap: 6px; }

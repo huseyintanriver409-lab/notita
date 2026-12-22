@@ -1,18 +1,19 @@
-import { builtins, libraryKinds, noteKinds } from './kinds.js?v=38';
-import { kindManagerButton } from './ui.js?v=38';
-import * as db from './db.js?v=38';
-import { icon } from './icons.js?v=38';
-import * as schedule from './event-fields.js?v=38';
-import { change } from './change.js?v=38';
-import { addDays } from './dates.js?v=38';
-import { nextOccurrence } from './recurrence.js?v=38';
-import { daysBetween } from './calendar-data.js?v=38';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=39';
+import { builtins, libraryKinds, noteKinds } from './kinds.js?v=39';
+import { kindManagerButton } from './ui.js?v=39';
+import * as db from './db.js?v=39';
+import { icon } from './icons.js?v=39';
+import * as schedule from './event-fields.js?v=39';
+import { change } from './change.js?v=39';
+import { addDays } from './dates.js?v=39';
+import { nextOccurrence } from './recurrence.js?v=39';
+import { daysBetween } from './calendar-data.js?v=39';
 import {
-  detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=38';
+  detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=39';
 import {
   dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=38';
+} from './ui.js?v=39';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -68,7 +69,7 @@ function newGroup(picker) {
   ctx.groupDialog.addEventListener('close', () => {
     if (session !== draft || draft.busy) return;
     const created = ctx.groups().get(ctx.groupDialog.returnValue);
-    if (created) draft.groupId = created.id;
+    if (created) { draft.groupId = created.id; queueDraft(); }
     renderGroupOptions();
     groupSummary.focus();
   }, { once: true });
@@ -103,6 +104,12 @@ function drawEditor() {
   selectChip(kinds, session.kind);
   const media = isMedia(session.kind);
   byId('media').hidden = !media;
+  const progress = byId('progress');
+  if (progress) {
+    const unit = progressUnit(session.kind);
+    byId('progress-field').hidden = progress.disabled = !unit;
+    if (unit) progress.labels[0].textContent = 'Kaldığın ' + unit;
+  }
   byId('note-status').hidden = !media;
   if (media) updateStatusButton(byId('note-status'), session.kind, session.status);
   updateRating();
@@ -158,8 +165,72 @@ function drawCover() {
   button.textContent = session.cover === (session.original.cover ?? null) ? 'Kapağı değiştir' : 'Kapak seçildi, kaydedince görünür';
 }
 
+const inputs = ['title', 'text', 'url', 'review', 'progress', 'note-date', 'event-start', 'event-end',
+  'reminder-date', 'reminder-time', 'end-date', 'location', 'repeat-kind', 'repeat-freq',
+  'repeat-interval', 'repeat-stop', 'repeat-until', 'repeat-count', 'remind-before'];
+let draftTimer;
+
+function snapshot() {
+  const { kind, status, score, groupId } = session;
+  const form = { kind, status, score, groupId };
+  for (const id of inputs) if (byId(id)) form[id] = byId(id).value;
+  form.color = document.querySelector('#event-colors :checked')?.value || '';
+  form.days = [...document.querySelectorAll('#repeat-days [aria-pressed="true"]')].map(b => b.dataset.day).join(',');
+  return form;
+}
+
+function flushDraft() {
+  clearTimeout(draftTimer);
+  if (!session?.initial || session.finished) return;
+  const form = snapshot();
+  if (JSON.stringify(form) === session.lastForm) return;
+  if (saveDraft(session.original, session.occurrence, session.initial, form)) session.lastForm = JSON.stringify(form);
+  else showMessage(detailMessage, 'Taslak saklanamadı. Kaydetmeyi deneyin.');
+}
+
+function queueDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(flushDraft, 350);
+}
+
+function finishDraft(draft, deleted = false) {
+  draft.finished = true;
+  forgetDraft(draft.original.id, deleted ? undefined : draft.occurrence);
+}
+
+function restoreDraft() {
+  session.initial = snapshot();
+  session.lastForm = JSON.stringify(session.initial);
+  const fields = readDraft(session.original, session.occurrence);
+  const message = byId('draft-message');
+  if (message) {
+    message.hidden = !fields;
+    message.firstChild.textContent = draftIsStale(session.original, session.occurrence)
+      ? 'Kayıt bu arada başka yerde değişti. Kaydedilmemiş yazın geri geldi. ' : 'Kaydedilmemiş yazın geri geldi. ';
+  }
+  if (!fields) return;
+  const form = { ...session.initial, ...fields };
+  for (const field of ['kind', 'status', 'score', 'groupId']) session[field] = form[field];
+  for (const id of inputs) {
+    if (!byId(id)) continue;
+    if (id === 'repeat-kind') schedule.refresh();
+    byId(id).value = form[id];
+  }
+  for (const radio of document.querySelectorAll('#event-colors input')) radio.checked = radio.value === form.color;
+  for (const button of document.querySelectorAll('#repeat-days button')) {
+    button.setAttribute('aria-pressed', String(form.days.split(',').includes(button.dataset.day)));
+  }
+  byId('clear-date').hidden = !dated();
+  updateEventFields();
+  updateReminderFields();
+  renderGroupOptions();
+  refreshKinds();
+  flushDraft();
+}
+
 // Serinin bir tekrarı açıldıysa alanlar o günü gösterir; kaydederken kapsam sorulur.
 export function open(note, occurrence) {
+  flushDraft();
   ctx.saveScroll();
   const series = Boolean(note.repeat && note.date);
   // Listeden açılan seri ilk gününü gösterir; o gün seriden çıkarılmış olabilir.
@@ -167,9 +238,10 @@ export function open(note, occurrence) {
   const shown = series && isValidDateKey(occurrence) && occurrence !== note.date
     ? { ...note, date: occurrence, endDate: note.endDate && addDays(occurrence, daysBetween(note.date, note.endDate)) } : note;
   session = {
-    original: note, series, shown, kind: note.kind, score: note.score ?? null,
+    original: note, series, shown, occurrence: series ? shown.date : null, kind: note.kind, score: note.score ?? null,
     groupId: note.groupId, status: note.status, cover: note.cover ?? null, busy: false,
   };
+  if (byId('progress')) byId('progress').value = note.progress ?? '';
   byId('title').value = note.title;
   drawCover();
   byId('text').value = note.text;
@@ -192,6 +264,7 @@ export function open(note, occurrence) {
   deleteButton.disabled = false;
   showMessage(detailMessage, '');
   refreshKinds();
+  restoreDraft();
   ctx.toggleMenu(false);
   byId('home').hidden = true;
   byId('detail').hidden = false;
@@ -202,6 +275,7 @@ export function open(note, occurrence) {
 
 // Ayrıntıyı kapatırken oturumu bırakır; oturum açıksa true döner.
 export function reset() {
+  flushDraft();
   const was = Boolean(session);
   session = undefined;
   if (byId('covers-dialog')?.open) byId('covers-dialog').close();
@@ -240,6 +314,13 @@ function readForm() {
     reminderTime.reportValidity();
     return;
   }
+  const progress = byId('progress');
+  if (progress && !progress.disabled && (progress.value || progress.validity.badInput)
+      && noteProgress({ kind: draft.kind, progress: progress.valueAsNumber }) === null) {
+    showMessage(detailMessage, `Kaldığın ${progressUnit(draft.kind)} 1–9999 arasında tam sayı olmalı`);
+    progress.focus();
+    return;
+  }
   let timeRange = eventStart ? null : original.event ?? null;
   if (eventStart && (eventStart.value || eventEnd.value)) {
     timeRange = normalizeEvent({ start: eventStart.value, end: eventEnd.value }, byId('end-date')?.value > noteDate.value ? byId('end-date').value : null);
@@ -269,6 +350,7 @@ function readForm() {
     text: text.value,
     url: href,
     source: sourceFor(href),
+    progress: noteProgress({ kind: draft.kind, progress: byId('progress')?.valueAsNumber ?? original.progress }),
     score: isMedia(draft.kind) ? draft.score : null,
     ...statusFields(original, draft.status),
     // Tarihsiz kayıt takvime bağlanmaz; tarih silinip kaydedilince groupId düşer.
@@ -309,7 +391,7 @@ async function submit(event) {
   try {
     const updated = draft.series && note.date ? await saveSeries(draft, note, ruleChanged) : await db.updateNote(original, note);
     if (updated === null) return;
-    if (updated) ctx.scheduleSync();
+    if (updated) { finishDraft(draft); ctx.scheduleSync(); }
     await ctx.refreshNote(draft.original.id);
     if (session !== draft) return;
     if (updated) {
@@ -352,6 +434,7 @@ async function deleteSeries() {
   draft.busy = true;
   try {
     const result = await change(ctx, draft.original, draft.shown.date, null, { title: 'Hangileri silinsin?', label: 'Silindi' });
+    if (result) finishDraft(draft, !!result.remove);
     if (result && session === draft) ctx.closeDetail();
     if (result === false) showMessage(detailMessage, 'Kayıt değişti. Ayrıntıyı yeniden açın.');
   } catch { showMessage(detailMessage, 'Kayıt silinemedi.'); }
@@ -366,7 +449,7 @@ async function confirmDelete() {
   deleteButton.disabled = true;
   try {
     const removed = await db.deleteNote(draft.original.id);
-    if (removed) ctx.scheduleSync();
+    if (removed) { finishDraft(draft, true); ctx.scheduleSync(); }
     if (removed) ctx.offerUndo({ note: removed });
     await ctx.refreshNote(draft.original.id);
     if (session === draft) ctx.closeDetail();
@@ -403,13 +486,21 @@ export function init(context) {
   const noteStatus = byId('note-status');
   const groupPicker = byId('group-picker');
   schedule.init(duplicate);
+  for (const type of ['input', 'change', 'click']) byId('editor').addEventListener(type, queueDraft);
+  window.addEventListener('pagehide', flushDraft);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); });
+  byId('discard-draft')?.addEventListener('click', () => {
+    if (!session || session.busy) return;
+    finishDraft(session);
+    open(ctx.notes().find(n => n.id === session.original.id) || session.original, session.occurrence);
+  });
   refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
   byId('change-cover')?.addEventListener('click', async ({ currentTarget }) => {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=38');
+      const dialog = await import('./covers-dialog.js?v=39');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -423,6 +514,7 @@ export function init(context) {
     const manager = event.target.closest('[data-manage-kinds]');
     if (manager && !session.busy) return ctx.openKinds(manager, id => {
       session.kind = id;
+      queueDraft();
       session.status ??= 'todo';
       refreshKinds();
     });

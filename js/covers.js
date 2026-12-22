@@ -1,5 +1,5 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=38';
-import { coverDataLimit, normalizeCover } from './model.js?v=38';
+import { getCover, putCoverIfCurrent } from './db.js?v=39';
+import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=39';
 
 const month = 30 * 86400000;
 
@@ -204,13 +204,20 @@ export function fetchCoverImage(url, active = () => true) {
   return request(source, {}, 'blob', active);
 }
 
+const fresh = (saved, key) => saved?.key === key && (saved.blob || Date.now() - saved.checkedAt < month);
 const coverKey = note => JSON.stringify([note.kind, note.title || '', normalizeCover(note.cover)]);
 async function load(note, active) {
   if (note.cover?.startsWith('data:')) return { blob: await (await fetch(note.cover)).blob() };
   const key = coverKey(note);
   const saved = await getCover(note.id);
-  if (saved?.key === key && (saved.blob || Date.now() - saved.checkedAt < month)) return saved;
+  if (fresh(saved, key)) return saved;
+  if (warming.has(key)) return warming.get(key);
   if (!active()) return;
+  return retrieve(note, key, active);
+}
+
+// Kapağı bulur, küçültür ve cihazda saklar.
+async function retrieve(note, key, active) {
   const chosen = normalizeCover(note.cover);
   if (chosen === 'none' || (!chosen && !automatic[note.kind])) return;
   const match = chosen ? { url: chosen } : await findCover(note, active);
@@ -220,9 +227,50 @@ async function load(note, active) {
   if (await putCoverIfCurrent(row, coverKey)) return row;
 }
 
+// Önceden indirme: Kütüphane'nin afişleri arka planda, sırayla cihaza alınır; ekrana gelince hazırdır.
+// Görünen kart aynı eseri isterse süren iş paylaşılır. Her hat bir sunucu grubudur, sırada en çok birer iş tutar.
+const warming = new Map();
+const warmed = new Set();
+let warmNotes = [];
+const running = new Set();
+const aniListKind = note => ['anime', 'manga', 'kitap'].includes(note.kind);
+const lanes = [aniListKind, note => !aniListKind(note)];
+const canWarm = () => navigator.onLine && !document.hidden && !navigator.connection?.saveData;
+
+async function warmLane(mine) {
+  for (;;) {
+    if (!canWarm()) return;
+    const note = warmNotes.find(item => mine(item) && !warmed.has(coverKey(item)));
+    if (!note) return;
+    const key = coverKey(note);
+    try {
+      if (!fresh(await getCover(note.id), key)) {
+        const job = retrieve(note, key, () => true);
+        warming.set(key, job);
+        await job;
+      }
+    } catch (error) {
+      if (!navigator.onLine) return;
+      // İstek sınırında sunucunun verdiği süre beklenir; başka hatada eser bu oturumda atlanır.
+      if (error.retryAt) { await delay(Math.max(0, error.retryAt - Date.now())); continue; }
+    } finally { warming.delete(key); }
+    warmed.add(key);
+  }
+}
+
+export function warmCovers(notes) {
+  // En yeni eklenen önce: Kütüphane'nin en üstünde o durur.
+  warmNotes = notes.filter(note => isMedia(note.kind) && !note.cover?.startsWith('data:')).reverse();
+  if (!canWarm()) return;
+  for (const mine of lanes) {
+    if (running.has(mine)) continue;
+    running.add(mine);
+    warmLane(mine).finally(() => running.delete(mine));
+  }
+}
+
 const cards = new Map();
-const byId = new Map();
-let observer;
+const feeds = new WeakMap();
 
 function show(card, image, year) {
   Object.assign(card, { image, year, done: true });
@@ -256,6 +304,7 @@ function start(card) {
 }
 
 function release(element, card) {
+  const { observer, byId } = card.feed;
   observer.unobserve(element);
   clearTimeout(card.timer);
   if (card.image) URL.revokeObjectURL(card.image.src);
@@ -265,34 +314,40 @@ function release(element, card) {
 
 export function observeCover(element, note, paint) {
   if (!element.isConnected) return;
-  if (!observer) {
-    observer = new IntersectionObserver(entries => {
+  const root = element.closest('.feed');
+  let feed = feeds.get(root);
+  if (!feed) {
+    const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         const card = cards.get(entry.target);
         if (!card) continue;
         card.visible = entry.isIntersecting;
         if (card.visible) start(card);
       }
-    }, { root: element.closest('.feed'), rootMargin: '200px' });
+    }, { root, rootMargin: '200px' });
+    feed = { observer, byId: new Map() };
+    feeds.set(root, feed);
     // Yerine gelen kart afişi devralabilsin diye ayrılan kart biraz sonra bırakılır.
     let sweep;
     new MutationObserver(() => {
       clearTimeout(sweep);
       sweep = setTimeout(() => {
-        for (const [row, card] of cards) if (!row.isConnected) release(row, card);
+        for (const [row, card] of cards) if (card.feed === feed && !row.isConnected) release(row, card);
       }, 1000);
-    }).observe(element.closest('#notes') || document.body, { childList: true, subtree: true });
+    }).observe(root, { childList: true, subtree: true });
     window.addEventListener('online', () => cards.forEach(card => {
+      if (card.feed !== feed) return;
       card.retryAt = 0;
       start(card);
     }));
   }
+  const { observer, byId } = feed;
   const previous = byId.get(note.id);
-  const card = { element, note, paint };
+  const card = { element, note, paint, feed };
   cards.set(element, card);
   byId.set(note.id, card);
   // Kart yeniden çizilince (durum, puan, eşitleme) aynı afiş titremeden yeni karta geçer.
-  if (previous?.image && coverKey(previous.note) === coverKey(note)) {
+  if (previous?.image && !previous.element.isConnected && coverKey(previous.note) === coverKey(note)) {
     show(card, previous.image, previous.year);
     previous.image = null;
   }

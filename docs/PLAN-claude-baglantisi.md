@@ -140,6 +140,7 @@ Bu kararın eşitleme tasarımına etkisi, şimdiden uyulacak kurallar:
 - **Google girişi tek bir yere toplanır** (`js/sync.js` içinde küçük bir "giriş sağlayıcı" arayüzü). Web'de Google Identity Services kullanılır. Sarmalanmış uygulamada aynı arayüze yerel Google girişi eklenir; GitHub Pages'e dönen yönlendirme sayfası orada çalışmaz.
 - **Drive erişimi `fetch` ile REST üzerinden yapılır.** Tarayıcıya özgü bir kütüphaneye bağlanılmaz; böylece üç ortamda da aynı kod çalışır.
 - **Depolama IndexedDB'de kalır.** Capacitor ve Tauri ikisi de IndexedDB'yi destekler. Veriyi taşımak için bugünkü dışa ve içe aktarma yeterli.
+- **Kütüphane afişleri cihazda hazır durur (arch, 2026-12-22).** Web'de Notita açıkken önceden iner (`js/covers.js`, `warmCovers`); sarmalanmış uygulamada kapalıyken de arka planda inmeli, Kütüphane hiç beklemeden açılmalı.
 - **Bildirim ve arka plan işi şimdilik yazılmaz.** Bunlar sarmalayıcı aşamasında yerel eklentilerle eklenir.
 - **Yollar göreli kalır** (`./js/...`). Uygulama `file://` ya da özel bir şemadan açılsa da bozulmaz.
 

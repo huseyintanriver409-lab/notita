@@ -1,4 +1,4 @@
-import { symbolNames } from './icons.js?v=38';
+import { symbolNames } from './icons.js?v=39';
 
 export const builtins = ['not', 'link', 'tarif', 'film', 'dizi', 'anime', 'kitap'];
 const names = ['Not', 'Link', 'Tarif', 'Film', 'Dizi', 'Anime', 'Kitap'];

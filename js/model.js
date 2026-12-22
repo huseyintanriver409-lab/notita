@@ -1,6 +1,6 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=38';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=38';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=38';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=39';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=39';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=39';
 export { addDays, isMedia, isValidDateKey, todayKey };
 export const kinds = builtins;
 
@@ -114,7 +114,7 @@ export function archivesEqual(a, b) {
     const left = rows(a, store);
     const right = rows(b, store);
     if (left.length !== right.length) return false;
-    const canonical = store === 'notes' ? row => canonicalRow({ ...calendarDefaults, ...row, cover: normalizeCover(row.cover) }) : canonicalRow;
+    const canonical = store === 'notes' ? row => canonicalRow({ ...calendarDefaults, progress: null, ...row, cover: normalizeCover(row.cover) }) : canonicalRow;
     const sorted = right.map(canonical).sort();
     return left.map(canonical).sort().every((row, index) => row === sorted[index]);
   });
@@ -134,6 +134,15 @@ export const groupColorNames = ['Mavi', 'Mercan', 'Yeşil', 'Orman', 'Hardal', '
 export const groupColorOrder = [7, 0, 8, 25, 9, 10, 11, 2, 24, 3, 12, 4, 13, 5, 14, 1, 15, 16, 17, 18, 19, 20, 21, 26, 22, 23, 6];
 // Eski paletteki renk, aynı sıradaki yeni renge geçer.
 const legacyGroupColors = ['#5B9BF0', '#A78BFA', '#F472B6', '#F59E42', '#E9C46A', '#EF6461', '#C08457'];
+
+export function progressUnit(kind) {
+  if (!isMedia(kind)) return null;
+  return kind === 'kitap' ? 'sayfa' : ['anime', 'dizi', 'manga'].includes(kind) ? 'bölüm' : null;
+}
+
+export function noteProgress({ kind, progress }) {
+  return progressUnit(kind) && Number.isInteger(progress) && progress >= 1 && progress <= 9999 ? progress : null;
+}
 
 // Puan 100 üzerinden (score, 1–100). Eski kayıtlardaki 5 yıldızlık rating okunurken ×20 çevrilir.
 export function parseScore(value) {
@@ -332,14 +341,6 @@ export function recentNotes(notes, n = 2) {
   return firstNotes([...notes], n, (a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export function suggestions(notes, n = 3) {
-  return firstNotes(notes.filter(({ status }) => status === 'todo'), n, (a, b) => {
-    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
-    if (a.id === b.id) return 0;
-    return a.id < b.id ? -1 : 1;
-  });
-}
-
 const sourceDomains = {
   youtube: ['youtube.com', 'youtu.be'],
   instagram: ['instagram.com'],
@@ -431,6 +432,7 @@ export function createNote(value, filter, id = crypto.randomUUID()) {
     text,
     cover: null,
     score: null,
+    progress: null,
     review: '',
     groupId: null,
     date: null,

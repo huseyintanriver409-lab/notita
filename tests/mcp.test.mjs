@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { driveStore } from '../js/drive.js?v=38';
-import { createNote, mergeArchives } from '../js/model.js?v=38';
+import { driveStore } from '../js/drive.js?v=39';
+import { createNote, mergeArchives } from '../js/model.js?v=39';
 import { allowedEmail } from '../mcp/src/google.js';
 import { callTool, mcpFetch } from '../mcp/src/mcp.js';
 import { clock, tools } from '../mcp/src/tools.js';
@@ -253,4 +253,16 @@ test('MCP protokolü: tanışma, araç listesi, hata ve bildirim', async () => {
   // Aynı istekteki iki yazma da kalır.
   await post([rpc('tools/call', { name: 'ekle', arguments: { kayitlar: [{ baslik: 'A' }] } }, 1), rpc('tools/call', { name: 'ekle', arguments: { kayitlar: [{ baslik: 'B' }] } }, 2)]);
   assert.deepEqual(d.archive.notes.slice(-2).map(row => row.title), ['A', 'B']);
+});
+
+test('ilerleme yazılır, okunur, temizlenir ve eser türüne göre doğrulanır', async () => {
+  const d = drive();
+  const change = degisiklikler => d.call('guncelle', { id: 'f1', degisiklikler });
+  await assert.rejects(change({ ilerleme: 4 }), /İlerleme/);
+  assert.equal((await change({ tur: 'anime', ilerleme: 9 })).kayit.ilerleme, 9);
+  assert.equal((await d.call('getir', { id: 'f1' })).kayit.ilerleme, 9);
+  await assert.rejects(change({ ilerleme: 10000 }), /İlerleme/);
+  const cleared = await change({ ilerleme: null });
+  assert.equal(Object.hasOwn(cleared.kayit, 'ilerleme'), false);
+  assert.equal(d.archive.notes.find(n => n.id === 'f1').progress, null);
 });

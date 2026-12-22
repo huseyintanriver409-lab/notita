@@ -1,5 +1,5 @@
-import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteScore } from './model.js?v=38';
-import { completeReminder, reminderAt } from './recurrence.js?v=38';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteProgress, noteScore } from './model.js?v=39';
+import { completeReminder, reminderAt } from './recurrence.js?v=39';
 
 let connection;
 
@@ -128,6 +128,7 @@ function markDeleted(tx, store, id, deletedAt = new Date().toISOString()) {
 }
 
 function writeNote(tx, note, method = 'put') {
+  if (note.progress != null) note = { ...note, progress: noteProgress(note) };
   tx.objectStore('deleted').delete(['notes', note.id]);
   const store = tx.objectStore('notes');
   if (note.groupId == null) {
@@ -148,6 +149,7 @@ function normalizeNote(note) {
     ...rest,
     cover: normalizeCover(note.cover),
     score,
+    progress: noteProgress(note),
     groupId: note.groupId ?? null,
     date: note.date ?? null,
     doneAt: note.doneAt ?? null,

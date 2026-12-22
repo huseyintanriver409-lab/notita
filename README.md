@@ -17,6 +17,7 @@ Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 - `js/db.js`: IndexedDB katmanı
 - `js/model.js`: veri modeli, tarih ve hatırlatıcı mantığı, link/tür tespiti
 - `js/ui.js`: ortak arayüz parçaları
+- `js/now.js`, `js/today.js`: Bugün ekranının saat mantığı (saf) ve çizimi; `js/drafts.js`: kaydedilmemiş düzenleyici yazıları
 - `js/calendar.js`: Takvim sekmesi, ay ızgarası ve saatlik gün şeridi (tembel yüklenir)
 - `js/routines.js`: rutin ayrıntısı ve rutin yönetimi (tembel)
 - `js/editor.js`: not düzenleyici (tembel, açılıştan sonra boşta önceden getirilir)
@@ -40,6 +41,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v29`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v47`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

@@ -7,7 +7,7 @@ import {
 import test from 'node:test';
 import { upgradeSteps } from '../js/db.js';
 import {
-  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, groupColors, groupColorNames, groupColorOrder, createRoutine, isValidDateKey, recentNotes, routinesForDay, routineStreak, suggestions, todayKey, nextUpdatedAt, upcomingNotes, localDayKey, noteDay, calendarDay, onThisDay, reminderDue, pendingReminders, snoozeTomorrow, statusFields,
+  groupChecks, noteMatches, addDays, createNote, normalizeGroupColor, groupColors, groupColorNames, groupColorOrder, createRoutine, isValidDateKey, recentNotes, routinesForDay, routineStreak, todayKey, nextUpdatedAt, upcomingNotes, localDayKey, noteDay, calendarDay, onThisDay, reminderDue, pendingReminders, snoozeTomorrow, statusFields,
 } from '../js/model.js';
 
 const stamp = '2024-02-20T12:00:00.000Z';
@@ -92,18 +92,13 @@ test('upcomingNotes includes today and the sixth following day, and sorts by dat
   assert.equal(notes[0].title, 'Hariç');
 });
 
-test('suggestions orders todo notes by creation time and recentNotes uses update time', () => {
+test('recentNotes uses update time', () => {
   const entry = (id, status, created, updated = created) => ({
     id, status, createdAt: localStamp(created), updatedAt: localStamp(updated),
   });
   const notes = [entry('done', 'done', 5), entry('b', 'todo', 3), entry('null', null, 5),
     entry('old', 'todo', 1, 6), entry('a', 'todo', 3), entry('latest', 'todo', 4)];
   const ids = (matches) => matches.map(({ id }) => id);
-  assert.deepEqual(ids(suggestions(notes)), ['latest', 'a', 'b']);
-  assert.deepEqual(ids(suggestions([...notes].reverse(), 4)), ['latest', 'a', 'b', 'old']);
-  const tied = [entry('é', 'todo', 3), entry('e\u0301', 'todo', 3)];
-  assert.deepEqual(ids(suggestions(tied)), ['e\u0301', 'é']);
-  assert.deepEqual(suggestions(notes, 0), []);
   assert.deepEqual(ids(recentNotes(notes)), ['old', 'done']);
   assert.deepEqual(ids(recentNotes(notes, 1)), ['old']);
   assert.equal(notes[0].id, 'done');
@@ -244,7 +239,6 @@ test('bounded selections match full stable sorts including ties', () => {
     id: String(i), updatedAt: String(i % 4), createdAt: String(i % 7), status: 'todo',
   }));
   assert.deepEqual(recentNotes(notes), [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 2));
-  assert.deepEqual(suggestions(notes), suggestions(notes, notes.length).slice(0, 3));
 });
 
 test('note and calendar days use local instants and explicit dates', () => {

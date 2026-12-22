@@ -1,14 +1,13 @@
-import { icon } from './icons.js?v=38';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, recentNotes, routineStreak, routinesForDay, suggestions, upcomingNotes, urlDomain } from './model.js?v=38';
+import { icon } from './icons.js?v=39';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=39';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=38';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=39';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
 const shortDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const longDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', timeZone: 'UTC' });
-const shortWeekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
 
 export function dayDate(key) {
   return new Date(`${key}T00:00:00Z`);
@@ -160,12 +159,14 @@ function posterCard(note) {
   const cover = element('span', 'poster');
   cover.append(element('span', 'poster-blank', name));
   const caption = element('span', 'poster-caption');
-  const state = note.score ? String(note.score) : note.status ? statusLabels(note.kind)[note.status === 'todo' ? 0 : 1] : '';
+  const progress = note.status === 'todo' && note.progress ? note.progress + '. ' + progressUnit(note.kind) : '';
+  if (progress) button.setAttribute('aria-label', button.getAttribute('aria-label') + ', ' + progress);
+  const state = progress || (note.score ? String(note.score) : note.status ? statusLabels(note.kind)[note.status === 'todo' ? 0 : 1] : '');
   const meta = element('span', 'poster-meta', [kindLabel(note.kind), state].filter(Boolean).join(' · '));
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=38').then(({ observeCover }) => {
+  import('./covers.js?v=39').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});
@@ -175,7 +176,6 @@ function posterCard(note) {
 function noteCard(note, today, group, layout = 'archive') {
   const row = element('li', 'note-row');
   const scheduled = isValidDateKey(note.date) ? dayDate(note.date) : null;
-  const week = layout === 'week';
   const compact = layout !== 'archive';
   const button = element('button', 'card');
   button.type = 'button';
@@ -189,7 +189,7 @@ function noteCard(note, today, group, layout = 'archive') {
   const info = element('span', 'card-info');
   const heading = element('span', 'card-heading');
   heading.append(element('span', 'card-title', note.title || 'Başlıksız'));
-  if (!week && (scheduled || !compact)) {
+  if (scheduled || !compact) {
     const time = element('time', 'card-time', scheduled ? shortDate.format(scheduled) : timeLabel(note.createdAt, today));
     time.dateTime = scheduled ? note.date : note.createdAt;
     heading.append(time);
@@ -213,17 +213,7 @@ function noteCard(note, today, group, layout = 'archive') {
     if (isMedia(note.kind) && note.score) meta.append(scoreBadge(note.score));
     info.append(meta);
   }
-  if (week) {
-    row.classList.add('week-row');
-    const date = element('time', 'week-date');
-    date.dateTime = note.date;
-    date.setAttribute('aria-label', longDate.format(scheduled));
-    date.append(element('span', 'week-number', String(scheduled.getUTCDate())),
-      element('span', 'eyebrow', shortWeekday.format(scheduled)));
-    row.append(date);
-  } else {
-    button.append(symbol);
-  }
+  button.append(symbol);
   if (compact) button.classList.add('card-compact');
   button.append(info);
   row.append(button);
@@ -329,27 +319,6 @@ export function renderInbox(list, items) {
   list.closest('section').hidden = !items.length;
 }
 
-export function renderTodayNotes(week, recent, suggested, notes, groups, key) {
-  // Gelen kutusundakiler kendi bölümünde durur, "Kaldığın yer"i doldurmaz.
-  // Bugünün saatli etkinlikleri de "Bugünün planı"nda durur.
-  // Tekrarlanan kayıt listede bir kez, en yakın günüyle görünür.
-  const listed = new Set();
-  const upcoming = upcomingNotes(notes, key).filter((note) => !(note.event && note.date === key)
-    && !listed.has(note.id) && listed.add(note.id));
-  const shown = new Set([...upcoming, ...notes.filter((note) => note.inbox === true || (note.event && note.date === key))]
-    .map(({ id }) => id));
-  const rest = notes.filter(({ id }) => !shown.has(id));
-  const latest = recentNotes(rest);
-  for (const { id } of latest) shown.add(id);
-  const todo = suggestions(rest.filter(({ id }) => !shown.has(id)));
-  for (const [list, visible, layout] of [
-    [week, upcoming, 'week'], [recent, latest, 'compact'], [suggested, todo, 'compact'],
-  ]) {
-    renderCards(list, visible, groups, null, layout);
-    list.parentElement.hidden = !visible.length;
-  }
-}
-
 export function renderTodayRoutines(list, routines, checks, date) {
   const checked = groupChecks(checks);
   const rows = routinesForDay(routines, date).map((routine) => {
@@ -396,16 +365,6 @@ export function compactRow(symbol, label, note) {
   body.append(cloneIcon(symbol), element('span', '', label));
   row.append(body);
   return row;
-}
-
-// Bugün'ün uygulama içi etkinlikleri: saat aralığı ve başlık, dokununca not açılır.
-export function renderTodayEvents(list, events) {
-  (list.closest('.today-section') ?? list).hidden = !events.length;
-  list.replaceChildren(...events.map(note => {
-    const row = compactRow('calendar', `${note.event.start}–${note.event.end} · ${note.title || 'Başlıksız'}`, note);
-    row.classList.add('event-row');
-    return row;
-  }));
 }
 
 const renderedDue = new WeakMap();

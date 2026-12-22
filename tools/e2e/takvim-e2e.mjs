@@ -297,6 +297,7 @@ class Tab {
 
 // Sayfa içinde, yeni belge öncesi çalışır: saati dondur, rozet API'sini izle.
 function instrument(base) {
+  window.__advanceMinute = () => { base += 60000; };
   window.__advanceDay = () => { base += 86400000; };
   const NativeDate = Date;
   window.Date = class extends NativeDate {
@@ -331,7 +332,7 @@ function auditPage(verbose) {
     }
   }
   for (const section of document.querySelectorAll('.today-section:not([hidden])')) {
-    if (!section.querySelector('li')) out.push('boş bölüm görünüyor: ' + (section.querySelector('h2')?.textContent ?? section.id));
+    if (!section.querySelector('li, #past-plan .card, #evening .card')) out.push('boş bölüm görünüyor: ' + (section.querySelector('h2')?.textContent ?? section.id));
   }
   for (const list of document.querySelectorAll('ul.compact-list:not([hidden])')) {
     if (!list.children.length && list.getClientRects().length) out.push('boş liste görünüyor: #' + list.id);
@@ -382,7 +383,7 @@ function auditPage(verbose) {
   };
   const probes = ['#calendar-month', '.week-labels span', '.calendar-cell:not(.outside) .cell-number', '.calendar-cell.outside .cell-number',
     '#calendar-date .date-number', '#calendar-date .eyebrow', '#calendar-items .compact-body', '#today-events .compact-body',
-    '#due-reminders .compact-body', '.event-row .compact-body', '.reminder-snooze', '.bottom-nav button', '#anniversaries .compact-body', '.today-section .eyebrow',
+    '#due-reminders .compact-body', '#today-events .day-card', '.reminder-snooze', '.bottom-nav button', '#anniversaries .compact-body', '.today-section .eyebrow',
     '#day-name', '#day-date', '.routine-label', '.routine-stats span', '.routine-stats strong', '.routine-week-day', '.card-title'];
   for (const sel of probes) {
     const el = [...document.querySelectorAll(sel)].find(e => e.getClientRects().length && !e.closest('[hidden]'));
@@ -983,9 +984,9 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
     await tab.until(`localStorage.getItem('notita.gcal') === null`, 5000, 'eski Google bayrağı silinmeli');
     t.eq(await tab.count('#gcal-menu'), 0, 'menüde Google Takvim yok');
     // Bugün
-    await tab.until(`document.querySelectorAll('#today-events .event-row').length === 3`, 8000, 'Bugünün planı');
-    t.eq(await tab.texts('#today-events .event-row'),
-      ['09:00–09:30 · Günlük toplantı', '09:15–10:30 · Tasarım <b>incelemesi</b>', '22:30–23:30 · Gece dersi'], 'Bugünün planı sırası');
+    await tab.until("document.querySelectorAll('#today-events .past, #today-events .next').length === 3", 8000, 'Bugünün planı');
+    t.eq(await tab.ev("[...document.querySelectorAll('#today-events .past, #today-events .next')].map(r => [r.className, r.querySelector('.plan-time').firstChild.data, r.querySelector('small').textContent, r.querySelector('.day-name').textContent])"),
+      [['past', '09:00', '09:30', 'Günlük toplantı'], ['past', '09:15', '10:30', 'Tasarım <b>incelemesi</b>'], ['next', '22:30', '23:30', 'Gece dersi']], 'Bugünün planı sırası');
     t.eq(await tab.count('#today-events b'), 0, 'başlıkta HTML enjeksiyonu yok');
     t.ok(await tab.visible('#events-title'), 'Bugünün planı başlığı görünür');
     t.ok(!(await tab.texts('#week-notes .card-title')).some(x => x.includes('toplantı')), 'bugünün etkinliği "Bu hafta"da tekrar etmez');
@@ -1315,7 +1316,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=38');
+      const { icon } = await import('/js/icons.js?v=39');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -1481,6 +1482,11 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
     t.ok(/^data:image\/(webp|jpeg);base64,/.test(own) && own.length < 150000, 'kendi görseli notta küçük saklanır');
     t.eq(traffic.length, sent, 'kendi görseli dışarı gönderilmez');
 
+    await tab.tap(S.todayTab);
+    for (let i = 0; i < 3 && !await tab.count('#evening [data-id=kTiyatro]'); i++) await tab.tap('#evening .another');
+    await tab.until("document.querySelector('#evening [data-id=kTiyatro] img')?.naturalWidth === 480");
+    await tab.tap('#library-tab');
+    t.ok(await tab.ev("['#evening', '#notes'].every(root => document.querySelector(root + ' [data-id=kTiyatro] img')?.naturalWidth === 480)"), 'aynı eserin iki afişi de duruyor');
     await tab.tap('#archive-tab');
     t.eq(await tab.ev(`[...document.querySelectorAll('#notes .card')].map(c => c.dataset.id)`), ['nEski', 'nYeni'], 'Notlar: en yeni altta');
     t.eq(await tab.count('#notes .poster-row'), 0, 'Notlar afiş olmaz');
@@ -1911,9 +1917,10 @@ await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol,
     await tab.ev(`document.querySelector('#scope-dialog [value="all"]').click()`);
     await tab.until(`document.getElementById('detail').hidden`, 5000, 'seri kaydedildi');
     t.eq((await rowOf(tab, 'wSeri')).title, 'Seri yeni ad', 'ilk günü çıkarılmış seri düzenlendi');
-    // Bugün ekranı tekrarlı kaydı bir kez gösterir
+    // Saatli serinin her tekrarı kendi gününde bir kez görünür.
     await tab.tap(S.todayTab);
-    t.eq((await tab.texts('#week-notes .card-title')).filter(x => x === 'Seri yeni ad').length, 1, 'Bu hafta listesinde bir kez');
+    t.eq(await tab.ev("[...document.querySelectorAll('#week-notes .card-title')].filter(n => n.textContent === 'Seri yeni ad').map(n => n.closest('button').dataset.day)"),
+      ['2026-12-15', '2026-12-17'], 'Bu haftanın iki tekrar günü');
   });
 });
 
@@ -2016,6 +2023,114 @@ await scenario(16, 'Hız: kalabalık takvimde görünüm çizimi', async t => {
     await tab.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     t.info('ortanca ms: ' + JSON.stringify(times));
     t.ok(times.week < 50, 'hafta 50 ms altında: ' + times.week);
+  });
+});
+
+await scenario(18, 'Bugün: saat, akşam, değerlendirme, hafta ve taslak', async t => {
+  await withTab({ origin }, async tab => {
+    await size(tab, 320);
+    const note = (id, fields) => N(id, { createdAt: '2026-10-01T08:00:00.000Z', ...fields });
+    await tab.seed({ groups: [], routines: [], checks: [], notes: [
+      note('ders', { title: 'COM1007', date: today, event: { start: '11:00', end: '12:35' } }),
+      note('yarin', { date: '2026-12-14', title: 'Seminer', event: { start: '09:30', end: '10:30' } }),
+      note('film', { title: 'Interstellar', kind: 'film', status: 'todo', date: '2026-12-12', event: { start: '20:30', end: '22:30' } }),
+      note('dizi', { title: 'Dizi', kind: 'dizi', status: 'todo', progress: 9, cover: 'none' }),
+    ] });
+    await tab.openApp();
+    t.eq(await tab.texts('#day-line'), ['Şu an COM1007. 35 dakika kaldı, sonra gün boş.'], 'saat cümlesi');
+    t.eq(await tab.texts('#today-events .now .remaining'), ['35 dk kaldı'], 'devam eden ders');
+    t.eq(await tab.texts('#past-plan .card'), ['Dün 20:30 · Interstellar'], 'geçmiş plan');
+    t.ok(await tab.ev("document.getElementById('today').scrollWidth <= document.getElementById('today').clientWidth"), '320 piksele sığar');
+    await tab.shot('18-bugun.png');
+    t.eq(await tab.ev(`(() => {
+      const slider = document.querySelector('#past-plan input');
+      slider.focus();
+      const feed = document.getElementById('today');
+      const top = feed.scrollTop;
+      window.__advanceMinute();
+      document.dispatchEvent(new Event('visibilitychange'));
+      return [document.activeElement === slider, top === feed.scrollTop, document.querySelector('.remaining').textContent];
+    })()`), [true, true, '34 dk kaldı'], 'dakika değişince odak ve kaydırma korunur');
+    await tab.tap('#evening .day-actions button');
+    await tab.until("document.querySelector('#today-events [data-id=dizi]')");
+    const planned = await rowOf(tab, 'dizi');
+    t.eq([planned.date, planned.groupId, planned.event], [today, null, { start: '17:00', end: '18:00' }], 'eserin kendisi planlandı');
+    t.ok(!await tab.visible('#evening'), 'bugün eser varken öneri gizli');
+    await tab.setValue('#past-plan input', '89');
+    await tab.ev("document.querySelector('#today-events [data-id=dizi]').focus()");
+    await tab.ev("document.getElementById('undo').click()");
+    await tab.until("document.querySelector('#evening .card')");
+    t.eq((await rowOf(tab, 'dizi')).date, null, 'akşam planı geri alındı');
+    t.eq(await tab.ev("document.querySelector('#past-plan input').value"), '89', 'yeniden çizimde seçilen puan durur');
+    await tab.tap('#past-plan .day-actions button');
+    await tab.until("document.querySelector('#past-plan').parentElement.hidden");
+    const done = await rowOf(tab, 'film');
+    t.eq([done.status, done.score, done.doneAt], ['done', 89, '2026-12-12T19:30:00.000Z'], 'bitiş anında puanla tamamlandı');
+    await tab.tap('#undo');
+    await tab.until("document.querySelector('#past-plan .card')");
+    t.eq((await rowOf(tab, 'film')).status, 'todo', 'değerlendirme geri alındı');
+    await tab.tap('#past-plan .day-actions button:last-child');
+    await tab.until("document.querySelector('#past-plan').parentElement.hidden");
+    const skipped = await rowOf(tab, 'film');
+    t.eq([skipped.status, skipped.date, skipped.event, skipped.endDate, skipped.groupId, skipped.remindBefore],
+      ['todo', null, null, null, null, null], 'Olmadı yalnız planı kaldırır');
+    await tab.tap('#undo');
+    await tab.until("document.querySelector('#past-plan .card')");
+    await tab.tap('#week-notes .week-row');
+    await tab.until("document.querySelector('#calendar[data-view=day] .timeline-block[data-id=yarin]')");
+    await tab.ev('history.back()');
+    await tab.until("!document.querySelector('#today').hidden");
+    await tab.tap('#today-events .card');
+    await tab.until("!document.querySelector('#detail').hidden");
+    await tab.setValue('#text', 'Kaybolmasın');
+    await tab.tap('#back');
+    await tab.until("document.querySelector('#detail').hidden");
+    await tab.tap('#today-events .card');
+    await tab.until("!document.querySelector('#draft-message').hidden");
+    t.eq(await tab.ev("document.querySelector('#text').value"), 'Kaybolmasın', 'taslak geri geldi');
+    await tab.setValue('#text', 'Kapanışta da koru');
+    await tab.ev("window.dispatchEvent(new PageTransitionEvent('pagehide'))");
+    t.eq(await tab.ev("JSON.parse(localStorage.getItem('notita.drafts')).find(d => d.id === 'ders').fields.text"), 'Kapanışta da koru', 'kapanışta gecikmeden saklanır');
+    await tab.tap('#discard-draft');
+    t.eq(await tab.ev("document.querySelector('#text').value"), 'COM1007', 'vazgeç kayıtlı metni getirir');
+    await tab.tap('#back');
+    await tab.tap('#evening .card');
+    await tab.until("!document.querySelector('#detail').hidden");
+    await tab.setValue('#progress', '10000');
+    await tab.tap('#save');
+    t.ok((await tab.q('#detail-message')).includes('1–9999'), 'geçersiz bölüm uyarır');
+    t.eq((await rowOf(tab, 'dizi')).progress, 9, 'geçersiz bölüm eskisini silmez');
+    await tab.setValue('#progress', '12');
+    await tab.tap('#save');
+    await tab.until("document.querySelector('#detail').hidden");
+    t.eq((await rowOf(tab, 'dizi')).progress, 12, 'ilerleme kaydedildi');
+    await tab.tap('#evening .day-actions button:last-child');
+    await tab.until("document.querySelector('#evening').textContent.includes('13. bölümde kaldın')");
+    t.eq((await rowOf(tab, 'dizi')).progress, 13, 'bölüm ilerledi');
+  });
+});
+
+await scenario(19, 'Afişler Kütüphane açılmadan arka planda iner', async t => {
+  await withTab({ origin }, async tab => {
+    await tab.seed({ groups: [], routines: [], checks: [], notes: ['Bir', 'İki'].map((title, i) =>
+      N('afis' + i, { title, kind: i ? 'film' : 'anime', status: 'todo', createdAt: '2026-10-01T08:00:00.000Z' })) });
+    // Sahte sunucular: arama boş dizi ya da tek eşleşme, görsel küçük bir PNG döner.
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+      const real = window.fetch;
+      const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      window.fetch = async (url, options) => {
+        const at = String(url);
+        if (at.includes('graphql.anilist.co')) return Response.json({ data: { Page: { media: [{ title: { romaji: 'Bir' }, synonyms: [], popularity: 9999, startDate: { year: 2001 }, coverImage: { large: 'https://s4.anilist.co/a.png' } }] } } });
+        if (at.includes('s4.anilist.co')) return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+        if (at.includes('wikipedia')) return Response.json({});
+        return real(url, options);
+      };
+    })()` });
+    await tab.openApp();
+    const covers = () => tab.dump().then(d => d.stores.covers.rows.map(r => r.id).sort());
+    for (let i = 0; i < 60 && (await covers()).length < 2; i++) await delay(250);
+    t.eq(await covers(), ['afis0', 'afis1'], 'iki eser de Kütüphane açılmadan işlendi');
+    t.ok(await tab.ev("document.getElementById('feed').hidden"), 'Kütüphane hiç açılmadı');
   });
 });
 

@@ -1,17 +1,18 @@
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=38';
-import { kindManagerButton } from './ui.js?v=38';
-import * as db from './db.js?v=38';
+import { drawToday, syncTodayClock } from './today.js?v=39';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=39';
+import { kindManagerButton } from './ui.js?v=39';
+import * as db from './db.js?v=39';
 import {
-  dayEvents, onThisDay, pendingReminders, snoozeTomorrow,
+  onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=38';
+} from './model.js?v=39';
 import {
-  cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox, renderTodayEvents,
+  cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
-  renderTodayNotes, renderTodayRoutines, selectChip,
+  renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=38';
+} from './ui.js?v=39';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -98,14 +99,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=38'),
-  routines: () => import('./routines.js?v=38'),
-  backup: () => import('./backup.js?v=38'),
-  editor: () => import('./editor.js?v=38'),
-  sync: () => import('./sync.js?v=38'),
-  inbox: () => import('./inbox.js?v=38'),
+  calendar: () => import('./calendar.js?v=39'),
+  routines: () => import('./routines.js?v=39'),
+  backup: () => import('./backup.js?v=39'),
+  editor: () => import('./editor.js?v=39'),
+  sync: () => import('./sync.js?v=39'),
+  inbox: () => import('./inbox.js?v=39'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=38', routines: './css/routines.css?v=38', inbox: './css/inbox.css?v=38' };
+const styleFiles = { calendar: './css/calendar.css?v=39', routines: './css/routines.css?v=39', inbox: './css/inbox.css?v=39' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -151,6 +152,7 @@ const lazyContext = {
     mods.editor?.reset();
     detail.hidden = true;
     home.hidden = true;
+    syncTodayClock(lazyContext);
   },
   refreshNote: (id) => refreshNote(id),
   reloadNotes: () => refresh(),
@@ -246,12 +248,10 @@ function drawTodayNotes() {
     renderAnniversaries(byId('anniversaries'), onThisDay(notes, day));
     anniversariesRendered = { day, version: noteVersion };
   }
-  const eventList = byId('today-events');
-  if (eventList) renderTodayEvents(eventList, dayEvents(notes, day));
   // Güncelleme anında önbellekteki eski HTML'de Gelen bölümü olmayabilir.
   const inboxList = byId('inbox-notes');
   if (inboxList) renderInbox(inboxList, inboxNotes(notes));
-  renderTodayNotes(byId('week-notes'), byId('recent-notes'), byId('suggested-notes'), notes, groups, day);
+  drawToday(lazyContext);
 }
 
 function drawTodayRoutines() {
@@ -317,6 +317,14 @@ async function refresh(showNewest = false) {
   if (ready) syncDay();
   drawNotes(showNewest);
   drawTodayNotes();
+  warmCovers();
+}
+
+// Kütüphane afişleri boşta, arka planda cihaza iner (js/covers.js).
+let warmTimer;
+function warmCovers() {
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=39').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -337,6 +345,7 @@ async function refreshNote(id, showNewest = false) {
   mods.calendar?.invalidate();
   drawNotes(showNewest);
   drawTodayNotes();
+  if (isMedia(note?.kind)) warmCovers();
 }
 
 async function refreshRoutines() {
@@ -415,7 +424,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=38').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=39').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -555,7 +564,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=38');
+    const manager = await import('./kinds-dialog.js?v=39');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -632,6 +641,7 @@ function restoreScroll() {
   if (!feed.hidden && archiveDirty) drawNotes();
   if (!todayFeed.hidden && todayDirty) drawTodayNotes();
   if (!todayFeed.hidden && routinesDirty) drawTodayRoutines();
+  syncTodayClock(lazyContext);
   const pane = activeFeed();
   const position = scrollPositions[home.dataset.tab];
   pane.scrollTop = position;
@@ -681,6 +691,7 @@ function syncRoute() {
   if (note) {
     if (mods.editor) {
       mods.editor.open(note, state.notitaOccurrence);
+      syncTodayClock(lazyContext);
     } else {
       loadModule('editor').then(() => {
         if (history.state?.notitaNoteId === id) syncRoute();
@@ -1015,7 +1026,8 @@ async function changeReminder(button) {
 }
 
 function attachEvents() {
-  calendarTab.addEventListener('click', async () => {
+  calendarTab.addEventListener('click', () => openCalendar());
+  async function openCalendar(date) {
     const from = home.dataset.tab;
     try {
       await loadView('calendar');
@@ -1027,7 +1039,9 @@ function attachEvents() {
     // The user moved elsewhere while the module was loading.
     if (home.dataset.tab !== from && home.dataset.tab !== 'calendar') return;
     if (home.dataset.tab !== 'calendar') navigateTab('calendar');
-  });
+    if (date) mods.calendar.setView('day', date);
+  }
+  lazyContext.openDay = openCalendar;
   byId('due-reminders').addEventListener('click', event => {
     const button = event.target.closest('.reminder-done, .reminder-snooze');
     if (button) changeReminder(button);
@@ -1161,7 +1175,10 @@ function attachEvents() {
     syncRoute();
   });
   window.addEventListener('popstate', syncRoute);
+  window.addEventListener('online', () => { if (ready) warmCovers(); });
   document.addEventListener('visibilitychange', () => {
+    syncTodayClock(lazyContext);
+    if (!document.hidden && ready) warmCovers();
     const previousDay = day;
     syncDay();
     if (!document.hidden && previousDay === day && !calendarFeed.hidden) mods.calendar?.restore();
