@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Notita</string>
+    <string name="title_activity_main">Notita</string>
+    <string name="package_name">io.github.huseyintanriver409lab.notita</string>
+    <string name="custom_url_scheme">io.github.huseyintanriver409lab.notita</string>
+</resources>

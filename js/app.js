@@ -1,18 +1,18 @@
-import { drawToday, syncTodayClock } from './today.js?v=39';
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=39';
-import { kindManagerButton } from './ui.js?v=39';
-import * as db from './db.js?v=39';
+import { drawToday, syncTodayClock } from './today.js?v=41';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=41';
+import { kindManagerButton } from './ui.js?v=41';
+import * as db from './db.js?v=41';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=39';
+} from './model.js?v=41';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=39';
+} from './ui.js?v=41';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -99,14 +99,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=39'),
-  routines: () => import('./routines.js?v=39'),
-  backup: () => import('./backup.js?v=39'),
-  editor: () => import('./editor.js?v=39'),
-  sync: () => import('./sync.js?v=39'),
-  inbox: () => import('./inbox.js?v=39'),
+  calendar: () => import('./calendar.js?v=41'),
+  routines: () => import('./routines.js?v=41'),
+  backup: () => import('./backup.js?v=41'),
+  editor: () => import('./editor.js?v=41'),
+  sync: () => import('./sync.js?v=41'),
+  inbox: () => import('./inbox.js?v=41'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=39', routines: './css/routines.css?v=39', inbox: './css/inbox.css?v=39' };
+const styleFiles = { calendar: './css/calendar.css?v=41', routines: './css/routines.css?v=41', inbox: './css/inbox.css?v=41' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -220,6 +220,38 @@ function newestPosition() {
   return listTab === 'library' ? 0 : Number.MAX_SAFE_INTEGER;
 }
 
+// Android uygulamasında (Capacitor) bildirim, paylaşım ve geri tuşu; tarayıcıda yüklenmez.
+const isNative = globalThis.Capacitor?.isNativePlatform?.() === true;
+let native;
+
+function closeOverlay() {
+  if (!menu.hidden) toggleMenu(false, true);
+  else if (!captureForm.hidden && !home.hidden) toggleCapture(false);
+  else if (isListTab(home.dataset.tab) && !home.hidden && !byId('search-row').hidden) toggleSearch(false);
+  else return false;
+  return true;
+}
+
+async function startNative() {
+  const mod = await import('./native.js?v=41');
+  native = mod;
+  await mod.init({
+    notes: () => notes,
+    closeOverlay,
+    showMessage: (message) => showMessage(homeMessage, message),
+    async addShare(params) {
+      const id = await addShared(params, crypto.randomUUID());
+      if (id) await refreshNote(id, true);
+    },
+    showNote(id) {
+      if (!notes.some((note) => note.id === id) || history.state?.notitaNoteId === id) return;
+      document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+      history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: id }, '');
+      syncRoute();
+    },
+  });
+}
+
 function drawNotes(showNewest = false) {
   if (searchTimer !== undefined) {
     // Bekleyen arama çizimi gibi yeni sonuçların başına dön.
@@ -288,6 +320,7 @@ function syncDay() {
   }
   if (!home.hidden && !todayFeed.hidden) renderDue(byId('due-reminders'), due);
   if (ready) updateBadge(due.length);
+  native?.notesChanged();
   clockTimer = setTimeout(syncDay, Math.max(0, next - Date.now()) + 20);
 }
 
@@ -324,7 +357,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=39').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=41').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -424,7 +457,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=39').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=41').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -564,7 +597,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=39');
+    const manager = await import('./kinds-dialog.js?v=41');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -719,16 +752,22 @@ function syncRoute() {
   (undoBar.hidden ? card ?? pane : undoButton).focus({ preventScroll: true });
 }
 
+async function addShared(params, id) {
+  const incoming = combineShare(params);
+  if (!incoming) return null;
+  // Acelede paylaşılan bağlantı Gelen kutusuna düşer; gruplama sonra yapılır.
+  if (await db.addIfMissing({ ...createNote(incoming, 'all', id), inbox: true })) scheduleSync();
+  return id;
+}
+
 async function receiveShare() {
   const address = new URL(location.href);
   if (!['title', 'text', 'url'].some((field) => address.searchParams.has(field))) return;
-  const incoming = combineShare(address.searchParams);
-  if (incoming) {
+  if (combineShare(address.searchParams)) {
     const id = history.state?.notitaShareId ?? crypto.randomUUID();
     // Keep the same ID if the page reloads between the database commit and URL cleanup.
     history.replaceState({ notitaShareId: id }, '');
-    // Acelede paylaşılan bağlantı Gelen kutusuna düşer; gruplama sonra yapılır.
-    if (await db.addIfMissing({ ...createNote(incoming, 'all', id), inbox: true })) scheduleSync();
+    await addShared(address.searchParams, id);
   }
   address.search = '';
   history.replaceState(null, '', address);
@@ -1220,6 +1259,7 @@ async function init() {
     mods.calendar?.draw();
     syncRoute();
     forgetGoogle();
+    if (isNative) startNative().catch((error) => console.warn('Uygulama özellikleri açılamadı.', error));
     if (syncEnabled()) whenIdle(() => loadModule('sync').then(mod => mod.syncNow()).catch(() => {}));
     // Düzenleyici sık açılır: yükleme tamamlandıktan sonra boşta önceden getirilir.
     const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);
@@ -1238,7 +1278,7 @@ async function init() {
 init();
 
 const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || (location.protocol === 'http:' && local))) {
+if (!isNative && 'serviceWorker' in navigator && (location.protocol === 'https:' || (location.protocol === 'http:' && local))) {
   navigator.serviceWorker.register('./sw.js').catch((error) => {
     console.warn('Çevrimdışı kullanım hazırlanamadı.', error);
   });

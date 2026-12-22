@@ -2,13 +2,13 @@
 // Kurallar uygulamanın düzenleyicisiyle aynıdır (js/editor.js) ve js/model.js'ten paylaşılır.
 import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isValidDateKey, nextUpdatedAt,
-  normalizeEvent, normalizeGroupColor, normalizeUrl, noteMatches, noteProgress, noteScore, parseScore, routinesForDay,
+  normalizeEvent, normalizeGroupColor, normalizeUrl, noteProgress, noteScore, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=39';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=39';
+} from '../../js/model.js?v=41';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=41';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
-} from '../../js/recurrence.js?v=39';
+} from '../../js/recurrence.js?v=41';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };
@@ -17,10 +17,11 @@ const fold = value => String(value ?? '').toLocaleLowerCase('tr').normalize('NFK
   .replace(/\p{M}/gu, '').replace(/ı/gu, 'i').trim();
 
 // Sunucu UTC'de çalışır; "bugün" kullanıcının saat dilimindedir.
+const formats = new Map(); // biçimleyiciyi kurmak pahalıdır
 export function clock(zone, now = new Date()) {
-  const format = new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
-    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const part = Object.fromEntries(format.formatToParts(now).map(({ type, value }) => [type, value]));
+  if (!formats.has(zone)) formats.set(zone, new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric',
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }));
+  const part = Object.fromEntries(formats.get(zone).formatToParts(now).map(({ type, value }) => [type, value]));
   const today = `${part.year}-${part.month}-${part.day}`;
   return { today, now: `${today}T${part.hour}:${part.minute}` };
 }
@@ -129,13 +130,17 @@ function parseRepeat(value, note) {
 // Serilerde verilen tarih, görünen ilk gündür. occurrence: çok günlü ya da tekrarlanan kaydın asıl başlangıcı.
 const dateOf = note => note.occurrence ?? (note.repeat && note.date ? nextOccurrence(note, note.date)?.date : null) ?? note.date;
 
+// Listede başlığı ve linki yineleyen metin (telefondan paylaşılan link) gösterilmez.
+const repeats = note => String(note.text ?? '').split('\n').map(line => line.trim())
+  .every(line => !line || line === note.title || line === note.url);
+
 function view(archive, record, full = false) {
   const date = dateOf(record);
   const start = archive.notes.find(row => row.id === record.id) ?? record;
   const note = record.occurrence || !date ? { ...record, ...(date && { date, endDate: shownOn(start, date).endDate }) } : shownOn(record, date);
   return compact({
     id: note.id, tur: kindName(archive, note.kind), baslik: note.title,
-    metin: full ? note.text : note.text === note.title ? null : short(note.text, 160),
+    metin: full ? note.text : repeats(note) ? null : short(note.text, 160),
     link: note.url, grup: archive.groups.find(group => group.id === note.groupId)?.name,
     durum: statusName(archive, note), ilerleme: noteProgress(note), puan: isMedia(note.kind) ? noteScore(note) : null,
     elestiri: full ? note.review : short(note.review, 160),
@@ -335,8 +340,8 @@ function search(archive, input) {
   const order = input.sirala ?? (from || to ? 'tarih' : 'yeni');
   if (!has(orders, order)) fail('sirala: yeni, eski, puan ya da tarih.');
   const needle = text(input.metin ?? '', 'Metin', 200).trim();
-  const matches = note => !needle || noteMatches(note, needle.toLocaleLowerCase('tr'), needle.toLowerCase())
-    || fold([note.title, note.text, note.review, note.location].join('\n')).includes(fold(needle));
+  const wanted = fold(needle);
+  const matches = note => !needle || fold([note.title, note.text, note.url, note.review, note.location].join('\n')).includes(wanted);
   const found = archive.notes.filter(note => (!kind || note.kind === kind) && (!group || note.groupId === group)
     && (!status || note.status === status) && (!minimum || (noteScore(note) ?? 0) >= minimum) && matches(note))
     .flatMap(note => (from || to ? within(note, from, to) : [note]))
@@ -516,7 +521,7 @@ const fields = {
     description: 'Başlangıçtan kaç dakika önce hatırlatılsın; tekrarlarda her seferinde. Saatsiz kayıtta gün başına göre: −540 o gün 09:00. Boş: kaldır.' },
   hatirlatma: nullable('Tek seferlik: YYYY-AA-GG ya da YYYY-AA-GGTSS:DD. Boş: kaldır.'),
   durum: string('Yalnız eserlerde: yapilacak (izlenecek, okunacak) ya da bitti (izlendi, okundu).', { enum: ['yapilacak', 'bitti'] }),
-  ilerleme: { type: ['integer', 'null'], minimum: 1, maximum: 9999, description: 'Dizi, anime ve mangada bölüm, kitapta sayfa.' },
+  ilerleme: { type: ['integer', 'null'], minimum: 1, maximum: 9999, description: 'Kalınan yer: dizi, anime ve mangada bölüm, kitapta sayfa. Durumu değiştirmez. Boş: kaldır.' },
   puan: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Yalnız eserlerde, 100 üzerinden. Puan verilen eser bitti sayılır. Boş: puanı kaldır.' },
   elestiri: string('Kullanıcının eser hakkındaki yorumu.', { maxLength: limits.elestiri }),
 };
@@ -533,7 +538,7 @@ export const tools = [
     inputSchema: schema({
       metin: string('Başlık, metin, eleştiri ya da adreste geçen söz.'), tur: string('Tür adı.'), grup: string('Grup adı ya da kimliği.'),
       durum: fields.durum, baslangic: string('Takvim tarihi bu günden itibaren, YYYY-AA-GG.'), bitis: string('Takvim tarihi bu güne kadar, YYYY-AA-GG.'),
-      en_az_puan: { type: 'integer', minimum: 1, maximum: 100 }, sirala: string('Varsayılan yeni; tarih aralığında tarih.', { enum: Object.keys(orders) }),
+      en_az_puan: { type: 'integer', minimum: 1, maximum: 100, description: 'Yalnız puanı en az bu olan eserler, 100 üzerinden.' }, sirala: string('Varsayılan yeni; tarih aralığında tarih.', { enum: Object.keys(orders) }),
       limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Varsayılan 20.' },
       atla: { type: 'integer', minimum: 0, description: 'Sonraki sayfa için sonraki_atla değeri.' },
     }),

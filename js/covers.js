@@ -1,5 +1,5 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=39';
-import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=39';
+import { getCover, putCoverIfCurrent } from './db.js?v=41';
+import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=41';
 
 const month = 30 * 86400000;
 
@@ -235,7 +235,8 @@ let warmNotes = [];
 const running = new Set();
 const aniListKind = note => ['anime', 'manga', 'kitap'].includes(note.kind);
 const lanes = [aniListKind, note => !aniListKind(note)];
-const canWarm = () => navigator.onLine && !document.hidden && !navigator.connection?.saveData;
+// Android uygulaması arkadayken de indirmeyi sürdürür; tarayıcı sekmesi durur.
+const canWarm = () => navigator.onLine && (!document.hidden || Boolean(globalThis.Capacitor)) && !navigator.connection?.saveData;
 
 async function warmLane(mine) {
   for (;;) {

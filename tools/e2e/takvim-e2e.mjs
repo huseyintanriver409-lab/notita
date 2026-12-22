@@ -1316,7 +1316,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=39');
+      const { icon } = await import('/js/icons.js?v=41');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -2131,6 +2131,86 @@ await scenario(19, 'Afişler Kütüphane açılmadan arka planda iner', async t 
     for (let i = 0; i < 60 && (await covers()).length < 2; i++) await delay(250);
     t.eq(await covers(), ['afis0', 'afis1'], 'iki eser de Kütüphane açılmadan işlendi');
     t.ok(await tab.ev("document.getElementById('feed').hidden"), 'Kütüphane hiç açılmadı');
+  });
+});
+
+await scenario(20, 'Android kabuğu: bildirim, paylaşım, geri tuşu, dosya, tema', async t => {
+  // Capacitor köprüsünün taklidi; sayfa mobil/www yerine depodaki aynı koddan açılır.
+  const mock = `(${() => {
+    if (location.pathname !== '/') return;
+    const calls = window.__calls = [];
+    const listeners = window.__listeners = {};
+    const on = (event, callback) => { listeners[event] = callback; };
+    const log = (name, value) => async options => { calls.push([name, options]); return typeof value === 'function' ? value() : value; };
+    window.__share = { title: 'Paylaşılan yazı', text: 'https://example.org/paylas' };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      App: { addListener: on, minimizeApp: log('minimize') },
+      SystemBars: { setStyle: log('style') },
+      LocalNotifications: { addListener: on, createChannel: log('channel'), checkPermissions: log('check', { display: 'granted' }),
+        schedule: log('schedule'), cancel: log('cancel'), removeDeliveredNotificationsById: log('remove') },
+      Notita: { addListener: on, setTheme: log('theme'), saveFile: log('file'), print: log('print'),
+        takeShare: log('share', () => { const value = window.__share ?? {}; window.__share = null; return value; }) },
+    } };
+  }})()`;
+  await withTab({ origin }, async tab => {
+    await tab.seed(mainSeed({ extras: true }));
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: mock });
+    await tab.openApp();
+    const calls = name => tab.ev(`window.__calls.filter(c => c[0] === '${name}').map(c => c[1])`);
+    await tab.until(`window.__calls.some(c => c[0] === 'schedule')`);
+    const planned = (await calls('schedule')).flatMap(c => c.notifications);
+    t.eq(planned.map(n => [n.title, n.schedule.at, n.extra.noteId]), [['Gelecek hatırlatıcı', '2026-12-16T06:30:00.000Z', 'nFuture']], 'yalnız gelecek hatırlatma kurulur');
+    t.eq(await calls('style'), [{ style: 'LIGHT' }], 'açık tema çubukları');
+    t.eq(await tab.ev('navigator.serviceWorker.getRegistrations().then(r => r.length)'), 0, 'uygulamada service worker kurulmaz');
+    let dump = await tab.dump();
+    const shared = dump.stores.notes.rows.filter(n => n.inbox);
+    t.eq(shared.length, 1, 'soğuk açılışta paylaşım bir kez eklenir');
+    t.ok(shared[0]?.text.includes('https://example.org/paylas'), 'paylaşılan bağlantı kayıtta');
+    // Uygulama açıkken paylaşım
+    await tab.ev(`window.__share = { title: '', text: 'İkinci paylaşım' }; window.__listeners.share({}); 1`);
+    await tab.until(`document.querySelector('#inbox-notes')?.textContent.includes('İkinci paylaşım')`);
+    // Bildirime dokununca kayıt açılır, geri tuşu Bugün'e döner
+    await tab.ev(`window.__listeners.localNotificationActionPerformed({ actionId: 'tap', notification: { extra: { noteId: 'nFuture' } } }); 1`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    const back = canGoBack => tab.ev(`window.__listeners.backButton({ canGoBack: ${canGoBack} }); 1`);
+    await back(true);
+    await tab.until(`document.getElementById('detail').hidden && !document.getElementById('home').hidden`);
+    // Menü ve yazma çubuğu geri tuşuyla kapanır, uygulama kapanmaz
+    await tab.tap('#menu-toggle');
+    await back(true);
+    t.ok(!await tab.visible('#archive-menu'), 'geri tuşu menüyü kapatır');
+    await tab.tap('#capture-toggle');
+    await back(true);
+    t.ok(!await tab.visible('#capture'), 'geri tuşu yazma çubuğunu kapatır');
+    await tab.tap(S.calTab);
+    await tab.until(`!document.getElementById('calendar').hidden`);
+    await tab.tap('#calendar-options');
+    await tab.until(`document.getElementById('calendar-dialog')?.open`);
+    await back(true);
+    t.ok(!await tab.ev(`document.getElementById('calendar-dialog').open`), 'geri tuşu pencereyi kapatır');
+    await back(true);
+    await tab.until(`!document.getElementById('today').hidden`);
+    await back(false);
+    t.eq((await calls('minimize')).length, 1, 'ilk ekranda geri tuşu uygulamayı arkaya alır');
+    // Tamamlanan hatırlatmanın bildirimi kalkar
+    await tab.ev(`(async () => { const db = await import('/js/db.js'); const n = await db.getNote('nFuture'); await db.updateNote(n, { ...n, remindDone: true, updatedAt: '2026-12-13T09:30:00.000Z' }); })()`);
+    await tab.openApp();
+    await tab.until(`window.__calls.some(c => c[0] === 'cancel')`);
+    t.eq((await calls('cancel'))[0].notifications, [{ id: planned[0].id }], 'tamamlanan hatırlatma iptal edilir');
+    t.eq((await calls('schedule')).length, 0, 'yeni bildirim kurulmaz');
+    // Koyu tema ve yedek dosyası
+    await tab.tap('#menu-toggle');
+    await tab.tap('#theme-toggle');
+    t.eq((await calls('style')).at(-1), { style: 'DARK' }, 'koyu temada açık renk simgeler');
+    await tab.tap('#menu-toggle');
+    await tab.tap('#export');
+    await tab.until(`window.__calls.some(c => c[0] === 'file')`);
+    const [file] = await calls('file');
+    t.eq(file.name, 'notita-2026-12-13.json', 'yedek adı');
+    // 11 örnek kayıt + üç paylaşım (yeniden açılışta taklit köprü ilk paylaşımı bir daha verir)
+    t.eq(JSON.parse(file.text).notes.length, 14, 'yedekte bütün kayıtlar');
+    await tab.until(`document.getElementById('home-message').textContent.includes('İndirilenler')`);
+    await tab.shot('20-android.png');
   });
 });
 

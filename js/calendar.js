@@ -1,13 +1,13 @@
-import { addDays, isValidDateKey, todayKey } from './model.js?v=39';
-import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=39';
-import { attachDayDrag } from './day-drag.js?v=39';
-import { attachDrag } from './drag.js?v=39';
-import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=39';
+import { addDays, isValidDateKey, todayKey } from './model.js?v=41';
+import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=41';
+import { attachDayDrag } from './day-drag.js?v=41';
+import { attachDrag } from './drag.js?v=41';
+import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=41';
 import {
   attachWeek, HOUR, keyChange, layoutColumns, pauseNow, renderWeek, restoreWeek, scrollerOf, scrollToNow, segmentOf, showDraft, timeBlock, toggleAllDay,
-} from './week.js?v=39';
-import { change, copy } from './change.js?v=39';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=39';
+} from './week.js?v=41';
+import { change, copy } from './change.js?v=41';
+import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=41';
 
 export { layoutColumns };
 
@@ -475,7 +475,7 @@ function setPrefs(changes) {
   invalidate();
 }
 
-const openOptions = (withKeys = false) => import('./calendar-options.js?v=39')
+const openOptions = (withKeys = false) => import('./calendar-options.js?v=41')
   .then(mod => mod.open(ctx, setPrefs, withKeys)).catch(() => ctx.showMessage('Seçenekler açılamadı.'));
 
 function shortcut(event) {

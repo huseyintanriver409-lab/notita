@@ -1,0 +1,21 @@
+{
+  "name": "notita-mobil",
+  "private": true,
+  "type": "module",
+  "description": "Notita Android uygulaması (Capacitor).",
+  "scripts": {
+    "hazirla": "node hazirla.mjs && cap sync android",
+    "apk": "powershell -NoProfile -ExecutionPolicy Bypass -File apk.ps1"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@fontsource/dm-serif-display": "^5.3.1",
+    "@fontsource/inter": "^5.3.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

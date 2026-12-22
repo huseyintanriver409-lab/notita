@@ -1,10 +1,11 @@
-import { validId, normalizeKind } from './kinds.js?v=39';
-import * as db from './db.js?v=39';
+import { validId, normalizeKind } from './kinds.js?v=41';
+import * as db from './db.js?v=41';
+import { saveFile } from './files.js?v=41';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteProgress, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=39';
-import { showMessage } from './ui.js?v=39';
+} from './model.js?v=41';
+import { showMessage } from './ui.js?v=41';
 
 let ctx;
 
@@ -153,17 +154,9 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
 }
 
 export function downloadArchive(archive, prefix = 'notita') {
-  const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' });
-  const href = URL.createObjectURL(blob);
-  const download = document.createElement('a');
   const date = new Date(archive.exportedAt);
   const localDate = new Date(+date - date.getTimezoneOffset() * 60_000);
-  download.href = href;
-  download.download = `${prefix}-${localDate.toISOString().slice(0, 10)}.json`;
-  document.body.append(download);
-  download.click();
-  download.remove();
-  setTimeout(() => URL.revokeObjectURL(href), 15_000);
+  return saveFile(`${prefix}-${localDate.toISOString().slice(0, 10)}.json`, JSON.stringify(archive, null, 2), 'application/json');
 }
 
 export async function exportNotes() {
@@ -173,7 +166,7 @@ export async function exportNotes() {
       db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(), db.listKinds(),
     ]);
     const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds);
-    downloadArchive(archive);
+    showMessage(ctx.homeMessage, await downloadArchive(archive));
   } catch {
     showMessage(ctx.homeMessage, 'Yedek dışa aktarılamadı.');
   }

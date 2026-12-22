@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=39';
-import { builtins, libraryKinds, noteKinds } from './kinds.js?v=39';
-import { kindManagerButton } from './ui.js?v=39';
-import * as db from './db.js?v=39';
-import { icon } from './icons.js?v=39';
-import * as schedule from './event-fields.js?v=39';
-import { change } from './change.js?v=39';
-import { addDays } from './dates.js?v=39';
-import { nextOccurrence } from './recurrence.js?v=39';
-import { daysBetween } from './calendar-data.js?v=39';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=41';
+import { builtins, libraryKinds, noteKinds } from './kinds.js?v=41';
+import { kindManagerButton } from './ui.js?v=41';
+import * as db from './db.js?v=41';
+import { icon } from './icons.js?v=41';
+import * as schedule from './event-fields.js?v=41';
+import { change } from './change.js?v=41';
+import { addDays } from './dates.js?v=41';
+import { nextOccurrence } from './recurrence.js?v=41';
+import { daysBetween } from './calendar-data.js?v=41';
 import {
   detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=39';
+} from './model.js?v=41';
 import {
   dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=39';
+} from './ui.js?v=41';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -500,7 +500,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=39');
+      const dialog = await import('./covers-dialog.js?v=41');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

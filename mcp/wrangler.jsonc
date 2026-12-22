@@ -4,11 +4,11 @@
   "name": "notita-mcp",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
-  // Claude'a verilen erişim anahtarları, şifreli. Kimliğini ilk yüklemede wrangler oluşturur.
-  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Claude'a verilen erişim anahtarları, şifreli. Kimlik gizli değildir.
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "4d5e5cc32cfb464bb998d74553ed4d6d" }],
   "vars": {
     // Gizli değil; js/sync.js içindeki GOOGLE_CLIENT_ID ile AYNI olmalı (Drive'ın gizli klasörü istemciye bağlı).
-    "GOOGLE_CLIENT_ID": "",
+    "GOOGLE_CLIENT_ID": "680474357315-qjif7jto7eak1843vna1k165j4ojqr81.apps.googleusercontent.com",
     // "bugün" bu saat dilimine göre
     "TIME_ZONE": "Europe/Istanbul",
     // Google girişi GitHub Pages'teki bu sayfaya döner; sayfa kodu bu sunucunun /callback'ine iletir.

@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=39';
-import { checkKey, isValidDateKey } from './model.js?v=39';
+import { validateImport } from './backup.js?v=41';
+import { checkKey, isValidDateKey } from './model.js?v=41';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -75,6 +75,14 @@ function archive(value) {
   return { ...value, notes, kinds: valid.kinds };
 }
 
+// Yalnız okuyup gösterecek olan (Claude'un okuma araçları) için: satırlar tek tek denetlenmez. Yazılacak veri buradan geçmez.
+function readable(value) {
+  if (value?.app !== 'notita' || ![4,5].includes(value.schema) || !Array.isArray(value.deleted)
+      || !['groups', 'notes', 'routines', 'checks'].every(store => Array.isArray(value[store]))
+      || (value.kinds !== undefined && !Array.isArray(value.kinds))) throw invalid();
+  return { ...value, kinds: value.kinds ?? [] };
+}
+
 function metadata(value) {
   if (typeof value?.id !== 'string' || !value.id.trim()) throw invalid();
   return value;
@@ -131,9 +139,9 @@ export function driveStore(token, fetchImpl = fetch) {
     async remove(meta) {
       await request(`${api}/${encodeURIComponent(metadata(meta).id)}`, { method: 'DELETE' });
     },
-    async read(meta) {
+    async read(meta, { strict = true } = {}) {
       const response = await request(`${api}/${encodeURIComponent(metadata(meta).id)}?alt=media`);
-      const value = archive(await response.json());
+      const value = (strict ? archive : readable)(await response.json());
       meta.etag = response.headers.get('etag');
       return value;
     },

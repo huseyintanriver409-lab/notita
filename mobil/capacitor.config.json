@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.huseyintanriver409lab.notita",
+  "appName": "Notita",
+  "webDir": "www",
+  "loggingBehavior": "debug",
+  "android": { "backgroundColor": "#EDE3D0" },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "native", "initialViewportFitValueHint": "cover" },
+    "LocalNotifications": { "smallIcon": "ic_stat_notita", "iconColor": "#0C19FB" }
+  }
+}

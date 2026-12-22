@@ -1,9 +1,9 @@
-import * as db from './db.js?v=39';
-import { mergeArchives, archivesEqual } from './model.js?v=39';
-import { makeExport, downloadArchive } from './backup.js?v=39';
-import { driveStore } from './drive.js?v=39';
+import * as db from './db.js?v=41';
+import { mergeArchives, archivesEqual } from './model.js?v=41';
+import { makeExport, downloadArchive } from './backup.js?v=41';
+import { driveStore } from './drive.js?v=41';
 
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '680474357315-qjif7jto7eak1843vna1k165j4ojqr81.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
 const settingsKey = 'notita.sync';
 
@@ -62,14 +62,30 @@ const webAuth = {
     });
   },
   signOut() {
-    const previous = token;
     token = null;
     expiresAt = 0;
-    if (previous) oauth()?.revoke?.(previous, () => {});
+    // İzin Google'da iptal edilmez: aynı projedeki Claude bağlayıcısı, telefon uygulaması ve Spor Defteri de düşerdi.
   },
 };
 
-let provider = webAuth;
+// Android uygulaması: Google hesabını telefonun kendi izin ekranı seçer; anahtar yalnız bellekte durur.
+const nativeAuth = {
+  available: () => true,
+  async getToken({ interactive }) {
+    if (!interactive && token && Date.now() < expiresAt) return token;
+    const session = generation;
+    let result;
+    try { result = await globalThis.Capacitor.Plugins.Notita.authorize({ interactive, stale: token }); }
+    catch (error) { throw failure(error?.code === 'offline' ? 'offline' : 'auth'); }
+    if (session !== generation || !result?.token) throw failure('auth');
+    token = result.token;
+    expiresAt = Date.now() + 45 * 60000;
+    return token;
+  },
+  signOut() { token = null; expiresAt = 0; },
+};
+
+let provider = globalThis.Capacitor?.isNativePlatform?.() ? nativeAuth : webAuth;
 export function setAuthProvider(p) {
   generation++;
   token = null;

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { driveStore } from '../js/drive.js?v=39';
-import { createNote, mergeArchives } from '../js/model.js?v=39';
+import { driveStore } from '../js/drive.js?v=41';
+import { createNote, mergeArchives } from '../js/model.js?v=41';
 import { allowedEmail } from '../mcp/src/google.js';
 import { callTool, mcpFetch } from '../mcp/src/mcp.js';
 import { clock, tools } from '../mcp/src/tools.js';
@@ -265,4 +265,51 @@ test('ilerleme yazılır, okunur, temizlenir ve eser türüne göre doğrulanır
   const cleared = await change({ ilerleme: null });
   assert.equal(Object.hasOwn(cleared.kayit, 'ilerleme'), false);
   assert.equal(d.archive.notes.find(n => n.id === 'f1').progress, null);
+});
+
+test('araçlar var olan satırları yerinde değiştirmez', () => {
+  const freeze = value => { if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
+  const base = seed();
+  Object.assign(base.notes[0], { date: '2026-12-14', event: { start: '10:00', end: '11:00' }, remindBefore: 10,
+    repeat: { freq: 'week', interval: 1, days: [1], until: null, count: null, except: [] } });
+  base.checks.push({ routineId: 'r1', date: '2026-12-15', checkedAt: old });
+  const inputs = [['ozet', {}], ['ara', { metin: 'solaris' }], ['ara', { baslangic: '2026-12-01', bitis: '2026-12-31' }], ['getir', { id: 'n1' }],
+    ['ekle', { kayitlar: [{ baslik: 'Yeni', tur: 'Opera' }] }], ['guncelle', { id: 'f1', degisiklikler: { puan: 80, elestiri: 'iyi' } }],
+    ...['bu', 'sonrakiler', 'hepsi'].flatMap(kapsam => [
+      ['guncelle', { id: 'n1', olusum: '2026-12-21', kapsam, degisiklikler: { konum: 'Yer', baslangic: '09:00' } }], ['sil', { id: 'n1', olusum: '2026-12-21', kapsam }]]),
+    ['sil', { id: 'f2' }], ['grup_kaydet', { ad: 'Yeni takvim' }], ['grup_kaydet', { grup: 'g1', renk: 'Mor' }],
+    ['rutin_tikle', { rutin: 'r1', tarih: '2026-12-16' }], ['rutin_tikle', { rutin: 'r1', tarih: '2026-12-15', yapildi: false }]];
+  assert.deepEqual([...new Set(inputs.map(([name]) => name))].sort(), tools.map(tool => tool.name).sort());
+  for (const [name, input] of inputs) {
+    const draft = Object.fromEntries(Object.entries(freeze(structuredClone(base))).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]));
+    assert.ok(tools.find(tool => tool.name === name).run(draft, input, { time: { today: '2026-12-16', now: '2026-12-16T12:00' }, stamp: '2026-12-16T09:00:00.000Z', uid: () => 'yeni' }), name);
+  }
+});
+
+test('okuma satırları tek tek denetlemez, yazma bozuk dosyayı reddeder', async () => {
+  const d = drive();
+  d.archive.notes[0].remindDone = 'evet';
+  assert.equal((await d.call('ara', { metin: 'SOLARİS' })).toplam, 1);
+  await assert.rejects(d.call('ekle', { kayitlar: [{ baslik: 'Yeni' }] }), /biçimi geçersiz/);
+  assert.equal(d.writes, 0);
+  d.archive = { app: 'notita', schema: 5, notes: 'bozuk' };
+  await assert.rejects(d.call('ozet'), /biçimi geçersiz/);
+});
+
+test('aynı değerle güncelleme ve aynı tik Drive\'a yazmaz', async () => {
+  const d = drive();
+  await d.call('rutin_tikle', { rutin: 'r1' });
+  assert.equal(d.writes, 1);
+  assert.match((await d.call('rutin_tikle', { rutin: 'r1' })).kayit_durumu, /gerekmedi/);
+  assert.equal(d.writes, 1);
+});
+
+test('listede başlığı ve linki yineleyen metin gösterilmez, getir tamamını verir', async () => {
+  const d = drive();
+  const link = 'https://example.com/a';
+  const { eklenen: [row, other] } = await d.call('ekle', { kayitlar: [
+    { baslik: 'Paylaşılan', metin: `Paylaşılan\n${link}`, link }, { baslik: 'Paylaşılan', metin: `Paylaşılan\nnotum\n${link}`, link }] });
+  assert.equal(Object.hasOwn(row, 'metin'), false);
+  assert.match(other.metin, /notum/);
+  assert.equal((await d.call('getir', { id: row.id })).kayit.metin, `Paylaşılan\n${link}`);
 });

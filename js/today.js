@@ -1,7 +1,7 @@
-import { addDays, dayEvents, isMedia, progressUnit, recentNotes } from './model.js?v=39';
-import { kindLabel, statusLabels } from './kinds.js?v=39';
-import { dayDate, dot, element, groupColor, renderCards } from './ui.js?v=39';
-import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=39';
+import { addDays, dayEvents, isMedia, progressUnit, recentNotes } from './model.js?v=41';
+import { kindLabel, statusLabels } from './kinds.js?v=41';
+import { dayDate, dot, element, groupColor, renderCards } from './ui.js?v=41';
+import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=41';
 
 const byId = id => document.getElementById(id);
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
@@ -89,7 +89,7 @@ const cleared = { date: null, endDate: null, groupId: null, event: null, remindB
 
 async function save(ctx, note, date, fields, label) {
   try {
-    const { change } = await import('./change.js?v=39');
+    const { change } = await import('./change.js?v=41');
     const result = await change(ctx, note, date, fields, { label });
     if (result === false) ctx.showMessage('Kayıt değişti. Tekrar deneyin.');
   } catch { ctx.showMessage('Kayıt güncellenemedi.'); }
@@ -150,7 +150,7 @@ function eveningView(ctx, note, slot, day) {
   body.append(element('span', 'day-name', name(note)), element('small', '', kindLabel(note.kind) + ' · ' + workReason(note, day)),
     element('small', 'free-time'));
   button.append(cover, body);
-  import('./covers.js?v=39').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
+  import('./covers.js?v=41').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
   const actions = element('div', 'day-actions');
   if (slot) actions.append(action('Akşama koy', () => {
     const now = minute();

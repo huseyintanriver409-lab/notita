@@ -1,14 +1,15 @@
-const CACHE = 'notita-v47';
+const CACHE = 'notita-v49';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './js/now.js?v=39', './js/today.js?v=39', './js/drafts.js?v=39',
-  './js/dates.js?v=39', './js/recurrence.js?v=39', './js/quickdate.js?v=39', './js/ics.js?v=39',
-  './js/holidays.js?v=39', './js/calendar-data.js?v=39', './js/week.js?v=39', './js/agenda.js?v=39', './js/drag.js?v=39', './js/day-drag.js?v=39', './js/change.js?v=39',
-  './js/calendar-options.js?v=39', './js/ics-files.js?v=39', './js/event-fields.js?v=39',
-  './js/covers.js?v=39', './js/covers-dialog.js?v=39', './css/covers.css?v=39',
-  './', './index.html', './css/style.css?v=39',
-  './js/kinds.js?v=39', './js/kinds-dialog.js?v=39', './js/app.js?v=39', './js/db.js?v=39', './js/model.js?v=39', './js/ui.js?v=39', './js/icons.js?v=39', './js/calendar.js?v=39', './js/routines.js?v=39', './js/backup.js?v=39', './js/editor.js?v=39', './js/sync.js?v=39', './js/drive.js?v=39',
-  './css/calendar.css?v=39', './css/routines.css?v=39', './js/inbox.js?v=39', './css/inbox.css?v=39',
+  './js/now.js?v=41', './js/today.js?v=41', './js/drafts.js?v=41',
+  './js/dates.js?v=41', './js/recurrence.js?v=41', './js/quickdate.js?v=41', './js/ics.js?v=41',
+  './js/holidays.js?v=41', './js/calendar-data.js?v=41', './js/week.js?v=41', './js/agenda.js?v=41', './js/drag.js?v=41', './js/day-drag.js?v=41', './js/change.js?v=41',
+  './js/calendar-options.js?v=41', './js/ics-files.js?v=41', './js/event-fields.js?v=41',
+  './js/files.js?v=41',
+  './js/covers.js?v=41', './js/covers-dialog.js?v=41', './css/covers.css?v=41',
+  './', './index.html', './css/style.css?v=41',
+  './js/kinds.js?v=41', './js/kinds-dialog.js?v=41', './js/app.js?v=41', './js/db.js?v=41', './js/model.js?v=41', './js/ui.js?v=41', './js/icons.js?v=41', './js/calendar.js?v=41', './js/routines.js?v=41', './js/backup.js?v=41', './js/editor.js?v=41', './js/sync.js?v=41', './js/drive.js?v=41',
+  './css/calendar.css?v=41', './css/routines.css?v=41', './js/inbox.js?v=41', './css/inbox.css?v=41',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

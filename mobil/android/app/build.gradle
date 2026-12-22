@@ -1,0 +1,52 @@
+apply plugin: 'com.android.application'
+
+// Sürüm numarası web uygulamasıyla aynıdır (sw.js içindeki notita-vNN).
+def surum = (file('../../../sw.js').getText('UTF-8') =~ /'notita-v(\d+)'/)[0][1].toInteger()
+
+// İmza anahtarı depoda durmaz. Kaybolursa uygulama güncellenemez, silip yeniden kurmak gerekir.
+def signing = new Properties()
+def signingFile = file(System.getenv('NOTITA_IMZA') ?: 'C:/Android/anahtar/notita.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = "io.github.huseyintanriver409lab.notita"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "io.github.huseyintanriver409lab.notita"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode surum
+        versionName "1.${surum}"
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile file(signing.storeFile)
+                storePassword signing.password
+                keyAlias signing.alias
+                keyPassword signing.password
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$rootProject.ext.androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation 'com.google.android.gms:play-services-auth:22.0.0'
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

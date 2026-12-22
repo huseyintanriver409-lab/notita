@@ -1,9 +1,9 @@
 // MCP (Streamable HTTP, durumsuz): Claude JSON-RPC isteğini POST eder, cevap tek JSON döner.
-import { driveStore } from '../../js/drive.js?v=39';
-import { archivesEqual, mergeArchives } from '../../js/model.js?v=39';
+import { driveStore } from '../../js/drive.js?v=41';
+import { archivesEqual, mergeArchives } from '../../js/model.js?v=41';
 import { GoogleRevoked } from './google.js';
 import { clock, ToolError, tools } from './tools.js';
-import { setKinds } from '../../js/kinds.js?v=39';
+import { setKinds } from '../../js/kinds.js?v=41';
 
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'];
 const instructions = `Notita, kullanıcının kişisel not, takvim ve kütüphane (film, dizi, anime, kitap) uygulaması. Bu araçlar kullanıcının Google Drive'ındaki verisini okur ve değiştirir.
@@ -17,10 +17,23 @@ const instructions = `Notita, kullanıcının kişisel not, takvim ve kütüphan
 - Değişiklikler Notita'ya bir sonraki eşitlemede (uygulama açılınca) gelir.
 - Kullanıcıyla Türkçe konuş.`;
 
-async function readAll(store) {
+const stores = ['groups', 'notes', 'routines', 'checks', 'kinds', 'deleted'];
+// Araçlar satırları yerinde değiştirmez, yenisiyle değiştirir (test denetler): listeleri kopyalamak yeter.
+const draftOf = archive => ({ ...archive, ...Object.fromEntries(stores.map(store => [store, [...(archive[store] ?? [])]])) });
+// Dokunulmayan satır aynı nesnedir; içerik yalnız kalan satırlarda karşılaştırılır.
+function unchanged(before, after) {
+  const only = (from, other) => Object.fromEntries(stores.map(store => {
+    const known = new Set(other[store] ?? []);
+    return [store, (from[store] ?? []).filter(row => !known.has(row))];
+  }));
+  return archivesEqual(only(before, after), only(after, before));
+}
+
+async function readAll(store, strict) {
   const meta = await store.find();
   if (!meta) throw new ToolError("Drive'da Notita verisi yok. Notita'yı aç: ••• → Google Drive ile eşitle (bağlayıcıyla aynı Google hesabı), sonra yeniden dene.");
-  let archive = await store.read(meta);
+  // Birleştirme sıkı denetimden geçmiş satır ister.
+  let archive = await store.read(meta, { strict: strict || Boolean(meta.extras) });
   // İki cihazın aynı anda oluşturduğu ikinci dosya burada yalnız okunur; temizliği uygulama yapar.
   for (const extra of meta.extras ?? []) archive = { ...archive, ...mergeArchives(archive, await store.read(extra)) };
   return { meta, archive: { ...archive, kinds: archive.kinds ?? [] } };
@@ -33,13 +46,13 @@ export async function callTool(name, input, context) {
   if (!tool) throw new ToolError(`Bilinmeyen araç: ${name}`);
   const store = context.store ?? driveStore(await context.token());
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { meta, archive } = await readAll(store);
-    const draft = structuredClone(archive);
+    const { meta, archive } = await readAll(store, Boolean(tool.write));
+    const draft = draftOf(archive);
     const now = new Date();
     setKinds(draft.kinds); // not alanı grupları eser sayılmaz
     const result = tool.run(draft, input ?? {}, { time: clock(context.zone, now), stamp: now.toISOString(), uid: () => crypto.randomUUID() });
     if (!tool.write) return result;
-    if (archivesEqual(archive, draft)) return { ...result, kayit_durumu: 'Değişiklik gerekmedi.' };
+    if (unchanged(archive, draft)) return { ...result, kayit_durumu: 'Değişiklik gerekmedi.' };
     // Okuma ile yazma arasında telefon yazdıysa üstüne yazma: güncel dosyada baştan uygula.
     if (!sameVersion(meta, await store.find())) continue;
     try {

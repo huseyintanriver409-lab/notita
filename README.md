@@ -26,6 +26,7 @@ Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 - `manifest.webmanifest`: PWA tanımı
 - `sw.js`: çevrimdışı önbellek
 - `icons/`: uygulama simgeleri
+- `mobil/`: Android uygulaması (Capacitor); `js/native.js`, `js/alerts.js` yalnız orada çalışır
 
 ## Veri
 

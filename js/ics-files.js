@@ -1,17 +1,13 @@
-import * as db from './db.js?v=39';
-import { isValidDateKey, todayKey } from './model.js?v=39';
-import { fromIcs, toIcs } from './ics.js?v=39';
+import * as db from './db.js?v=41';
+import { isValidDateKey, todayKey } from './model.js?v=41';
+import { saveFile } from './files.js?v=41';
+import { fromIcs, toIcs } from './ics.js?v=41';
 
-export function exportIcs(ctx) {
+export async function exportIcs(ctx) {
   const notes = ctx.notes().filter(note => isValidDateKey(note.date));
   if (!notes.length) return 'Tarihli kayıt yok.';
-  const href = URL.createObjectURL(new Blob([toIcs(notes, [...ctx.groups().values()])], { type: 'text/calendar' }));
-  const link = document.createElement('a');
-  link.href = href;
-  link.download = `notita-${todayKey()}.ics`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(href), 15_000);
-  return `${notes.length} kayıt dışa aktarıldı.`;
+  const saved = await saveFile(`notita-${todayKey()}.ics`, toIcs(notes, [...ctx.groups().values()]), 'text/calendar');
+  return `${notes.length} kayıt dışa aktarıldı. ${saved}`.trim();
 }
 
 export async function importIcs(ctx, file) {
