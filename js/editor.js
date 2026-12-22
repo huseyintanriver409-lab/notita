@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=41';
-import { builtins, libraryKinds, noteKinds } from './kinds.js?v=41';
-import { kindManagerButton } from './ui.js?v=41';
-import * as db from './db.js?v=41';
-import { icon } from './icons.js?v=41';
-import * as schedule from './event-fields.js?v=41';
-import { change } from './change.js?v=41';
-import { addDays } from './dates.js?v=41';
-import { nextOccurrence } from './recurrence.js?v=41';
-import { daysBetween } from './calendar-data.js?v=41';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=42';
+import { builtins, libraryKinds, noteKinds } from './kinds.js?v=42';
+import { kindManagerButton } from './ui.js?v=42';
+import * as db from './db.js?v=42';
+import { icon } from './icons.js?v=42';
+import * as schedule from './event-fields.js?v=42';
+import { change } from './change.js?v=42';
+import { addDays } from './dates.js?v=42';
+import { nextOccurrence } from './recurrence.js?v=42';
+import { daysBetween } from './calendar-data.js?v=42';
 import {
-  detectNote, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=41';
+  detectNote, isTask, isTaskDone, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=42';
 import {
   dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=41';
+} from './ui.js?v=42';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -56,9 +56,16 @@ function renderGroupOptions() {
   const isDated = dated();
   groupPickerNode().hidden = !isDated;
   byId('kind-row').hidden = isDated;
+  updateTask();
 }
 
 const groupPickerNode = () => byId('group-picker');
+
+// Görev yalnız tarihli ve eser olmayan kayıtta. Güncelleme anında eski HTML'de kutu olmayabilir.
+function updateTask() {
+  const field = byId('task-field');
+  if (field) field.hidden = !dated() || isMedia(session.kind);
+}
 
 // Düzenleyiciden yeni takvim: pencere kapanınca yeni takvim bu kayda seçilir.
 function newGroup(picker) {
@@ -102,6 +109,7 @@ function setScore(value) {
 
 function drawEditor() {
   selectChip(kinds, session.kind);
+  updateTask();
   const media = isMedia(session.kind);
   byId('media').hidden = !media;
   const progress = byId('progress');
@@ -174,6 +182,7 @@ function snapshot() {
   const { kind, status, score, groupId } = session;
   const form = { kind, status, score, groupId };
   for (const id of inputs) if (byId(id)) form[id] = byId(id).value;
+  if (byId('note-task')) form.task = byId('note-task').checked ? '1' : '';
   form.color = document.querySelector('#event-colors :checked')?.value || '';
   form.days = [...document.querySelectorAll('#repeat-days [aria-pressed="true"]')].map(b => b.dataset.day).join(',');
   return form;
@@ -216,6 +225,7 @@ function restoreDraft() {
     if (id === 'repeat-kind') schedule.refresh();
     byId(id).value = form[id];
   }
+  if (byId('note-task')) byId('note-task').checked = form.task === '1';
   for (const radio of document.querySelectorAll('#event-colors input')) radio.checked = radio.value === form.color;
   for (const button of document.querySelectorAll('#repeat-days button')) {
     button.setAttribute('aria-pressed', String(form.days.split(',').includes(button.dataset.day)));
@@ -244,6 +254,7 @@ export function open(note, occurrence) {
   if (byId('progress')) byId('progress').value = note.progress ?? '';
   byId('title').value = note.title;
   drawCover();
+  if (byId('note-task')) byId('note-task').checked = isTask(note);
   byId('text').value = note.text;
   byId('url').value = note.url ?? '';
   byId('note-date').value = shown.date ?? '';
@@ -340,8 +351,14 @@ function readForm() {
   }
   const remindAt = noReminder ? null : fields.remindBefore != null ? original.remindBefore != null ? original.remindAt : null
     : reminderDate.value ? reminderDate.value + (reminderTime.value ? 'T' + reminderTime.value : '') : null;
+  // Kutuya dokunulmadıysa var olan tikler aynen kalır.
+  const wanted = Boolean(noteDate.value) && !isMedia(draft.kind) && (byId('note-task')?.checked ?? isTask(original));
+  // Tikli tek görevin günü değişirse tiki de onunla gider.
+  const moves = !original.repeat && isTaskDone(original, original.date);
+  const task = wanted !== isTask(original) ? (wanted ? [] : null) : wanted && moves ? [noteDate.value] : original.task ?? null;
   const note = {
     ...original,
+    task,
     remindAt,
     remindDone: original.remindAt === remindAt && original.remindDone,
     kind: draft.kind,
@@ -370,6 +387,8 @@ function readForm() {
 async function saveSeries(draft, note, ruleChanged) {
   const { id, createdAt, updatedAt, icsUid, ...changes } = note;
   if (!ruleChanged) delete changes.repeat;
+  // Değişmeyen görev alanını bölme kendi taşır.
+  if (JSON.stringify(changes.task) === JSON.stringify(draft.original.task ?? null)) delete changes.task;
   const before = { ...draft.original, ...draft.shown };
   if (Object.keys(changes).every(name => JSON.stringify(changes[name] ?? null) === JSON.stringify(before[name] ?? null))) return true;
   const result = await change(ctx, draft.original, draft.shown.date, changes, { title: 'Hangileri değişsin?', label: 'Kaydedildi.', single: !ruleChanged, undo: false });
@@ -419,6 +438,7 @@ async function duplicate() {
   const now = new Date().toISOString();
   const copy = { ...form.note, id: crypto.randomUUID(), createdAt: now, updatedAt: now, icsUid: null, remindDone: false };
   if (copy.remindBefore != null) copy.remindAt = null;
+  copy.task = isTask(copy) ? [] : null;
   try {
     await db.addIfMissing(copy);
     ctx.scheduleSync();
@@ -500,7 +520,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=41');
+      const dialog = await import('./covers-dialog.js?v=42');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

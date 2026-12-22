@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=41';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=41';
+import { icon } from './icons.js?v=42';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=42';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=41';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=42';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -77,6 +77,37 @@ export function selectChip(container, selected) {
     const active = chip.dataset.kind === selected;
     chip.setAttribute('aria-pressed', String(active));
   }
+}
+
+// Eserde görev tiki gösterilmez.
+export const showsTask = note => isTask(note) && !isMedia(note.kind);
+
+// Görev tiki: kart düğmesinin kardeşidir. date: oluşumun başlangıç günü. interactive=false yalnız görünüm.
+export function taskTick(note, date, color, interactive = true) {
+  const done = isTaskDone(note, date);
+  const tick = element(interactive ? 'button' : 'span', done ? 'task-tick done' : 'task-tick');
+  const mark = element('span', 'routine-mark');
+  mark.append(cloneIcon('check'));
+  tick.append(mark);
+  groupColor(tick, color);
+  if (!interactive) {
+    tick.setAttribute('aria-hidden', 'true');
+    return tick;
+  }
+  tick.type = 'button';
+  tick.dataset.taskId = note.id;
+  tick.dataset.date = date;
+  tick.setAttribute('aria-pressed', String(done));
+  tick.setAttribute('aria-label', `${note.title || 'Başlıksız'} görevi: tamamlandı`);
+  return tick;
+}
+
+// Karta ya da satıra tiki ekler; tamamlanan üstü çizili olur.
+export function addTick(row, target, note, date, color) {
+  if (!showsTask(note)) return;
+  row.classList.add('has-task');
+  target.classList.toggle('task-done', isTaskDone(note, date));
+  row.prepend(taskTick(note, date, color));
 }
 
 export function groupColor(node, color) {
@@ -166,7 +197,7 @@ function posterCard(note) {
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=41').then(({ observeCover }) => {
+  import('./covers.js?v=42').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});
@@ -217,6 +248,7 @@ function noteCard(note, today, group, layout = 'archive') {
   if (compact) button.classList.add('card-compact');
   button.append(info);
   row.append(button);
+  if (layout === 'calendar') addTick(row, button, note, note.occurrence || note.date, note.color || group?.color);
   if (isMedia(note.kind)) row.append(statusButton(note));
   return row;
 }

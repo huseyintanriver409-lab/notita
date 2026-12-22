@@ -1,7 +1,7 @@
-import { addDays } from './model.js?v=41';
-import { weekOffset } from './calendar-data.js?v=41';
-import { repeatText } from './recurrence.js?v=41';
-import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=41';
+import { addDays, isTaskDone } from './model.js?v=42';
+import { weekOffset } from './calendar-data.js?v=42';
+import { repeatText } from './recurrence.js?v=42';
+import { addTick, cloneIcon, dayDate, element, groupColor, showsTask } from './ui.js?v=42';
 
 const CHUNK = 45;
 const LIMIT = 731;                      // en çok iki yıl ileri aranır
@@ -28,8 +28,9 @@ function eventRow(item, time, key, past) {
   body.append(title);
   if (note.location) body.append(element('span', 'agenda-place', note.location));
   button.append(element('span', 'agenda-time', time), body);
-  button.setAttribute('aria-label', [longDay.format(dayDate(key)), time, note.title || 'Başlıksız', item.reminder && 'hatırlatıcı', repeatText(note).toLocaleLowerCase('tr'), note.location].filter(Boolean).join(', '));
+  button.setAttribute('aria-label', [longDay.format(dayDate(key)), time, note.title || 'Başlıksız', !item.reminder && showsTask(note) && (isTaskDone(note, item.date) ? 'görev, tamamlandı' : 'görev'), item.reminder && 'hatırlatıcı', repeatText(note).toLocaleLowerCase('tr'), note.location].filter(Boolean).join(', '));
   row.append(button);
+  if (!item.reminder) addTick(row, button, note, item.date, item.color);
   return row;
 }
 
@@ -168,10 +169,15 @@ export function renderYear(host, year, today, range) {
 // Yeniden çizimde odak aynı kayıtta ya da ayda kalır.
 function focusIn(host) {
   const active = host.contains(document.activeElement) ? document.activeElement : null;
-  const { id, occurrence, month } = active?.dataset ?? {};
+  const { id, occurrence, month, taskId, date } = active?.dataset ?? {};
   const again = active?.matches('.agenda-earlier');
   return () => {
     if (!active) return true;
+    if (taskId) {
+      const tick = [...host.querySelectorAll('.task-tick')].find(node => node.dataset.taskId === taskId && node.dataset.date === date);
+      tick?.focus({ preventScroll: true });
+      return Boolean(tick);
+    }
     const same = [...host.querySelectorAll(month ? '[data-month]' : '[data-id]')].filter(node => (month ? node.dataset.month === month : node.dataset.id === id));
     const target = again ? host.querySelector('.agenda-earlier') : same.find(node => node.dataset.occurrence === occurrence) ?? same[0];
     target?.focus({ preventScroll: true });

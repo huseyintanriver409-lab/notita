@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRange, layoutBars, monday, spanFields, weekNumber, weekOffset, weekRows } from '../js/calendar-data.js?v=41';
-import { createNote } from '../js/model.js?v=41';
+import { buildRange, layoutBars, monday, spanFields, weekNumber, weekOffset, weekRows } from '../js/calendar-data.js?v=42';
+import { createNote } from '../js/model.js?v=42';
 
 const row = (id, more) => ({ ...createNote(id, 'all', id), createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:00:00.000Z', ...more });
 const build = (notes, from, to, options = {}) => buildRange({ notes, groups: new Map([['g', { id: 'g', name: 'İş', color: '#1F4FE0' }]]), routines: [], checks: [] }, from, to, { hidden: [], holidays: false, ...options });
@@ -62,4 +62,9 @@ test('ayda çok günlü kayıt hafta boyunca aynı satırda kalır, sığmayan s
   assert.deepEqual([names('2026-12-16'), rows.get('2026-12-16').more], [['gezi', 'izin'], 2]);
   assert.deepEqual(names('2026-12-17'), ['gezi', 'e']);
   assert.deepEqual(rows.get('2026-12-20'), { rows: [], more: 0 });
+});
+
+test('gün notu ve görev aynı yoldan tüm gün şeridine düşer, görev alanı korunur', () => {
+  const range = build([row('yemek', { date: '2026-12-14' }), row('odev', { date: '2026-12-14', task: ['2026-12-14'] })], '2026-12-14', '2026-12-14');
+  assert.deepEqual(range.bars.map(bar => [bar.note.id, bar.note.task]), [['yemek', null], ['odev', ['2026-12-14']]]);
 });

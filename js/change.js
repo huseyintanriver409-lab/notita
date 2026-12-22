@@ -1,7 +1,7 @@
-import * as db from './db.js?v=41';
-import { nextUpdatedAt } from './model.js?v=41';
-import { splitOccurrence } from './recurrence.js?v=41';
-import { element } from './ui.js?v=41';
+import * as db from './db.js?v=42';
+import { isTask, isTaskDone, nextUpdatedAt } from './model.js?v=42';
+import { splitOccurrence, tickFields } from './recurrence.js?v=42';
+import { element } from './ui.js?v=42';
 
 let dialog;
 
@@ -34,6 +34,7 @@ export function askScope(title, { single = true } = {}) {
 export async function copy(ctx, note, changes) {
   const now = new Date().toISOString();
   const row = { ...note, ...changes, id: crypto.randomUUID(), repeat: null, icsUid: null, remindAt: null, remindDone: false, createdAt: now, updatedAt: now };
+  row.task = isTask(row) ? [] : null; // kopyalanan görev açık başlar
   await db.addIfMissing(row);
   ctx.scheduleSync();
   await ctx.refreshNote(row.id);
@@ -59,4 +60,21 @@ export async function change(ctx, note, date, changes, { title = 'Tekrarlanan et
   if (undo) ctx.offerUndo({ change: { before: note, created: result.create?.id ?? null, written: result.update?.updatedAt ?? null }, label });
   ctx.announce(label);
   return result;
+}
+
+// Görevin bir gününü tikler ya da tiki kaldırır; kapsam sorulmaz. false: kayıt bu arada değişti.
+export async function toggleTask(ctx, note, date) {
+  const done = !isTaskDone(note, date);
+  const written = nextUpdatedAt(note.updatedAt);
+  const update = { ...note, ...tickFields(note, date, done), updatedAt: written };
+  if (!await db.applyChange(note, { update, create: null, remove: null })) {
+    await ctx.refreshNote(note.id);
+    return false;
+  }
+  ctx.scheduleSync();
+  await ctx.refreshNote(note.id);
+  const label = done ? 'Tamamlandı' : 'Tik kaldırıldı';
+  ctx.offerUndo({ change: { before: note, created: null, written }, label });
+  ctx.announce(label);
+  return true;
 }

@@ -1,13 +1,13 @@
-import { addDays, isValidDateKey, todayKey } from './model.js?v=41';
-import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=41';
-import { attachDayDrag } from './day-drag.js?v=41';
-import { attachDrag } from './drag.js?v=41';
-import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=41';
+import { addDays, isTaskDone, isValidDateKey, normalizeEvent, todayKey } from './model.js?v=42';
+import { buildRange, clock, daysBetween, minutes, prefs, savePrefs, spanFields, views, weekday, weekFirst, weekNumber, weekOffset, weekRows } from './calendar-data.js?v=42';
+import { attachDayDrag } from './day-drag.js?v=42';
+import { attachDrag } from './drag.js?v=42';
+import { renderAgenda, renderYear, stopAgenda } from './agenda.js?v=42';
 import {
   attachWeek, HOUR, keyChange, layoutColumns, pauseNow, renderWeek, restoreWeek, scrollerOf, scrollToNow, segmentOf, showDraft, timeBlock, toggleAllDay,
-} from './week.js?v=41';
-import { change, copy } from './change.js?v=41';
-import { compactRow, dayDate, element, groupColor, renderCards, setupIcons } from './ui.js?v=41';
+} from './week.js?v=42';
+import { change, copy } from './change.js?v=42';
+import { addTick, compactRow, dayDate, element, groupColor, renderCards, setupIcons, showsTask, taskTick } from './ui.js?v=42';
 
 export { layoutColumns };
 
@@ -45,6 +45,11 @@ const markup = `
       <button id="calendar-add" class="icon-button" data-icon="plus" aria-label="Bu güne not ekle"></button>
     </header>
     <ul id="calendar-items" class="compact-list"></ul>
+    <div class="day-allday" role="group" aria-label="Tüm gün">
+      <span class="eyebrow" aria-hidden="true">Tüm gün</span>
+      <ul id="calendar-allday" class="notes"></ul>
+      <button id="calendar-add-note" type="button" data-icon="plus">Gün notu ya da görev ekle</button>
+    </div>
     <div id="calendar-timeline" class="timeline">
       <div class="timeline-hours" role="group" aria-label="Saate etkinlik ekle"></div>
       <div class="tg-col"><ul class="timeline-events" aria-label="Günün saatleri"></ul></div>
@@ -189,6 +194,10 @@ function cellNames(key, column, { rows, more }) {
       row.style.setProperty('--span', bar.span);
       if (!bar.after && !item.fixed) row.append(element('i', 'day-grip'));
     }
+    if (showsTask(item.note)) {
+      row.classList.toggle('task-done', isTaskDone(item.note, item.date));
+      label.prepend(taskTick(item.note, item.date, item.color, false));
+    }
     named.set(row, item);
     return row;
   });
@@ -205,7 +214,10 @@ function drawCell({ key, inMonth }, range, column, rows) {
   if (key === ctx.day()) button.setAttribute('aria-current', 'date');
   button.setAttribute('aria-pressed', String(key === selectedDay));
   const kinds = ['events', 'reminders', 'notes', 'checks'].filter(kind => entry[kind].length);
-  button.setAttribute('aria-label', [fullDate.format(dayDate(key)), ...entry.holidays.map(day => day.name), ...kinds.map(kind => contentLabels[kind])].join(', '));
+  const tasks = [...entry.events, ...range.bars.filter(item => item.date <= key && (item.endDate ?? item.date) >= key)]
+    .filter(item => !item.reminder && showsTask(item.note));
+  const task = tasks.length && (tasks.every(item => isTaskDone(item.note, item.date)) ? 'görev tamamlandı' : 'görev');
+  button.setAttribute('aria-label', [fullDate.format(dayDate(key)), ...entry.holidays.map(day => day.name), ...kinds.map(kind => contentLabels[kind]), task].filter(Boolean).join(', '));
   const content = element('span', rows ? 'cell-names' : 'cell-dots');
   content.append(...(rows ? cellNames(key, column, rows) : cellMarks(entry, ctx.groups())));
   button.append(element('span', 'cell-number', String(Number(key.slice(-2)))), content);
@@ -258,6 +270,7 @@ function renderDay(range) {
     if (item.end - item.start < 1440) continue;
     const row = compactRow('calendar', item.note.title || 'Başlıksız', item.note);
     if (item.note.repeat) row.querySelector('.card').dataset.occurrence = item.date;
+    addTick(row, row.querySelector('.card'), item.note, item.date, item.color);
     rows.push(row);
   }
   for (const note of items.reminders) if (note.remindAt.length === 10) rows.push(compactRow('bell', note.title || 'Başlıksız', note));
@@ -265,8 +278,15 @@ function renderDay(range) {
   byId('calendar-items').replaceChildren(...rows);
   renderTimeline(selectedDay, items.segments);
   const startOf = note => range.bars.find(item => item.note === note && item.date <= selectedDay && (item.endDate ?? item.date) >= selectedDay)?.date;
-  renderCards(byId('calendar-notes'), items.notes.map(note => (note.repeat ? { ...note, occurrence: startOf(note) } : note)),
-    ctx.groups(), new Date().toDateString(), 'calendar');
+  // Güne tarihli saatsizler (gün notu, görev) çizelgenin üstünde; o gün yazılan tarihsizler altta.
+  const dated = [], undated = [];
+  for (const note of items.notes) {
+    (isValidDateKey(note.date) && !normalizeEvent(note.event, note.endDate) ? dated : undated)
+      .push(note.repeat ? { ...note, occurrence: startOf(note) } : note);
+  }
+  for (const [id, list] of [['calendar-allday', dated], ['calendar-notes', undated]]) {
+    renderCards(byId(id), list, ctx.groups(), new Date().toDateString(), 'calendar');
+  }
 }
 
 function visibleDays() {
@@ -339,25 +359,36 @@ export function invalidate() {
 }
 
 export function dayChanged(previous, key) {
-  if (previous && selectedDay === previous) selectedDay = key;
+  if (!previous || selectedDay !== previous) return;
+  selectedDay = key;
+  const { state } = history;
+  if (state?.notitaPlace?.day === previous) history.replaceState({ ...state, notitaPlace: { ...state.notitaPlace, day: key } }, '');
 }
 
 export const currentDay = () => selectedDay ?? ctx.day();
 export const draft = (day, range) => { if (isHours()) showDraft(day, range); };
 
-function selectDay(key) {
+const place = () => ({ view: prefs.view, day: selectedDay });
+
+// from: geri tuşunun döneceği yer; null ise geçmişe yazılmaz (geri dönülüyordur).
+function selectDay(key, from = place()) {
   if (!isValidDateKey(key)) return;
   selectedDay = key;
+  if (from?.day) ctx.step('notitaPlace', from, place(), from.view !== prefs.view);
   if (ctx.captureDay() && ctx.captureDay() !== key) ctx.toggleCapture(false);
   draw();
 }
 
-export function setView(view, day = selectedDay) {
+export function showPlace({ view, day }) {
+  if (view !== prefs.view || day !== selectedDay) setView(view, day, null);
+}
+
+function setView(view, day = selectedDay, from = place()) {
   if (isHours(view) && !isHours()) settled = false;
   const changed = view !== prefs.view;
   savePrefs({ view });
   if (changed) feed.scrollTop = 0;
-  selectDay(day);
+  selectDay(day, from);
 }
 
 function move(offset) {
@@ -365,9 +396,10 @@ function move(offset) {
   const { view } = prefs;
   const today = ctx.day();
   if (isHours()) {
+    const from = place();
     selectedDay = addDays(selectedDay, offset * spans[view]) ?? selectedDay;
     // Haftada bugün varsa seçili gün odur; Gün ve 3 Gün kaldığı günden ilerler.
-    selectDay(view === 'week' && visibleDays().includes(today) ? today : selectedDay);
+    selectDay(view === 'week' && visibleDays().includes(today) ? today : selectedDay, from);
     return;
   }
   const [year, month] = selectedDay.split('-').map(Number);
@@ -475,7 +507,7 @@ function setPrefs(changes) {
   invalidate();
 }
 
-const openOptions = (withKeys = false) => import('./calendar-options.js?v=41')
+const openOptions = (withKeys = false) => import('./calendar-options.js?v=42')
   .then(mod => mod.open(ctx, setPrefs, withKeys)).catch(() => ctx.showMessage('Seçenekler açılamadı.'));
 
 function shortcut(event) {
@@ -547,11 +579,13 @@ export function init(context) {
     if (button) setView(button.dataset.view);
   });
   byId('calendar-add').addEventListener('click', () => ctx.toggleCapture(true, selectedDay));
+  byId('calendar-add-note').addEventListener('click', () => ctx.toggleCapture(true, selectedDay, null, true));
   timeline.addEventListener('click', event => {
     const slot = event.target.closest('.timeline-slot');
     if (slot) create(selectedDay, event.detail ? tappedMinute(timeline.querySelector('.tg-col'), event) : minutes(slot.dataset.time));
   });
   week.addEventListener('click', event => {
+    if (event.target.closest('.task-tick')) return;
     const day = event.target.closest('[data-open-day]');
     const cell = event.target.closest('[data-new-day]');
     const column = event.target.closest('.tg-col');

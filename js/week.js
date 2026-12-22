@@ -1,7 +1,7 @@
-import { addDays } from './model.js?v=41';
-import { repeatText } from './recurrence.js?v=41';
-import { clock, layoutBars, minutes, spanFields, weekday, weekNumber } from './calendar-data.js?v=41';
-import { cloneIcon, dayDate, element, groupColor } from './ui.js?v=41';
+import { addDays, isTaskDone } from './model.js?v=42';
+import { repeatText } from './recurrence.js?v=42';
+import { clock, layoutBars, minutes, spanFields, weekday, weekNumber } from './calendar-data.js?v=42';
+import { addTick, cloneIcon, dayDate, element, groupColor, showsTask, taskTick } from './ui.js?v=42';
 
 export const HOUR = 56;                 // bir saatin piksel yüksekliği
 const LANES = 3;                        // kapalıyken görünen tüm gün satırı
@@ -44,8 +44,8 @@ export function layoutColumns(items) {
   return placed;
 }
 
-function describe(note, range, reminder) {
-  return [range, note.title || 'Başlıksız', reminder && 'hatırlatıcı', repeatText(note).toLocaleLowerCase('tr'), note.location]
+function describe(note, range, reminder, date) {
+  return [range, note.title || 'Başlıksız', !reminder && showsTask(note) && (isTaskDone(note, date) ? 'görev, tamamlandı' : 'görev'), reminder && 'hatırlatıcı', repeatText(note).toLocaleLowerCase('tr'), note.location]
     .filter(Boolean).join(', ');
 }
 
@@ -66,7 +66,7 @@ export function timeBlock(block, first) {
   const { note } = item;
   const range = block.kind === 'event' ? `${note.event.start}–${note.event.end}` : note.remindAt.slice(11);
   button.append(element('span', 'timeline-title', note.title || 'Başlıksız'), element('span', 'timeline-time', range));
-  button.setAttribute('aria-label', describe(note, range, block.kind === 'reminder'));
+  button.setAttribute('aria-label', describe(note, range, block.kind === 'reminder', item.date));
   row.style.top = `${(block.start - first * 60) / 60 * HOUR}px`;
   row.style.height = `${Math.max(block.end - block.start, 24) / 60 * HOUR}px`;
   row.style.left = `${block.column / block.columns * 100}%`;
@@ -77,6 +77,7 @@ export function timeBlock(block, first) {
   if (block.kind === 'event' && block.last) button.append(element('i', 'timeline-grip'));
   shown.set(button, block);
   row.append(button);
+  if (!item.reminder) addTick(row, button, note, item.date, item.color);
   return row;
 }
 
@@ -99,7 +100,7 @@ function barButton({ item, row, column, span, before, after }) {
   const range = item.start === undefined ? '' : `${note.event.start}–${note.event.end}`;
   const last = item.endDate && longDay.format(dayDate(item.endDate));
   button.append(element('span', '', (item.start === undefined ? '' : note.event.start + ' ') + (note.title || 'Başlıksız')));
-  button.setAttribute('aria-label', describe(note, [longDay.format(dayDate(item.date)), last && last + ' gününe kadar', range || 'tüm gün'].filter(Boolean).join(', '), item.reminder));
+  button.setAttribute('aria-label', describe(note, [longDay.format(dayDate(item.date)), last && last + ' gününe kadar', range || 'tüm gün'].filter(Boolean).join(', '), item.reminder, item.date));
   button.classList.toggle('before', before);
   button.classList.toggle('after', after);
   button.style.gridArea = `${row + 1} / ${column + 1} / auto / span ${span}`;
@@ -132,7 +133,17 @@ function allDay(range) {
       label.title = name + (half ? ' (öğleden sonra)' : '');
       label.style.gridArea = `${bar.row + 1} / ${bar.column + 1}`;
       area.append(label);
-    } else area.append(barButton(bar));
+    } else {
+      const button = barButton(bar);
+      area.append(button);
+      if (!bar.item.reminder && showsTask(bar.item.note)) {
+        const tick = taskTick(bar.item.note, bar.item.date, bar.item.color);
+        tick.style.gridArea = button.style.gridArea;
+        button.classList.add('with-task');
+        button.classList.toggle('task-done', isTaskDone(bar.item.note, bar.item.date));
+        area.append(tick);
+      }
+    }
   }
   let rows = limit;
   if (folded || (expanded && total > LANES + 1)) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, upcoming, weekDays, workEvent, workReason } from '../js/now.js?v=41';
+import { dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, upcoming, weekDays, workEvent, workReason } from '../js/now.js?v=42';
 
 const day = '2026-12-13';
 const note = (title, date = day, extra = {}) => ({ title, id: title, date, kind: 'not', ...extra });
@@ -94,4 +94,15 @@ test('çakışan etkinlikte süren iş atlanmaz; tekrarlı eser Nasıldı? sorul
   const weekly = work('anime', { date: day, event: { start: '10:00', end: '11:00' }, repeat: { freq: 'week', interval: 1, days: [0] } });
   assert.equal(pastPlans([weekly], day, 720), null);
   assert.equal(pastPlans([{ ...weekly, repeat: null }], day, 720).note.id, 'anime');
+});
+
+test('tiklenen görev sıradaki iş, dolu akşam ya da yaklaşan sayılmaz', () => {
+  const a = timed('Ders', '18:00', '19:00', day, { task: [day] });
+  const rows = plan([a], day, 720);
+  assert.equal(rows[0].done, true);
+  assert.equal(dayLine(rows, 720), 'Bugünlük saatli işin bitti.');
+  assert.deepEqual(freeEvening(rows, 720), { start: 1020, end: 1410 });
+  assert.deepEqual(weekDays([note('Yarın', '2026-12-14', { task: ['2026-12-14'] })], day), []);
+  assert.deepEqual(upcoming([note('Sınav', '2026-12-23', { task: ['2026-12-23'] })], day), []);
+  assert.equal(plan([note('Açık', day, { task: [] })], day, 720)[0].done, undefined);
 });

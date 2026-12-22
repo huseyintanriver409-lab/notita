@@ -1,4 +1,4 @@
-import { addDays, dayEvents, isMedia, normalizeEvent, upcomingOccurrences } from './model.js?v=41';
+import { addDays, dayEvents, isMedia, isTaskDone, normalizeEvent, upcomingOccurrences } from './model.js?v=42';
 
 // Gün içindeki hesaplar yerel gece yarısından itibaren dakika cinsinden.
 export const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
@@ -9,6 +9,9 @@ const shortTitle = note => title(note).replace(/^\p{Lu}{2,5}\s?\d{3,5}\s*[-–:]
 const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
 
 export const planState = (start, end, now) => end <= now ? 'past' : start <= now ? 'now' : 'next';
+
+// Tiklenen görev: planda görünür ama sıradaki iş sayılmaz.
+const done = note => isTaskDone(note, note.occurrence || note.date) && { done: true };
 
 export function plan(notes, day, now) {
   const candidates = notes.filter(n => n.repeat || (n.date && n.date <= day && (n.endDate || n.date) >= day));
@@ -21,10 +24,10 @@ export function plan(notes, day, now) {
       const span = days(source.date, source.endDate);
       end = (span - days(note.occurrence, day)) * 1440 + minutes(source.event.end);
     }
-    return { note, start, end, state: planState(start, end, now) };
+    return { note, start, end, state: planState(start, end, now), ...done(note) };
   });
   const rest = upcomingOccurrences(candidates.filter(n => !normalizeEvent(n.event, n.endDate)), day, 1);
-  return timed.concat(rest.map(({ note, date }) => ({ note: { ...note, occurrence: date } })));
+  return timed.concat(rest.map(({ note, date }) => ({ note: { ...note, occurrence: date }, ...done({ ...note, occurrence: date }) })));
 }
 
 function duration(value) {
@@ -34,8 +37,9 @@ function duration(value) {
 
 export function dayLine(rows, now, tomorrow) {
   // Çakışmada önce biten anlatılır, süren diğeri ardından söylenir.
-  const [current, other] = rows.filter(row => row.state === 'now').sort((a, b) => a.end - b.end);
-  const next = rows.find(row => row.state === 'next');
+  const open = rows.filter(row => !row.done);
+  const [current, other] = open.filter(row => row.state === 'now').sort((a, b) => a.end - b.end);
+  const next = open.find(row => row.state === 'next');
   if (current) {
     const after = other ? `${shortTitle(other.note)} sürüyor` : next ? `sonraki ${next.note.event.start}` : 'sonra gün boş';
     return `Şu an ${shortTitle(current.note)}. ${duration(current.end - now)} kaldı, ${after}.`;
@@ -65,6 +69,7 @@ export function freeEvening(rows, now) {
   };
   for (const row of rows) {
     if (!row.state || row.start >= 1410) break;
+    if (row.done) continue;
     consider(row.start);
     start = Math.max(start, row.end);
   }
@@ -106,7 +111,7 @@ export function weekDays(notes, day) {
   const counts = new Map();
   const week = Array.from({ length: 6 }, (_, i) => {
     const date = addDays(day, i + 1);
-    const rows = plan(notes, date, 0);
+    const rows = plan(notes, date, 0).filter(r => !r.done);
     for (const name of new Set(rows.filter(r => !r.state).map(r => r.note.title))) {
       counts.set(name, (counts.get(name) || 0) + 1);
     }
@@ -122,7 +127,7 @@ export function upcoming(notes, day) {
   const counts = new Map();
   for (const n of notes) if (n.date && n.title) counts.set(n.title, (counts.get(n.title) || 0) + 1);
   const from = addDays(day, 7), to = addDays(day, 21);
-  return notes.filter(n => !n.repeat && n.date >= from && n.date <= to && counts.get(n.title) === 1)
+  return notes.filter(n => !n.repeat && n.date >= from && n.date <= to && counts.get(n.title) === 1 && !isTaskDone(n, n.date))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.event?.start || '').localeCompare(b.event?.start || ''))
     .slice(0, 2).map(note => ({ note, label: `${days(day, note.date)} gün sonra` }));
 }

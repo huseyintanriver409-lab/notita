@@ -1,14 +1,16 @@
 // Claude'un araçları: hepsi Drive'daki arşivin (notita.json) bir kopyası üzerinde çalışan saf işlevler.
 // Kurallar uygulamanın düzenleyicisiyle aynıdır (js/editor.js) ve js/model.js'ten paylaşılır.
 import {
-  addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isValidDateKey, nextUpdatedAt,
-  normalizeEvent, normalizeGroupColor, normalizeUrl, noteProgress, noteScore, parseScore, routinesForDay,
+  addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isTask, isTaskDone, isValidDateKey,
+  nextUpdatedAt, normalizeEvent, normalizeGroupColor, normalizeUrl, noteProgress, noteScore, overdueTasks, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=41';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=41';
+} from '../../js/model.js?v=42';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=42';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
-} from '../../js/recurrence.js?v=41';
+  tickFields,
+} from '../../js/recurrence.js?v=42';
+import { normalizeTask } from '../../js/task.js?v=42';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };
@@ -149,6 +151,8 @@ function view(archive, record, full = false) {
     renk: note.color ? groupColorNames[groupColors.indexOf(note.color)] : null,
     once_hatirlat: note.remindBefore, hatirlatma: note.remindAt, hatirlatma_tamam: note.remindAt ? note.remindDone === true : null,
     gelen_kutusunda: note.inbox === true || null,
+    ...(isTask(note) && note.date && { gorev: true, yapildi: isTaskDone(note, date),
+      yapilan_gunler: full && note.repeat ? note.task : null }),
     ...(full && { bitirme: note.doneAt, kapak: coverName(note.cover), eklendi: note.createdAt, degisti: note.updatedAt }),
   });
 }
@@ -158,7 +162,7 @@ const groupView = row => ({ id: row.id, ad: row.name,
 // ---- alanlar
 const limits = { baslik: 300, metin: 50000, elestiri: 20000, konum: 200 };
 const fieldNames = ['baslik', 'metin', 'tur', 'grup', 'link', 'tarih', 'bitis_gunu', 'baslangic', 'bitis', 'tekrar', 'konum', 'renk',
-  'hatirlatma', 'once_hatirlat', 'hatirlatma_tamam', 'durum', 'puan', 'ilerleme', 'elestiri'];
+  'hatirlatma', 'once_hatirlat', 'hatirlatma_tamam', 'durum', 'puan', 'ilerleme', 'elestiri', 'gorev', 'yapildi'];
 const empty = value => value === null || value === '';
 
 function text(value, label, limit) {
@@ -190,6 +194,11 @@ function remind(note, now) {
   note.remindDone = !note.remindAt;
 }
 
+function checkDone(note, done) {
+  if (typeof done !== 'boolean') fail('yapildi true ya da false olmalı.');
+  if (!isTask(note)) fail('yapildi yalnız görevde olur; önce gorev: true ver.');
+}
+
 // Verilen alanları uygular: verilmeyen alan değişmez, boş değer (null ya da "") alanı temizler.
 function applyFields(archive, original, fields, stamp, now) {
   const unknown = Object.keys(fields).filter(key => !fieldNames.includes(key));
@@ -206,6 +215,7 @@ function applyFields(archive, original, fields, stamp, now) {
     note.kind = useKind(archive, fields.tur, stamp);
     if (isMedia(note.kind)) note.status ??= 'todo';
     else Object.assign(note, { status: null, doneAt: null, score: null, cover: null });
+    if (isMedia(note.kind) && note.task) note.task = null; // eser görev olamaz
   }
   if (has(fields, 'grup')) {
     note.groupId = empty(fields.grup) ? null : findNamed(archive.groups, fields.grup, 'grup').id;
@@ -225,6 +235,7 @@ function applyFields(archive, original, fields, stamp, now) {
     if (!moved) {
       if (note.remindBefore != null) note.remindAt = null;
       Object.assign(note, { event: null, endDate: null, repeat: null, remindBefore: null });
+      if (note.task) note.task = null;
     }
   }
   if (has(fields, 'bitis_gunu')) {
@@ -257,7 +268,17 @@ function applyFields(archive, original, fields, stamp, now) {
     if (remindAt !== (note.remindAt ?? null)) note.remindDone = false;
     note.remindAt = remindAt;
   }
-  if (note.remindBefore != null && ['date', 'event', 'repeat', 'remindBefore'].some(key => !same(note[key], original[key]))) remind(note, now);
+  if (has(fields, 'gorev')) {
+    if (![true, false, null, ''].includes(fields.gorev)) fail('gorev true ya da false olmalı.');
+    if (!fields.gorev) note.task = null;
+    else if (isMedia(note.kind)) fail('Eserler görev olamaz; durum kullan.');
+    else if (!note.date) fail('Görev için tarih de gerekli.');
+    else note.task ??= [];
+  }
+  // Tek günlük görevin tiki tarihiyle birlikte kayar.
+  if (isTask(note)) note.task = normalizeTask(!original.repeat && isTaskDone(original, original.date) ? [note.date] : note.task, note.date, note.repeat);
+  if (note.remindBefore != null && (isTask(note) !== isTask(original)
+    || ['date', 'event', 'repeat', 'remindBefore'].some(key => !same(note[key], original[key])))) remind(note, now);
   if (has(fields, 'hatirlatma_tamam')) {
     if (!note.remindAt) fail('Bu kayıtta hatırlatma yok.');
     if (fields.hatirlatma_tamam === true) Object.assign(note, completeReminder(note, wall(now)));
@@ -278,6 +299,10 @@ function applyFields(archive, original, fields, stamp, now) {
     if (!isMedia(note.kind)) fail('Durum yalnız eserlerde (film, dizi, anime, kitap…) olur.');
     setStatus(parseStatus(fields.durum));
   }
+  if (has(fields, 'yapildi')) {
+    checkDone(note, fields.yapildi);
+    if (isTaskDone(note, note.date) !== fields.yapildi) Object.assign(note, tickFields(note, note.date, fields.yapildi, wall(now)));
+  }
   note.title ||= createNote(note.text ?? '', 'all').title || urlDomain(note.url);
   if (!note.title) fail('Kayıt boş olamaz: başlık, metin ya da link ver.');
   return note;
@@ -296,6 +321,8 @@ function overview(archive, _input, { time: { today, now } }) {
   return {
     simdi: now,
     bugun: week.filter(note => note.date === today).map(brief),
+    geciken_gorevler: overdueTasks(archive.notes, today).slice(0, 20)
+      .map(({ note, date, endDate }) => brief({ ...note, date, endDate, occurrence: date })),
     bu_hafta: week.filter(note => note.date !== today).slice(0, 30).map(brief),
     zamani_gelen_hatirlatmalar: reminders.filter(due).slice(0, 20).map(brief),
     yaklasan_hatirlatmalar: reminders.filter(note => !due(note)).slice(0, 10).map(brief),
@@ -339,12 +366,18 @@ function search(archive, input) {
   if (from && to && from > to) fail('baslangic bitis tarihinden sonra olamaz.');
   const order = input.sirala ?? (from || to ? 'tarih' : 'yeni');
   if (!has(orders, order)) fail('sirala: yeni, eski, puan ya da tarih.');
+  const task = input.gorev || null;
+  if (task && !['acik', 'yapildi', 'hepsi'].includes(task)) fail('gorev: acik, yapildi ya da hepsi.');
+  // Tik oluşum başınadır: aralıkta her gün, aralıksız aramada kaydın gösterdiği gün sayılır.
+  const tasked = note => !task || (isTask(note) && Boolean(note.date)
+    && (task === 'hepsi' || isTaskDone(note, dateOf(note)) === (task === 'yapildi')));
   const needle = text(input.metin ?? '', 'Metin', 200).trim();
   const wanted = fold(needle);
   const matches = note => !needle || fold([note.title, note.text, note.url, note.review, note.location].join('\n')).includes(wanted);
   const found = archive.notes.filter(note => (!kind || note.kind === kind) && (!group || note.groupId === group)
     && (!status || note.status === status) && (!minimum || (noteScore(note) ?? 0) >= minimum) && matches(note))
     .flatMap(note => (from || to ? within(note, from, to) : [note]))
+    .filter(tasked)
     .sort(orders[order]);
   const size = Math.min(Math.max(Math.trunc(input.limit) || 20, 1), 100);
   const skip = Math.max(Math.trunc(input.atla) || 0, 0);
@@ -366,6 +399,7 @@ function add(archive, { kayitlar }, { stamp, uid, time: { now } }) {
       if (fields.link && !fields.tur) base.kind = 'link';
       const note = applyFields(archive, { ...base, createdAt, updatedAt: createdAt }, fields, createdAt, now);
       const twin = force !== true && archive.notes.find(other => other.kind === note.kind && fold(other.title) === fold(note.title)
+        && isTask(other) === isTask(note)
         && (isMedia(note.kind) || (other.text === note.text && (other.date ?? null) === note.date && same(other.event, note.event)
           && same(other.repeat, note.repeat) && (other.url ?? null) === note.url)));
       if (twin) existing.push(view(archive, twin));
@@ -402,28 +436,51 @@ function writeParts(archive, original, { update: changed, create, remove: remove
   return rows.at(-1);
 }
 
+// Bir günün tiki: seri bölünmez, yalnız o günün işareti değişir.
+function tick(archive, note, date, done, now) {
+  checkDone(note, done);
+  if (note.repeat && nextOccurrence(note, date)?.date !== date) fail(`Bu kayıt ${date} günü tekrarlanmıyor. Günleri ara aracında tarih aralığıyla bul.`);
+  const day = note.repeat ? date : note.date;
+  let row = note;
+  if (isTaskDone(note, day) !== done) {
+    row = { ...note, ...tickFields(note, day, done, wall(now)), updatedAt: nextUpdatedAt(note.updatedAt) };
+    archive.notes[archive.notes.indexOf(note)] = row;
+  }
+  return view(archive, day === row.date ? row : { ...row, date: day, occurrence: day }, true);
+}
+
 function update(archive, { id, degisiklikler, olusum, kapsam }, { stamp, time: { now } }) {
   const original = findNote(archive, id);
   if (!degisiklikler || typeof degisiklikler !== 'object' || !Object.keys(degisiklikler).length) fail('degisiklikler boş olamaz.');
-  const onlyDone = Object.keys(degisiklikler).every(key => key === 'hatirlatma_tamam');
-  if (original.repeat && original.date && !onlyDone) {
+  const series = Boolean(original.repeat && original.date);
+  // Seride tik ayrı işlenir: öteki alanlar kapsama göre uygulanır, tik yalnız olusum gününe.
+  const ticking = series && has(degisiklikler, 'yapildi');
+  const { yapildi: done, ...others } = degisiklikler;
+  const changed = ticking ? others : degisiklikler;
+  if (ticking) {
+    if (!isValidDateKey(olusum)) fail('olusum ver: tiklenecek günün tarihi (YYYY-AA-GG).');
+    if (!Object.keys(changed).length) return { kayit: tick(archive, original, olusum, done, now) };
+  }
+  const result = (row, date) => ({ kayit: ticking ? tick(archive, row, date, done, now) : view(archive, row, true) });
+  const onlyDone = Object.keys(changed).every(key => key === 'hatirlatma_tamam');
+  if (series && !onlyDone) {
     const { scope, date } = seriesPart(original, { olusum, kapsam });
-    if (scope === 'this' && !empty(degisiklikler.tekrar ?? null)) fail('Tek bir günün tekrarı değiştirilemez; kapsam sonrakiler ya da hepsi olmalı.');
+    if (scope === 'this' && !empty(changed.tekrar ?? null)) fail('Tek bir günün tekrarı değiştirilemez; kapsam sonrakiler ya da hepsi olmalı.');
     const shown = shownOn(original, date);
-    const edited = applyFields(archive, shown, degisiklikler, stamp, now);
+    const edited = applyFields(archive, shown, changed, stamp, now);
     if (!edited.date) {
       if (scope !== 'all') fail('Tarihi kaldırmak bütün seriyi etkiler: kapsam hepsi olmalı.');
     } else {
       const changes = Object.fromEntries(Object.entries(edited).filter(([key, value]) => !same(value, shown[key])));
-      if (has(degisiklikler, 'tarih')) changes.date = edited.date;
-      if (!Object.keys(changes).length) return { kayit: view(archive, original, true) };
-      const row = writeParts(archive, original, splitOccurrence(original, date, scope, changes, new Date(stamp)), now);
-      return { kayit: view(archive, row, true) };
+      if (has(changed, 'tarih')) changes.date = edited.date;
+      if (isTask(edited) === isTask(shown)) delete changes.task; // tikleri splitOccurrence taşır
+      if (!Object.keys(changes).length) return result(original, date);
+      return result(writeParts(archive, original, splitOccurrence(original, date, scope, changes, new Date(stamp)), now), edited.date);
     }
   }
-  const note = { ...applyFields(archive, original, degisiklikler, stamp, now), updatedAt: nextUpdatedAt(original.updatedAt) };
+  const note = { ...applyFields(archive, original, changed, stamp, now), updatedAt: nextUpdatedAt(original.updatedAt) };
   archive.notes[archive.notes.indexOf(original)] = note;
-  return { kayit: view(archive, note, true) };
+  return result(note, olusum);
 }
 
 function remove(archive, { id, olusum, kapsam }, { stamp, time: { now } }) {
@@ -489,7 +546,7 @@ const string = (description, extra = {}) => ({ type: 'string', description, ...e
 const nullable = (description, extra = {}) => ({ type: ['string', 'null'], description, ...extra });
 const schema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const seriesFields = {
-  olusum: string('Tekrarlanan kayıtta hangi gün: ozet ya da ara sonucundaki tarih.'),
+  olusum: string('Tekrarlanan kayıtta hangi gün: ozet ya da ara sonucundaki tarih. Seride yapildi için zorunlu.'),
   kapsam: string('Yalnız tekrarlanan kayıtta ve orada zorunlu: yalnız o gün, o gün ve sonrakiler ya da bütün seri.', { enum: Object.keys(scopes) }),
 };
 const recordId = string('Kayıt kimliği (ara ya da ozet sonucundaki id).');
@@ -524,20 +581,22 @@ const fields = {
   ilerleme: { type: ['integer', 'null'], minimum: 1, maximum: 9999, description: 'Kalınan yer: dizi, anime ve mangada bölüm, kitapta sayfa. Durumu değiştirmez. Boş: kaldır.' },
   puan: { type: ['integer', 'null'], minimum: 1, maximum: 100, description: 'Yalnız eserlerde, 100 üzerinden. Puan verilen eser bitti sayılır. Boş: puanı kaldır.' },
   elestiri: string('Kullanıcının eser hakkındaki yorumu.', { maxLength: limits.elestiri }),
+  gorev: { type: ['boolean', 'null'], description: 'true: tiklenecek yapılacak iş (tarih gerekir, saat gerekmez; eser olamaz). Yemek planı gibi tiklenmeyecek gün notunda verme. false ya da boş: düz kayıt.' },
+  yapildi: { type: 'boolean', description: 'Yalnız görevde: tik. Tekrarlanan görevde yalnız olusum gününü işaretler; tek başınaysa kapsam gerekmez.' },
 };
 
 export const tools = [
   {
     name: 'ozet', title: 'Notita özeti', run: overview, annotations: { readOnlyHint: true },
-    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, gelen kutusu, son değişenler, gruplar (takvimler; yalnız tarihli kayıtlara aittir) ve türler (alan: not ya da kutuphane). Değişiklik yapmadan önce çağır.',
+    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, geciken görevler, gelen kutusu, son değişenler, gruplar (takvimler; yalnız tarihli kayıtlara aittir) ve türler (alan: not ya da kutuphane). Değişiklik yapmadan önce çağır.',
     inputSchema: schema({}),
   },
   {
     name: 'ara', title: 'Kayıtlarda ara', run: search, annotations: { readOnlyHint: true },
-    description: 'Kayıtları metin, tür, grup, durum, tarih ve puanla süzer; hepsi isteğe bağlıdır. Tarih aralığı verilirse tekrarlanan kayıtlar o aralıktaki her günüyle gelir. Uzun metinler kısaltılır, tamamı için getir.',
+    description: 'Kayıtları metin, tür, grup, durum, görev tiki, tarih ve puanla süzer; hepsi isteğe bağlıdır. Tarih aralığı verilirse tekrarlanan kayıtlar o aralıktaki her günüyle gelir. Uzun metinler kısaltılır, tamamı için getir.',
     inputSchema: schema({
       metin: string('Başlık, metin, eleştiri ya da adreste geçen söz.'), tur: string('Tür adı.'), grup: string('Grup adı ya da kimliği.'),
-      durum: fields.durum, baslangic: string('Takvim tarihi bu günden itibaren, YYYY-AA-GG.'), bitis: string('Takvim tarihi bu güne kadar, YYYY-AA-GG.'),
+      durum: fields.durum, gorev: string('Yalnız görevler: açık, yapılmış ya da hepsi.', { enum: ['acik', 'yapildi', 'hepsi'] }), baslangic: string('Takvim tarihi bu günden itibaren, YYYY-AA-GG.'), bitis: string('Takvim tarihi bu güne kadar, YYYY-AA-GG.'),
       en_az_puan: { type: 'integer', minimum: 1, maximum: 100, description: 'Yalnız puanı en az bu olan eserler, 100 üzerinden.' }, sirala: string('Varsayılan yeni; tarih aralığında tarih.', { enum: Object.keys(orders) }),
       limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Varsayılan 20.' },
       atla: { type: 'integer', minimum: 0, description: 'Sonraki sayfa için sonraki_atla değeri.' },
@@ -550,13 +609,13 @@ export const tools = [
   },
   {
     name: 'ekle', title: 'Kayıt ekle', run: add, write: true, annotations: { readOnlyHint: false, destructiveHint: false },
-    description: 'Bir ya da daha çok kayıt ekler: not, link, tarif, eser ya da saatli etkinlik. Aynısı zaten varsa yeniden eklemez, zaten_var içinde bildirir.',
+    description: 'Bir ya da daha çok kayıt ekler: not, link, tarif, eser, saatli etkinlik ya da görev (yapılacak iş: gorev true; tiklenmeyecek gün notu düz kayıt). Aynısı zaten varsa yeniden eklemez, zaten_var içinde bildirir.',
     inputSchema: schema({ kayitlar: { type: 'array', minItems: 1, maxItems: 50, items: schema({ ...fields,
       yine_de_ekle: { type: 'boolean', description: 'Aynısı olsa da ekle; yalnız kullanıcı isterse.' } }) } }, ['kayitlar']),
   },
   {
     name: 'guncelle', title: 'Kaydı değiştir', run: update, write: true, annotations: { readOnlyHint: false, destructiveHint: true },
-    description: 'Yalnız verilen alanları değiştirir. metin ve elestiri eskisinin yerine geçer: ekleme yapacaksan önce getir ile tamamını al. Tekrarlanan kayıtta kapsam zorunludur.',
+    description: 'Yalnız verilen alanları değiştirir. metin ve elestiri eskisinin yerine geçer: ekleme yapacaksan önce getir ile tamamını al. Tekrarlanan kayıtta kapsam zorunludur (yalnız yapildi veriliyorsa yalnız olusum).',
     inputSchema: schema({ id: recordId, degisiklikler: schema({ ...fields,
       hatirlatma_tamam: { type: 'boolean', description: 'Hatırlatmayı tamamlandı say.' } }), ...seriesFields }, ['id', 'degisiklikler']),
   },

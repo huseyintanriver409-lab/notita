@@ -1,6 +1,7 @@
 // Telefon bildirimlerinin planı: hangi hatırlatma ne zaman çalacak (saf mantık).
-import { addDays, todayKey } from './dates.js?v=41';
-import { reminderAt } from './recurrence.js?v=41';
+import { addDays, todayKey } from './dates.js?v=42';
+import { reminderAt } from './recurrence.js?v=42';
+import { isTask, isTaskDone } from './task.js?v=42';
 
 const perNote = 30;
 const dayOnly = 'T09:00'; // Saatsiz hatırlatma sabah 9'da bildirilir.
@@ -35,7 +36,10 @@ export function planAlerts(notes, now = new Date(), limit = 300) {
       alerts.push({ id: hash([note.id, +at, title, body].join('\n')), noteId: note.id, at, title, body });
     };
     const first = new Date(note.remindAt.length === 10 ? note.remindAt + dayOnly : note.remindAt);
-    if (first > now) add(first);
+    // Eskiden hesaplanmış hatırlatma tiklenen güne ait olabilir: oluşum günü = hatırlatma + remindBefore.
+    const done = isTask(note) && (!note.repeat || Number.isInteger(note.remindBefore))
+      && isTaskDone(note, note.repeat ? todayKey(new Date(+first + note.remindBefore * 60000)) : note.date);
+    if (first > now && !done) add(first);
     if (!note.repeat || !Number.isInteger(note.remindBefore)) continue;
     // Uygulama uzun süre açılmasa da serinin sonraki günleri bildirilir.
     let cursor = new Date(Math.max(+first, +now) + 60000);

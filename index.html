@@ -13,22 +13,22 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=41">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=42">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=41">
+  <link rel="stylesheet" href="./css/covers.css?v=42">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=41">
-  <link rel="modulepreload" href="./js/db.js?v=41">
-  <link rel="modulepreload" href="./js/model.js?v=41">
-  <link rel="modulepreload" href="./js/ui.js?v=41">
-  <link rel="modulepreload" href="./js/icons.js?v=41">
-  <script type="module" src="./js/app.js?v=41"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=41">
+  <link rel="modulepreload" href="./js/app.js?v=42">
+  <link rel="modulepreload" href="./js/db.js?v=42">
+  <link rel="modulepreload" href="./js/model.js?v=42">
+  <link rel="modulepreload" href="./js/ui.js?v=42">
+  <link rel="modulepreload" href="./js/icons.js?v=42">
+  <script type="module" src="./js/app.js?v=42"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=42">
 </head>
 <body>
   <div class="app">
@@ -69,6 +69,10 @@
         <section class="today-section" aria-labelledby="past-title" hidden>
           <h2 id="past-title" class="eyebrow">Nasıldı?</h2>
           <div id="past-plan"></div>
+        </section>
+        <section class="today-section" aria-labelledby="overdue-title" hidden>
+          <h2 id="overdue-title" class="eyebrow">Gecikmiş</h2>
+          <ul id="overdue" class="day-list"></ul>
         </section>
         <section class="today-section" aria-labelledby="events-title" hidden>
           <div class="section-heading">
@@ -123,6 +127,11 @@
           <button id="undo" type="button">Geri al</button>
         </div>
         <p id="home-message" class="message" role="status" hidden></p>
+        <div id="capture-kind" class="capture-kind" role="group" aria-label="Kayıt biçimi" hidden>
+          <button type="button" class="chip" data-task="" aria-pressed="true">Gün notu</button>
+          <button type="button" class="chip" data-task="1" aria-pressed="false">Görev</button>
+          <span id="capture-where"></span>
+        </div>
         <button id="quick-date" type="button" class="chip quick-date" aria-pressed="false" hidden></button>
         <div id="capture-calendars" class="capture-calendars" role="listbox" aria-label="Takvim" hidden></div>
         <form id="capture" class="capture" hidden>
@@ -179,6 +188,10 @@
               <button id="clear-date" type="button" class="icon-button" data-icon="close" aria-label="Tarihi temizle" hidden></button>
             </div>
           </div>
+          <label id="task-field" class="task-field" hidden>
+            <input id="note-task" type="checkbox">
+            <span>Görev <small>Tiklenir; bitmezse Bugün'de gecikmiş görünür</small></span>
+          </label>
           <div class="field" id="event-field">
             <label for="event-start" data-icon="calendar">Saat</label>
             <div class="event-inputs">

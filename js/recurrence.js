@@ -1,4 +1,5 @@
-import { addDays, isValidDateKey, todayKey } from './dates.js?v=41';
+import { addDays, isValidDateKey, todayKey } from './dates.js?v=42';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=42';
 
 const DAY = 86400000;
 const LAST = '9999-12-31';
@@ -112,6 +113,14 @@ export function nextOccurrence(note, from) {
   return date ? occurrence(note, date, duration(note)) : null;
 }
 
+// Ayların uzunluğu değiştiğinden aylık ve yıllık seride tik, kaydırılan güne en yakın oluşuma oturur.
+function shiftTick(series, day, delta) {
+  const date = addDays(day, delta);
+  if (!date || !delta || !['month', 'year'].includes(series.repeat.freq)) return date;
+  const near = occurrences({ ...series, endDate: null }, addDays(date, -4) ?? date, addDays(date, 4) ?? date).map(row => row.date);
+  return near.sort((a, b) => Math.abs(dayNumber(a) - dayNumber(date)) - Math.abs(dayNumber(b) - dayNumber(date)))[0] ?? date;
+}
+
 function moved(note, anchor, changes, rule, fresh) {
   const date = Object.hasOwn(changes, 'date') ? changes.date : anchor;
   const delta = dayNumber(date) - dayNumber(anchor);
@@ -122,6 +131,11 @@ function moved(note, anchor, changes, rule, fresh) {
   }, date);
   const endDate = Object.hasOwn(changes, 'endDate') ? changes.endDate : isValidDateKey(date) && occurrence(note, date, duration(note)).endDate;
   const result = { ...note, ...changes, date, endDate: normalizeEndDate(date, endDate), repeat };
+  // Tikler günleriyle birlikte kayar; seriden ayrılan tek gün yalnız kendi tikini taşır.
+  if (isTask(note) && isTask(result) && !Object.hasOwn(changes, 'task')) {
+    result.task = !repeat ? (isTaskDone(note, anchor) ? [date] : [])
+      : note.task.filter(d => !fresh || d >= anchor).map(d => shiftTick(result, d, delta)).filter(Boolean);
+  }
   if (fresh) {
     result.id = note.id + '~' + anchor + '~' + (Date.parse(note.updatedAt) || 0).toString(36);
     delete result.icsUid;
@@ -152,7 +166,7 @@ export function splitOccurrence(note, date, scope, changes, now = new Date()) {
   let original;
   if (scope === 'this') {
     original = { ...rule, except: [...rule.except, date].sort() };
-    if (changes) result.create = { ...moved(note, date, changes, null, true), repeat: null };
+    if (changes) result.create = moved(note, date, { ...changes, repeat: null }, null, true);
   } else {
     const previous = addDays(date, -1);
     const used = rule.count ? [...starts(note, note.date, previous, true)].length : null;
@@ -163,6 +177,7 @@ export function splitOccurrence(note, date, scope, changes, now = new Date()) {
   }
   if (result.create) Object.assign(result.create, { createdAt: revision, updatedAt: revision });
   const update = { ...note, repeat: original, updatedAt: revision };
+  if (isTask(note)) update.task = note.task.filter(d => (scope === 'this' ? d !== date : d < date));
   if (nextOccurrence(update, note.date)) result.update = update;
   else result.remove = note.id;
   for (const part of [result.update, result.create]) {
@@ -201,6 +216,7 @@ export function reminderAt(note, now = new Date()) {
   // Search one extra calendar day for timezone transitions.
   const first = addDays(todayKey(new Date(threshold + offset * 60000)), -1) || '0000-01-01';
   for (const date of starts(note, first, LAST)) {
+    if (isTaskDone(note, date)) continue; // tiklenen görev hatırlatılmaz
     const instant = new Date(date + 'T' + (note.event?.start || '00:00'));
     if (!note.event && offset < 0) instant.setMinutes(-offset);
     else instant.setTime(+instant - offset * 60000);
@@ -216,4 +232,21 @@ export function completeReminder(note, now = new Date()) {
     return { ...note, remindAt: next, remindDone: !next };
   }
   return { ...note, remindDone: true };
+}
+
+// Bir günün tikini değiştirir; dönen alanlar kayda yazılır. Hatırlatma da tike uyar.
+export function tickFields(note, date, done, now = new Date()) {
+  const rest = (note.repeat ? note.task ?? [] : []).filter(d => d !== date);
+  const task = normalizeTask(done ? [...rest, date] : rest, note.date, note.repeat) ?? [];
+  const next = { ...note, task };
+  if (note.remindBefore != null) {
+    // Başka günün zamanı gelmiş, bekleyen hatırlatması bu tikle silinmez.
+    const due = note.repeat && note.remindAt && !note.remindDone && new Date(note.remindAt.length === 10 ? note.remindAt + 'T00:00' : note.remindAt);
+    if (due && due <= new Date(now) && todayKey(new Date(+due + note.remindBefore * 60000)) !== date) return { task };
+    const remindAt = reminderAt(next, now);
+    return { task, remindAt, remindDone: !remindAt };
+  }
+  if (!note.remindAt || note.repeat) return { task };
+  const at = new Date(note.remindAt.length === 10 ? note.remindAt + 'T23:59' : note.remindAt);
+  return { task, remindDone: done || at <= new Date(now) };
 }

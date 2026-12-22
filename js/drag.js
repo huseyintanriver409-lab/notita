@@ -1,7 +1,7 @@
-import { addDays } from './model.js?v=41';
-import { clock, daysBetween, spanFields } from './calendar-data.js?v=41';
-import { HOUR, reminderFields, segmentOf } from './week.js?v=41';
-import { element } from './ui.js?v=41';
+import { addDays } from './model.js?v=42';
+import { clock, daysBetween, spanFields } from './calendar-data.js?v=42';
+import { HOUR, reminderFields, segmentOf } from './week.js?v=42';
+import { element } from './ui.js?v=42';
 
 const STEP = 15;
 const HOLD = 350;                       // dokunmada taşımayı başlatan basılı tutma
@@ -156,7 +156,7 @@ export function attachDrag(root, api) {
   }
 
   root.addEventListener('pointerdown', event => {
-    if (event.button || !event.isPrimary || drag || event.target.closest('.day-grip')) return;
+    if (event.button || !event.isPrimary || drag || event.target.closest('.day-grip, .task-tick')) return;
     const block = event.target.closest('.timeline-block, .tg-bar');
     if (event.ctrlKey && !block) return;
     const segment = block && segmentOf(block);

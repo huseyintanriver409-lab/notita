@@ -28,7 +28,7 @@ const S = {
   todayTab: '#today-tab', calTab: '#calendar-tab', archiveTab: '#archive-tab',
   calMonth: '#calendar-month', calPrev: '#calendar-prev', calNext: '#calendar-next', calGrid: '#calendar-grid',
   cell: d => `#calendar-grid .calendar-cell[data-day="${d}"]`,
-  calAdd: '#calendar-add', calDate: '#calendar-date', calItems: '#calendar-items', calNotes: '#calendar-notes',
+  calAdd: '#calendar-add', calDate: '#calendar-date', calItems: '#calendar-items', calNotes: '#calendar-notes', calAllDay: '#calendar-allday',
   due: '#due-reminders', dueCard: '#due-reminders .reminder-card', todayEvents: '#today-events',
   anniv: '#anniversaries', annivCard: '#anniversaries .anniversary-card',
 };
@@ -594,7 +594,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     await tab.tap(S.calTab);
     await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
     await tab.tap(S.cell('2026-12-09'));
-    t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Tarihli eski not'), 'tarihli eski not 9 Aralık gününde görünmeli');
+    t.ok((await tab.texts(S.calAllDay + ' .card-title')).includes('Tarihli eski not'), 'tarihli eski not 9 Aralık gününde görünmeli');
     await tab.tap(S.calPrev);
     await tab.tap(S.cell('2026-11-10'));
     t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Eski izlendi film'), 'doneAt’i olmayan eski izlendi notu oluşturma gününde (10 Kasım) görünmeli');
@@ -659,9 +659,9 @@ await scenario(2, 'Takvim: ay gezinme, noktalar, gün listesi', async t => {
     await tab.tap(S.cell('2026-12-01'));
     t.eq(await tab.count(S.calNotes + ' .card'), 0, '1 Aralık: date alanlı notun createdAt günü boş olmalı');
     await tab.tap(S.cell('2026-12-09'));
-    t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Tarihli not'), '9 Aralık: Tarihli not');
+    t.ok((await tab.texts(S.calAllDay + ' .card-title')).includes('Tarihli not'), '9 Aralık: Tarihli not');
     // kart dokununca ayrıntı
-    await tab.tap(S.calNotes + ' .card');
+    await tab.tap(S.calAllDay + ' .card');
     await tab.until(`!document.getElementById('detail').hidden`);
     t.eq(await tab.q('#title', 'value'), 'Tarihli not', 'karta dokununca ayrıntı');
     await tab.ev('history.back()');
@@ -690,7 +690,7 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     t.ok(await tab.visible('#capture'), 'yakalama formu açılmalı');
     await tab.type('#capture-text', 'Takvimden eklenen not');
     await tab.tap('#send');
-    await tab.until(`[...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Takvimden eklenen not')`, 8000, 'yeni not günün listesinde');
+    await tab.until(`[...document.querySelectorAll('#calendar-allday .card-title')].some(e => e.textContent === 'Takvimden eklenen not')`, 8000, 'yeni not günün listesinde');
     let dump = await tab.dump();
     const added = dump.stores.notes.rows.find(n => n.title === 'Takvimden eklenen not');
     t.eq(added?.date, '2026-12-03', 'kayıtın date alanı');
@@ -701,7 +701,7 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     await tab.tap(S.calAdd);
     await tab.type('#capture-text', 'Bugüne eklenen not');
     await tab.tap('#send');
-    await tab.until(`[...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Bugüne eklenen not')`, 8000, 'bugünün listesinde');
+    await tab.until(`[...document.querySelectorAll('#calendar-allday .card-title')].some(e => e.textContent === 'Bugüne eklenen not')`, 8000, 'bugünün listesinde');
     dump = await tab.dump();
     // Bugün ve Takvim'de yazılan kayıt bugünün takvimine gider (seçili takvim "Diğer" olsa da tarihli).
     t.eq(dump.stores.notes.rows.find(n => n.title === 'Bugüne eklenen not')?.date ?? null, '2026-12-13', 'bugün için tarih bugün olur');
@@ -710,7 +710,7 @@ await scenario(3, 'Takvimden not ekleme (geçmiş gün, bugün)', async t => {
     await tab.type('#capture-text', 'Gece yarısından sonra');
     await tab.ev("window.__advanceDay(); document.dispatchEvent(new Event('visibilitychange'))");
     await tab.tap('#send');
-    await tab.until("document.querySelector('#calendar-date').dateTime === '2026-12-14' && [...document.querySelectorAll('#calendar-notes .card-title')].some(e => e.textContent === 'Gece yarısından sonra')");
+    await tab.until("document.querySelector('#calendar-date').dateTime === '2026-12-14' && [...document.querySelectorAll('#calendar-allday .card-title')].some(e => e.textContent === 'Gece yarısından sonra')");
     // Başka bir günü elle seçince yakalama kapanır.
     await tab.tap(S.calAdd);
     t.ok(await tab.visible('#capture'), 'form tekrar açık');
@@ -1005,8 +1005,8 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
     t.ok(todayDots[0].startsWith('dot-events'), 'bugünün hücresinde etkinlik çizgisi ilk sırada: ' + todayDots);
     t.eq(todayDots.filter(d => d.startsWith('dot-events')).sort(), ['dot-events', 'dot-events:2'], 'grupsuz ve Çalışma etkinlikleri iki renkli çizgi, aynı renk tekrarlanmaz');
     t.ok((await dotsOf(tab, '2026-12-14')).includes('dot-events'), 'yarının hücresinde etkinlik çizgisi');
-    t.ok(!(await tab.texts(S.calNotes + ' .card-title')).some(x => x.includes('toplantı')), 'etkinlik not kartı olarak tekrar etmez');
-    t.ok((await tab.texts(S.calNotes + ' .card-title')).includes('Bozuk aralık'), 'geçersiz aralıklı not sıradan not olarak kalır');
+    t.ok(!(await tab.texts(':is(#calendar-allday, #calendar-notes) .card-title')).some(x => x.includes('toplantı')), 'etkinlik not kartı olarak tekrar etmez');
+    t.ok((await tab.texts(S.calAllDay + ' .card-title')).includes('Bozuk aralık'), 'geçersiz aralıklı not sıradan not olarak kalır');
     await tab.ev(`document.getElementById('calendar-timeline').scrollIntoView()`);
     await tab.shot('takvim-serit.png');
     await tab.audit('takvim-serit');
@@ -1316,7 +1316,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=41');
+      const { icon } = await import('/js/icons.js?v=42');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -2211,6 +2211,231 @@ await scenario(20, 'Android kabuğu: bildirim, paylaşım, geri tuşu, dosya, te
     t.eq(JSON.parse(file.text).notes.length, 14, 'yedekte bütün kayıtlar');
     await tab.until(`document.getElementById('home-message').textContent.includes('İndirilenler')`);
     await tab.shot('20-android.png');
+  });
+});
+
+await scenario(21, 'Görevler ve gün notu', async t => {
+  await withTab({ origin }, async tab => {
+    const seed = mainSeed();
+    const at = '2026-12-01T09:00:00.000Z';
+    seed.notes.push(
+      N('gRep', { createdAt: at, title: 'Vitamin', date: '2026-12-13', repeat: rule('day'), task: [] }),
+      N('gLate', { createdAt: at, title: 'Ödev teslimi', date: '2026-12-10', task: [] }),
+      N('gTimed', { createdAt: at, title: 'Rapor yaz', date: '2026-12-13', event: { start: '14:00', end: '14:15' }, task: [] }),
+    );
+    await tab.seed(seed);
+    await tab.openApp();
+    const row = async title => (await tab.dump()).stores.notes.rows.find(n => n.title === title);
+    const tick = (scope, id, date = today) => `${scope} button.task-tick[data-task-id="${id}"][data-date="${date}"]`;
+    const pressed = selector => tab.q(selector, `getAttribute('aria-pressed')`);
+    const struck = selector => tab.ev(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).textDecorationLine`);
+    const wait = (selector, value) => tab.until(`document.querySelector(${JSON.stringify(selector)})?.getAttribute('aria-pressed') === '${value}'`, 5000, 'tik ' + value);
+    const sound = async label => {
+      t.eq(await tab.count('button button'), 0, label + ': iç içe düğme yok');
+      t.ok(await tab.ev(`document.documentElement.scrollWidth <= innerWidth`), label + ': yatay taşma yok');
+    };
+    await size(tab, 360);
+
+    // Gecikmiş bölümü
+    t.eq(await tab.texts('#overdue .day-body'), ['Ödev teslimi3 gün gecikti'], 'gecikmiş satırı');
+    await tab.tap('#overdue .day-card');
+    await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.q('#title', 'value'), await tab.q('#note-task', 'checked')], ['Ödev teslimi', true], 'gecikmişten açılan kayıt');
+    await tab.tap('#back');
+    await tab.until(`document.getElementById('detail').hidden`);
+    await tab.tap('#overdue .task-tick');
+    await tab.until(`!document.querySelector('#overdue li') && document.querySelector('#overdue').closest('section').hidden`, 5000, 'tiklenen gecikmiş gider');
+    t.ok(await tab.visible('#undo-bar'), 'geri al çubuğu kalır');
+    t.eq((await row('Ödev teslimi')).task, ['2026-12-10'], 'gecikmiş tiklendi');
+
+    // Bugün'den görev ekle, tikle, geri al; tiksiz gün notu
+    await tab.tap('#capture-toggle');
+    t.eq(await tab.texts('#capture-kind > *'), ['Gün notu', 'Görev', 'Bugün · tüm gün'], 'seçim ve hedef');
+    await tab.shot('21-yakalama-360.png');
+    await sound('yakalama');
+    await tab.tap('#capture-kind [data-task="1"]');
+    await tab.type('#capture-text', 'Faturayı öde');
+    await tab.tap('#send');
+    await tab.until(`[...document.querySelectorAll('#today-events .day-name')].some(e => e.textContent === 'Faturayı öde')`, 5000, 'görev planda');
+    t.eq(await pressed('#capture-kind [data-task="1"]'), 'true', 'açıkken seçim durur');
+    let note = await row('Faturayı öde');
+    t.eq([note.task, note.date, note.event], [[], today, null], 'görev alanı');
+    await tab.tap('#capture-toggle');
+    await tab.tap('#capture-toggle');
+    t.eq(await pressed('#capture-kind [data-task=""]'), 'true', 'yeni açılış Gün notu');
+    await tab.type('#capture-text', 'Akşam: Balık');
+    await tab.tap('#send');
+    await tab.until(`[...document.querySelectorAll('#today-events .day-name')].some(e => e.textContent === 'Akşam: Balık')`, 5000, 'gün notu planda');
+    const plain = await row('Akşam: Balık');
+    t.eq([plain.task, plain.date], [null, today], 'gün notu görev değil');
+    t.eq(await tab.count(`.task-tick[data-task-id="${plain.id}"]`), 0, 'gün notunda tik yok');
+    await tab.tap('#capture-toggle');
+    const mine = tick('#today-events', note.id);
+    await tab.tap(mine);
+    await wait(mine, true);
+    t.ok(await tab.ev(`document.getElementById('detail').hidden`), 'tik kartı açmaz');
+    t.eq([(await row('Faturayı öde')).task, await struck('#today-events .task-done .day-name')], [[today], 'line-through'], 'tiklendi, üstü çizili');
+    t.eq(await tab.texts('#undo-bar span:first-child'), ['Tamamlandı'], 'geri al etiketi');
+    t.ok(await tab.ev(`[...document.querySelectorAll('#today-events li.has-task')].every(li => { const a = li.querySelector('.task-tick').getBoundingClientRect(), c = li.querySelector('.day-card').getBoundingClientRect(), n = li.querySelector('.day-body .day-name').getBoundingClientRect(), m = li.querySelector('.plan-time').getBoundingClientRect(); return a.top >= c.top - 1 && a.bottom <= c.bottom + 1 && a.right <= n.left + 1 && a.left >= m.right - 8; })`), 'planda tik saatin yanında, yazıya binmez');
+    await tab.shot('21-bugun-360.png');
+    await sound('Bugün');
+    await tab.tap('#undo');
+    await wait(mine, false);
+    t.eq((await row('Faturayı öde')).task, [], 'geri alındı');
+    // Klavye: Boşluk ve Enter tikler, odak tikte kalır
+    await tab.ev(`document.querySelector(${JSON.stringify(mine)}).focus()`);
+    for (const [name, code, text, value] of [[' ', 'Space', ' ', true], ['Enter', 'Enter', '\r', false]]) {
+      await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code, text, windowsVirtualKeyCode: text === ' ' ? 32 : 13 });
+      await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code, windowsVirtualKeyCode: text === ' ' ? 32 : 13 });
+      await wait(mine, value);
+      await tab.settle(80);
+      t.eq(await tab.ev(`document.activeElement.dataset.taskId`), note.id, code + ' sonrası odak tikte');
+    }
+
+    // Telefon Gün sayfası
+    await tab.tap(S.calTab);
+    await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
+    t.ok((await tab.texts(S.calAllDay + ' .card-title')).includes('Akşam: Balık'), 'gün notu tüm gün bölümünde');
+    t.ok(await tab.ev(`document.querySelector('#calendar-allday').getBoundingClientRect().top < document.querySelector('#calendar-timeline').getBoundingClientRect().top`), 'bölüm çizelgenin üstünde');
+    await tab.tap('#calendar-add-note');
+    t.eq(await tab.texts('#capture-where'), ['Bugün · tüm gün'], 'ekleme satırı tüm gün açar');
+    await tab.type('#capture-text', 'Sayfadan not');
+    await tab.tap('#send');
+    await tab.until(`[...document.querySelectorAll('#calendar-allday .card-title')].some(e => e.textContent === 'Sayfadan not')`, 5000, 'satırdan eklenen');
+    await tab.tap(S.cell('2026-12-15'));
+    await tab.tap('#calendar-add-note');
+    t.eq(await tab.texts('#capture-where'), ['15 Ara Sal · tüm gün'], 'başka güne hedef');
+    await tab.tap('#capture-toggle');
+    await tab.tap(S.cell(today));
+    await tab.ev(`document.getElementById('calendar').scrollTop = 320`);
+    await tab.shot('21-gun-ust-360.png');
+    const sheet = tick(S.calAllDay, note.id);
+    await tab.tap(sheet);
+    await wait(sheet, true);
+    t.eq(await struck(S.calAllDay + ' .task-done .card-title'), 'line-through', 'Gün sayfasında üstü çizili');
+    const short = tick('#calendar-timeline', 'gTimed');
+    t.ok(await tab.ev(`(() => { const a = document.querySelector(${JSON.stringify(short)}).getBoundingClientRect(), li = document.querySelector(${JSON.stringify(short)}).closest('li'), b = li.getBoundingClientRect(), s = li.querySelector('.timeline-title').getBoundingClientRect(); return a.bottom <= b.bottom + 1 && a.top >= b.top - 1 && a.right <= s.left + 1; })()`), 'kısa blokta tik taşmaz, yazıya binmez');
+    await tab.tap(short);
+    await wait(short, true);
+    t.ok(await tab.ev(`document.getElementById('detail').hidden && document.getElementById('capture').hidden`), 'çizelgede tik kayıt açmaz, yakalama açmaz');
+    await tab.shot('21-gun-360.png');
+    await sound('Gün sayfası');
+
+    // Hafta: tek gün tiki, kapsam sorulmaz
+    await view(tab, 'week');
+    const rep = tick('#calendar-week-view', 'gRep');
+    await tab.tap(rep);
+    await wait(rep, true);
+    t.eq((await row('Vitamin')).task, [today], 'yalnız o gün tiklendi');
+    t.ok(!(await tab.ev(`document.getElementById('scope-dialog')?.open ?? false`)), 'kapsam sorulmaz');
+    t.ok(await tab.ev(`document.getElementById('capture').hidden`), 'haftada tik yakalama açmaz');
+    t.eq(await struck('#calendar-week-view .tg-bar.task-done span'), 'line-through', 'haftada üstü çizili');
+    t.ok(await tab.ev(`document.querySelector('#calendar-week-view .tg-bar.task-done').getAttribute('aria-label').includes('görev, tamamlandı')`), 'çubuk etiketi');
+    await tab.shot('21-hafta-360.png');
+    await sound('Hafta');
+    await tab.tap('#calendar-next');
+    t.eq(await pressed(tick('#calendar-week-view', 'gRep', '2026-12-14')), 'false', 'öteki gün etkilenmez');
+    await tab.tap('#calendar-today');
+
+    // Program
+    await view(tab, 'agenda');
+    const list = tick('#calendar-list-view', 'gRep');
+    t.eq([await pressed(list), await pressed(tick('#calendar-list-view', 'gRep', '2026-12-14'))], ['true', 'false'], 'Programda tikler');
+    t.eq(await struck('#calendar-list-view .task-done .agenda-title'), 'line-through', 'Programda üstü çizili');
+    await tab.tap(list);
+    await wait(list, false);
+    await tab.tap(list);
+    await wait(list, true);
+    await tab.shot('21-program-360.png');
+    await sound('Program');
+
+    // Ay: yalnız görsel
+    await view(tab, 'month');
+    t.eq(await tab.count('#calendar-grid button.task-tick'), 0, 'ayda düğme tik yok');
+    t.ok(await tab.count('#calendar-grid span.task-tick[aria-hidden="true"]') > 0, 'ayda görsel tik');
+    t.eq(await struck('#calendar-grid .cell-name.task-done > span'), 'line-through', 'ayda üstü çizili');
+    t.ok(await tab.ev(`document.querySelector('${S.cell(today)}').getAttribute('aria-label').includes('görev')`), 'hücre etiketi');
+    await tab.shot('21-ay-360.png');
+    await sound('Ay');
+
+    // Düzenleyiciden göreve çevirme ve geri
+    await tab.tap(S.todayTab);
+    await tab.ev(`[...document.querySelectorAll('#today-events .day-card')].find(b => b.textContent.includes('Akşam: Balık')).click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.visible('#task-field'), await tab.q('#note-task', 'checked')], [true, false], 'görev kutusu kapalı');
+    await tab.tap('#note-task');
+    await tab.shot('21-duzenleyici-360.png');
+    await sound('düzenleyici');
+    await tab.tap('#save');
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedildi');
+    t.eq((await row('Akşam: Balık')).task, [], 'göreve çevrildi');
+    t.eq(await tab.count(`#today-events .task-tick[data-task-id="${plain.id}"]`), 1, 'planda tik belirir');
+    // Kutuya dokunmadan kaydetmek tikleri korur
+    await tab.ev(`[...document.querySelectorAll('#today-events .day-card')].find(b => b.textContent.includes('Rapor yaz')).click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await tab.setValue('#title', 'Rapor yazıldı');
+    await tab.tap('#save');
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedildi');
+    t.eq((await row('Rapor yazıldı')).task, [today], 'tik korunur');
+    await tab.tap('#archive-tab');
+    await tab.tap('#capture-toggle');
+    t.ok(!(await tab.visible('#capture-kind')), 'Notlar sekmesinde seçim yok');
+  });
+});
+
+await scenario(22, 'Geri tuşu sekme içinde adım adım döner', async t => {
+  await withTab({ origin }, async tab => {
+    const seed = weekSeed();
+    seed.notes = seed.notes.map(n => ({ ...n, createdAt: '2026-10-01T09:00:00.000Z', updatedAt: '2026-10-01T09:00:00.000Z' }));
+    await tab.seed(seed);
+    await tab.openApp();
+    await size(tab, 390);
+    const place = () => tab.ev(`(() => { const on = document.querySelector('#calendar-views [aria-pressed="true"]')?.dataset.view; return [document.getElementById('home').dataset.tab, on, document.getElementById('calendar-date')?.dateTime]; })()`);
+    const back = async () => { await tab.ev('history.back(); 1'); await tab.settle(120); };
+    await tab.tap(S.calTab);
+    await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
+    // Gün sayfasında gezinme tek adımdır
+    await tab.tap(S.cell('2026-12-15'));
+    await tab.tap(S.cell('2026-12-17'));
+    t.eq(await place(), ['calendar', 'day', '2026-12-17'], 'gün seçildi');
+    await back();
+    t.eq(await place(), ['calendar', 'day', today], 'geri: gezmeye başlanan gün');
+    // Ay → gün → kayıt; geri her adımı ayrı döner
+    await view(tab, 'month');
+    await tab.tap(S.cell('2026-12-24'));
+    t.eq(await place(), ['calendar', 'day', '2026-12-24'], 'aydan güne');
+    await tab.ev(`document.querySelector('#calendar-timeline .card').click()`);
+    await tab.until(`!document.getElementById('detail').hidden`);
+    await back();
+    await tab.until(`document.getElementById('detail').hidden`);
+    t.eq(await place(), ['calendar', 'day', '2026-12-24'], 'kayıttan güne');
+    await back();
+    t.eq((await place()).slice(0, 2), ['calendar', 'month'], 'günden aya');
+    await back();
+    t.eq(await place(), ['calendar', 'day', today], 'aydan ilk ekrana');
+    // Hafta ilerletilir, başlangıca elle dönülürse boş adım kalmaz
+    await view(tab, 'week');
+    await tab.tap('#calendar-next');
+    await tab.tap('#calendar-next');
+    await back();
+    t.eq((await place()).slice(0, 2), ['calendar', 'day'], 'haftadan geldiği görünüme');
+    await back();
+    t.eq((await place())[0], 'today', 'en son Bugün');
+    // Bugün'deki hafta satırından açılan gün doğrudan Bugün'e döner
+    await tab.ev(`document.querySelector('#week-notes .week-row').click()`);
+    await tab.until(`!document.getElementById('calendar').hidden`);
+    await tab.settle(80);
+    await back();
+    t.eq((await place())[0], 'today', 'Bugün satırından açılan gün Bugün' + "'e döner");
+    // Notlar: grup seçimi
+    const kind = () => tab.ev(`document.querySelector('#filters [aria-pressed="true"]')?.dataset.kind ?? 'all'`);
+    await tab.tap('#library-tab');
+    await tab.ev(`document.querySelector('#filters [data-kind="kitap"]').click()`);
+    t.eq(await kind(), 'kitap', 'tür seçildi');
+    await back();
+    t.eq([(await place())[0], await kind()], ['library', 'all'], 'geri önce türü kaldırır');
+    await back();
+    t.eq((await place())[0], 'today', 'sonra sekmeden çıkar');
   });
 });
 

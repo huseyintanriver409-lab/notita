@@ -1,5 +1,5 @@
-import { validateImport } from './backup.js?v=41';
-import { checkKey, isValidDateKey } from './model.js?v=41';
+import { validateImport } from './backup.js?v=42';
+import { checkKey, isValidDateKey } from './model.js?v=42';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -40,6 +40,8 @@ function validateNote(row, checked) {
   if (row.status != null && row.status !== checked.status) throw invalid();
   if (row.progress != null && row.progress !== checked.progress) throw invalid();
   if (row.score != null && row.score !== checked.score) throw invalid();
+  // Görev alanının içeriği denetlenmez: eski istemcinin taşıdığı ya da dağınık tikler eşitlemeyi kilitlemesin.
+  if (row.task != null && !Array.isArray(row.task)) throw invalid();
   if (row.kind !== checked.kind) throw invalid();
 }
 

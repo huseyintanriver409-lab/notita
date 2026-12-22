@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { occurrences, nextOccurrence, splitOccurrence, reminderAt, completeReminder, normalizeRepeat, normalizeEndDate, repeatText } from '../js/recurrence.js?v=41';
+import { occurrences, nextOccurrence, splitOccurrence, reminderAt, completeReminder, normalizeRepeat, normalizeEndDate, repeatText } from '../js/recurrence.js?v=42';
 
 const day = 86400000;
 const key = n => new Date(n).toISOString().slice(0,10);
@@ -105,7 +105,7 @@ test('normalleştirme, uzak tarihler, artık gün ve hatırlatma bitişi', () =>
 test('yaz saatinin iki geçişinde takvim günleri ve yerel saat korunur', () => {
   const script = `
     import assert from 'node:assert/strict';
-    import { reminderAt, occurrences } from ${JSON.stringify(new URL('../js/recurrence.js?v=41',import.meta.url).href)};
+    import { reminderAt, occurrences } from ${JSON.stringify(new URL('../js/recurrence.js?v=42',import.meta.url).href)};
     for (const d of ['2024-03-10','2024-11-03']) {
       const note = {date:d,repeat:{freq:'day',count:2},remindBefore:-540};
       assert.equal(reminderAt(note,new Date(d+'T00:00')),d+'T09:00');

@@ -809,3 +809,25 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 }
 .capture-calendars .group-option { width: 100%; border: 0; background: transparent; color: var(--text); font: inherit; text-align: start; }
 .capture-calendars [aria-selected="true"] { font-weight: 600; }
+
+/* Görev tiki: kartın kardeşi; çerçevesi takvim rengini alır. Tamamlanan üstü çizili ve soluk. */
+.task-tick { display: grid; flex: none; place-items: center; width: 40px; min-height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; }
+.task-tick[data-color] .routine-mark { border-color: var(--group-color); }
+.task-tick.done .routine-mark svg { visibility: visible; }
+.task-done :is(.day-name, .card-title, .agenda-title, .timeline-title), .tg-bar.task-done span, .cell-name.task-done > span { color: var(--muted); text-decoration: line-through; }
+.compact-body.task-done span { color: var(--muted); text-decoration: line-through; }
+.note-row.has-task { display: flex; align-items: center; }
+.note-row.has-task .card { flex: 1; min-width: 0; }
+/* Bugün: planda tik saatin yanında, gecikmişte satırın başında. */
+.day-list li.has-task { position: relative; display: flex; align-items: center; }
+.today .has-task .day-card { flex: 1; min-width: 0; }
+#today-events .day-card { column-gap: 12px; }
+#today-events .has-task .task-tick { position: absolute; z-index: 1; left: calc(3.4rem + 8px); top: 50%; translate: 0 -50%; }
+#today-events .has-task .day-body { padding-inline-start: 36px; }
+.task-field { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 8px; cursor: pointer; }
+.task-field input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
+.task-field small { display: block; color: var(--muted); font-size: .8rem; }
+.task-field[hidden] { display: none; }
+.capture-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.capture-kind[hidden] { display: none; }
+#capture-where { min-width: 0; color: var(--muted); font-size: .8125rem; }

@@ -20,7 +20,15 @@
 #calendar-date { display: grid; gap: 4px; }
 .date-number { font: 400 2.8rem/1 var(--serif); }
 #calendar-day .calendar-heading { margin-bottom: 14px; }
-#calendar-notes { min-height: 0; }
+#calendar-notes, #calendar-allday { min-height: 0; }
+.day-allday { display: grid; gap: 6px; margin-bottom: 14px; }
+.day-allday > .eyebrow { color: var(--muted); }
+#calendar-allday { display: grid; gap: 6px; justify-content: stretch; justify-items: stretch; align-items: stretch; }
+#calendar-allday :is(.card-icon, .card-time) { display: none; }
+#calendar-allday .card { display: block; width: 100%; min-height: 44px; margin: 0; padding: 8px 12px; text-align: start; }
+#calendar-allday .card-title { font: 500 .95rem/1.35 var(--sans, inherit); }
+#calendar-add-note { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; color: var(--muted); font-size: .875rem; text-align: start; }
+#calendar-add-note svg { flex: none; width: 18px; height: 18px; }
 #calendar-items:not(:empty) { margin-bottom: 12px; }
 #calendar-items:empty { display: none; }
 .timeline { position: relative; height: var(--timeline-height); margin: 4px 0 18px; }
@@ -123,6 +131,35 @@
   .tg[data-days="7"] :is(.tg-bar, .tg-holiday, .tg-check, .tg-more) { margin-inline: 1px; padding-inline: 3px; font-size: .68rem; }
   .tg[data-days="7"] .tg-corner { font-size: .6rem; }
   .tg[data-days="7"] .tg-caption { line-height: 1.1; max-width: 30px; }
+}
+
+/* Görev tikleri: blokta ve tüm gün çubuğunda yazıya yer açılır. */
+.compact-row.has-task .card { flex: 1; min-width: 0; }
+.timeline-item > .task-tick { position: absolute; top: 2px; left: 6px; z-index: 1; width: 22px; height: 24px; max-height: calc(100% - 4px); min-height: 0; }
+.timeline-item.short > .task-tick { top: 1px; max-height: calc(100% - 2px); }
+.timeline-item .routine-mark { width: 16px; height: 16px; }
+.timeline-item .routine-mark svg, .tg-allday .routine-mark svg { width: 11px; height: 11px; }
+:is(.timeline, .tg) .has-task .timeline-block { padding-inline-start: 28px; }
+.timeline-item.short .routine-mark { width: 14px; height: 14px; }
+.tg-allday > .task-tick { align-self: center; justify-self: start; z-index: 1; width: 20px; height: 22px; min-height: 0; margin-inline-start: 4px; }
+.tg-allday .routine-mark { width: 14px; height: 14px; }
+.tg .tg-bar.with-task { padding-inline-start: 22px; }
+.agenda-row.has-task { display: flex; align-items: center; gap: 2px; }
+.agenda-row.has-task .agenda-item { flex: 1; min-width: 0; }
+.agenda-list:has(.has-task) .agenda-row:not(.has-task) { padding-inline-start: 42px; }
+.cell-name .task-tick { display: inline-grid; width: auto; min-height: 0; margin-inline-end: 2px; vertical-align: -1px; }
+.cell-name .routine-mark { width: 9px; height: 9px; }
+.cell-name .routine-mark svg { width: 7px; height: 7px; }
+/* Telefonda yedi günlük sütun dardır: tik küçülür; yan yana bloklarda yer kalmadığından gizlenir. */
+@media (max-width: 899px) {
+  .tg[data-days="7"] .timeline-item > .task-tick { left: 3px; width: 14px; }
+  .tg[data-days="7"] .has-task .timeline-block { padding-inline-start: 17px; }
+  .tg[data-days="7"] .routine-mark { width: 12px; height: 12px; }
+  .tg[data-days="7"] .routine-mark svg { width: 9px; height: 9px; }
+  .tg[data-days="7"] .split.has-task > .task-tick { display: none; }
+  .tg[data-days="7"] .split.has-task .timeline-block { padding-inline-start: 2px; }
+  .tg[data-days="7"] .tg-allday > .task-tick { width: 14px; margin-inline-start: 2px; }
+  .tg[data-days="7"] .tg-bar.with-task { padding-inline-start: 16px; }
 }
 
 /* Program ve Yıl */

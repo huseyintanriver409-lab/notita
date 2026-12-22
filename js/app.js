@@ -1,18 +1,18 @@
-import { drawToday, syncTodayClock } from './today.js?v=41';
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=41';
-import { kindManagerButton } from './ui.js?v=41';
-import * as db from './db.js?v=41';
+import { drawToday, syncTodayClock } from './today.js?v=42';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=42';
+import { kindManagerButton } from './ui.js?v=42';
+import * as db from './db.js?v=42';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=41';
+} from './model.js?v=42';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=41';
+} from './ui.js?v=42';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -65,6 +65,8 @@ let clockTimer;
 let captureDay;
 let captureEvent = null;
 let captureDated = false;
+let captureTask = false;
+const ticking = new Set();
 let captureGroup = null; // Hızlı yakalamada seçili takvim (grup kimliği); null: Diğer.
 const captureGroupKey = 'notita-capture-calendar';
 let quick = null;
@@ -99,14 +101,14 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=41'),
-  routines: () => import('./routines.js?v=41'),
-  backup: () => import('./backup.js?v=41'),
-  editor: () => import('./editor.js?v=41'),
-  sync: () => import('./sync.js?v=41'),
-  inbox: () => import('./inbox.js?v=41'),
+  calendar: () => import('./calendar.js?v=42'),
+  routines: () => import('./routines.js?v=42'),
+  backup: () => import('./backup.js?v=42'),
+  editor: () => import('./editor.js?v=42'),
+  sync: () => import('./sync.js?v=42'),
+  inbox: () => import('./inbox.js?v=42'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=41', routines: './css/routines.css?v=41', inbox: './css/inbox.css?v=41' };
+const styleFiles = { calendar: './css/calendar.css?v=42', routines: './css/routines.css?v=42', inbox: './css/inbox.css?v=42' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -121,6 +123,7 @@ const lazyContext = {
   routines: () => routines,
   checks: () => checks,
   captureDay: () => captureDay,
+  step,
   homeHidden: () => home.hidden,
   todayVisible: () => !todayFeed.hidden && !home.hidden,
   toggleCapture: (...args) => toggleCapture(...args),
@@ -233,7 +236,7 @@ function closeOverlay() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=41');
+  const mod = await import('./native.js?v=42');
   native = mod;
   await mod.init({
     notes: () => notes,
@@ -246,6 +249,7 @@ async function startNative() {
     showNote(id) {
       if (!notes.some((note) => note.id === id) || history.state?.notitaNoteId === id) return;
       document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+      writePlace();
       history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: id }, '');
       syncRoute();
     },
@@ -300,6 +304,7 @@ function syncDay() {
     if (day && captureDay === day) captureDay = key;
     mods.calendar?.dayChanged(day, key);
     day = key;
+    drawCaptureKind();
     renderDayHeader(byId('day-name'), byId('day-date'), key);
     if (ready) {
       drawTodayNotes();
@@ -357,7 +362,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=41').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=42').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -438,6 +443,7 @@ function toggleCapture(open, targetDay = null, timeRange = null, dated = false) 
   captureDay = open ? targetDay : null;
   captureEvent = open && targetDay && timeRange ? timeRange : null;
   capture.placeholder = captureEvent ? `${captureEvent.start} için başlık…` : typeof captureDated === 'string' ? `${quickDay.format(new Date(targetDay + 'T00:00:00Z'))} – ${quickDay.format(new Date(captureDated + 'T00:00:00Z'))} için başlık…` : captureDated ? 'Tüm gün için başlık…' : 'Yaz…';
+  if (captureForm.hidden) captureTask = false; // her açılış gün notuyla başlar
   captureForm.hidden = !open;
   toggleCaptureCalendars(false);
   drawCaptureCalendar();
@@ -447,7 +453,29 @@ function toggleCapture(open, targetDay = null, timeRange = null, dated = false) 
     capture.focus({ preventScroll: true });
   }
   suggestQuick();
+  drawCaptureKind();
   mods.calendar?.draft(captureDay, captureEvent);
+}
+
+// Güncelleme anında önbellekteki eski HTML'de bu seçim olmayabilir.
+const captureKind = byId('capture-kind');
+
+// Yazılanın biçimi ve gideceği yer; yalnız Bugün ve Takvim'de.
+function drawCaptureKind() {
+  if (!captureKind) return;
+  captureKind.hidden = captureForm.hidden || isListTab(home.dataset.tab);
+  if (captureKind.hidden) return;
+  const planned = quick?.on ? quick : null;
+  const event = planned ? planned.event : captureEvent;
+  const long = date => quickDay.format(new Date(date + 'T00:00:00Z'));
+  const date = planned?.date ?? captureDay ?? day;
+  let when = date === day ? 'Bugün' : long(date);
+  if (!planned && typeof captureDated === 'string') when += ' – ' + long(captureDated);
+  byId('capture-where').textContent = when + ' · ' + (event ? `${event.start}–${event.end}` : 'tüm gün');
+  for (const button of captureKind.querySelectorAll('[data-task]')) {
+    button.setAttribute('aria-pressed', String(Boolean(button.dataset.task) === captureTask));
+    if (!button.dataset.task) button.textContent = event ? 'Etkinlik' : 'Gün notu';
+  }
 }
 
 const quickButton = byId('quick-date');
@@ -457,7 +485,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=41').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=42').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -465,6 +493,7 @@ function suggestQuick() {
   const on = Boolean(found && quick?.on);
   quick = found && { ...found, on };
   quickButton.hidden = !found;
+  drawCaptureKind();
   if (!found) return;
   const { date, event, repeat } = found;
   const text = [quickDay.format(new Date(date + 'T00:00:00Z')), event && `${event.start}–${event.end}`, repeat && 'tekrarlı'].filter(Boolean).join(' · ');
@@ -597,7 +626,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=41');
+    const manager = await import('./kinds-dialog.js?v=42');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -659,6 +688,8 @@ function setTab(tab) {
       if (home.dataset.tab !== 'calendar') return;
       calendarFeed.hidden = false;
       restoreScroll();
+      // Yenilenen sayfada takvim baştan açılır; geçmişte kalan eski yer geçersizdir.
+      if (history.state?.notitaPlace) history.replaceState({ ...history.state, notitaPlace: undefined }, '');
     }).catch(() => {
       if (home.dataset.tab !== 'calendar') return;
       setTab('today');
@@ -682,8 +713,52 @@ function restoreScroll() {
 
 function navigateTab(tab) {
   if (home.dataset.tab === tab) return;
+  writePlace();
   history.pushState({ notitaTab: tab }, '');
   setTab(tab);
+}
+
+// Geri tuşu: sekme içindeki adımlar da (takvimde görünüm ve gün, listede grup) geçmişe yazılır.
+// fresh olmayan art arda adımlar tek kayıtta toplanır; geri, gezmeye başlanan yere döner.
+let placeTimer;
+let pendingPlace = null;
+function writePlace() {
+  clearTimeout(placeTimer);
+  if (pendingPlace) history.replaceState(pendingPlace, '');
+  pendingPlace = null;
+}
+
+function step(name, from, to, fresh = false) {
+  const current = history.state?.[name];
+  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  if (current?.from && JSON.stringify(current.from) === JSON.stringify(to)) {
+    pendingPlace = null;
+    return void history.back();
+  }
+  if (current?.from && !fresh) {
+    // Hızlı gezinmede her adımda geçmişe yazmak çizimi yavaşlatır; son yer durunca yazılır.
+    clearTimeout(placeTimer);
+    pendingPlace = { ...history.state, [name]: { ...to, from: current.from } };
+    placeTimer = setTimeout(writePlace, 250);
+    return;
+  }
+  writePlace();
+  history.replaceState({ ...history.state, notitaTab: home.dataset.tab, [name]: { ...current, ...from } }, '');
+  history.pushState({ ...history.state, [name]: { ...to, from } }, '');
+}
+
+// Geri dönülen kaydın takvim günü ya da liste grubu yerine konur.
+function restorePlace(state) {
+  if (home.dataset.tab === 'calendar' && state?.notitaPlace) mods.calendar?.showPlace(state.notitaPlace);
+  const saved = isListTab(home.dataset.tab) && state?.notitaList;
+  if (!saved) return;
+  const wanted = saved.filter === 'all' || listViews[listTab].kinds.includes(saved.filter) ? saved.filter : 'all';
+  if (wanted === filter && saved.status === statusFilter) return;
+  filter = wanted;
+  statusFilter = saved.status;
+  selectChip(filters, filter);
+  syncStatusChip();
+  drawNotes(true);
 }
 
 function findCard(container, selector, id) {
@@ -732,6 +807,7 @@ function syncRoute() {
     }
     return;
   }
+  restorePlace(state);
   const wasOpen = mods.editor?.reset();
   if (!wasOpen && !oldRoutineId) {
     if (previousTab !== tab) byId(tab + '-tab').focus({ preventScroll: true });
@@ -814,6 +890,7 @@ async function submitCapture(event) {
     // Bugün ve Takvim'de yazılan kayıt takvime gider: tarihsizse bugüne, seçili takvime ("Diğer" = takvimsiz).
     if (!archive) {
       note.date ??= todayKey();
+      if (captureTask) note.task = [];
       note.groupId = captureGroup !== null && groups.has(captureGroup) ? captureGroup : null;
     }
     if (await db.addIfMissing(note)) scheduleSync();
@@ -828,6 +905,32 @@ async function submitCapture(event) {
   } finally {
     sending = false;
     resizeCapture();
+  }
+}
+
+// Görev tiki: tek yerden. Yeniden çizimde odak aynı tikte kalır.
+async function tickTask(button) {
+  const { taskId, date } = button.dataset;
+  const note = notes.find((item) => item.id === taskId);
+  if (!note || ticking.has(taskId)) return;
+  ticking.add(taskId);
+  const focused = document.activeElement === button;
+  const pane = activeFeed();
+  const same = () => [...pane.querySelectorAll('.task-tick')].filter((item) => item.dataset.taskId === taskId && item.dataset.date === date);
+  const index = same().indexOf(button);
+  showMessage(homeMessage, '');
+  try {
+    const { toggleTask } = await import('./change.js?v=42');
+    const saved = await toggleTask(lazyContext, note, date);
+    if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
+      const ticks = same();
+      (ticks[index] ?? ticks[0] ?? (undoBar.hidden ? pane : undoButton)).focus({ preventScroll: true });
+    }
+    if (!saved) showMessage(homeMessage, 'Kayıt değişti. Tekrar deneyin.');
+  } catch {
+    showMessage(homeMessage, 'Kayıt güncellenemedi.');
+  } finally {
+    ticking.delete(taskId);
   }
 }
 
@@ -1078,7 +1181,7 @@ function attachEvents() {
     // The user moved elsewhere while the module was loading.
     if (home.dataset.tab !== from && home.dataset.tab !== 'calendar') return;
     if (home.dataset.tab !== 'calendar') navigateTab('calendar');
-    if (date) mods.calendar.setView('day', date);
+    if (date) mods.calendar.showPlace({ view: 'day', day: date });
   }
   lazyContext.openDay = openCalendar;
   byId('due-reminders').addEventListener('click', event => {
@@ -1095,6 +1198,13 @@ function attachEvents() {
     rememberCaptureGroup(option.dataset.calendar || null);
     drawCaptureCalendar();
     toggleCaptureCalendars(false);
+    capture.focus({ preventScroll: true });
+  });
+  captureKind?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-task]');
+    if (!button) return;
+    captureTask = Boolean(button.dataset.task);
+    drawCaptureKind();
     capture.focus({ preventScroll: true });
   });
   captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden, calendarFeed.hidden ? null : mods.calendar?.currentDay()));
@@ -1140,19 +1250,23 @@ function attachEvents() {
     }
   });
   statusChip.addEventListener('click', () => {
+    const from = { filter, status: statusFilter };
     statusFilter = statusFilter === 'done' ? null : nextStatus(statusFilter);
     syncStatusChip();
     drawNotes(true);
+    step('notitaList', from, { filter, status: statusFilter });
   });
   filters.addEventListener('click', (event) => {
     const manager = event.target.closest('[data-manage-kinds]');
     if (manager) return openKinds(manager, undefined, listTab === 'archive' ? 'notes' : 'library');
     const button = event.target.closest('button');
     if (!button?.dataset.kind || !ready) return;
+    const from = { filter, status: statusFilter };
     filter = button.dataset.kind;
     selectChip(filters, filter);
     syncStatusChip();
     drawNotes(true);
+    step('notitaList', from, { filter, status: statusFilter });
   });
   menuToggle.addEventListener('click', () => toggleMenu(menu.hidden));
   themeToggle.addEventListener('click', () => {
@@ -1200,6 +1314,8 @@ function attachEvents() {
   syncOff.addEventListener('click', () => mods.sync?.disconnect());
   importFile.addEventListener('change', importNotes);
   home.addEventListener('click', (event) => {
+    const tick = event.target.closest('button.task-tick');
+    if (tick) return void tickTask(tick);
     const statusButton = event.target.closest('.card-status');
     if (statusButton) {
       const note = notes.find((item) => item.id === statusButton.dataset.id);
@@ -1210,10 +1326,15 @@ function attachEvents() {
     const note = card && notes.find((item) => item.id === card.dataset.id);
     if (!note) return;
     previousCard = { id: note.id, list: card.closest('ul') };
+    writePlace();
     history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: note.id, notitaOccurrence: card.dataset.occurrence }, '');
     syncRoute();
   });
-  window.addEventListener('popstate', syncRoute);
+  window.addEventListener('popstate', () => {
+    clearTimeout(placeTimer);
+    pendingPlace = null;
+    syncRoute();
+  });
   window.addEventListener('online', () => { if (ready) warmCovers(); });
   document.addEventListener('visibilitychange', () => {
     syncTodayClock(lazyContext);

@@ -6,7 +6,7 @@ Claude araçları çağırır. Bu küçük sunucu (Cloudflare Workers, ücretsiz
 | --- | --- |
 | `ozet` | Bugün, bu hafta, hatırlatmalar, rutinler, gelen kutusu, gruplar, türler |
 | `ara`, `getir` | Kayıt bulur, tamamını okur |
-| `ekle`, `guncelle`, `sil` | Not, link, tarif, eser ve saatli etkinlik |
+| `ekle`, `guncelle`, `sil` | Not, link, tarif, eser, saatli etkinlik ve tikli görev |
 | `grup_kaydet` | Grup ekler, adını ya da rengini değiştirir |
 | `rutin_tikle` | Rutin tiki koyar ya da kaldırır |
 

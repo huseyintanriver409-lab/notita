@@ -1,11 +1,12 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=41';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=41';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=41';
-export { addDays, isMedia, isValidDateKey, todayKey };
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=42';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=42';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=42';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=42';
+export { addDays, isMedia, isTask, isTaskDone, isValidDateKey, todayKey };
 export const kinds = builtins;
 
 const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds'];
-const calendarDefaults = { endDate: null, repeat: null, location: '', color: null, remindBefore: null, icsUid: null };
+const calendarDefaults = { endDate: null, repeat: null, location: '', color: null, remindBefore: null, icsUid: null, task: null };
 const coverHosts = new Set(['s4.anilist.co', 'static.tvmaze.com', 'upload.wikimedia.org', 'covers.openlibrary.org']);
 
 export const coverDataLimit = 150000;
@@ -215,10 +216,12 @@ export function normalizeEvent(event, endDate = null) {
 
 export function calendarFields(note) {
   const endDate = normalizeEndDate(note.date, note.endDate);
+  const repeat = normalizeRepeat(note.repeat, note.date);
   return {
     endDate,
     event: isValidDateKey(note.date) ? normalizeEvent(note.event, endDate) : null,
-    repeat: normalizeRepeat(note.repeat, note.date),
+    repeat,
+    task: normalizeTask(note.task, note.date, repeat),
     location: typeof note.location === 'string' ? note.location.slice(0, 200) : '',
     color: groupColors.includes(note.color) ? note.color : null,
     remindBefore: isValidDateKey(note.date) && Number.isInteger(note.remindBefore)
@@ -315,6 +318,21 @@ export function upcomingOccurrences(notes, dateKey, days = 7) {
   const lastDay = addDays(dateKey, days - 1) ?? '9999-12-31';
   return notes.flatMap(note => occurrences(note, dateKey, lastDay))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.note.title ?? '').localeCompare(b.note.title ?? '', 'tr'));
+}
+
+// Günü geçmiş, tiklenmemiş görevler; eskiden yeniye. days: son gününden bu yana geçen gün.
+// Seride yalnız en son kaçan gün gelir; ondan sonra (bugünden önce) tiklenen bir gün varsa hiç gelmez.
+export function overdueTasks(notes, today) {
+  const rows = [];
+  const yesterday = addDays(today, -1);
+  for (const note of notes) {
+    if (!isTask(note) || !isValidDateKey(note.date) || note.date >= today) continue;
+    const from = note.repeat ? [note.date, addDays(today, -400)].sort().at(-1) : note.date;
+    const last = occurrences(note, from, yesterday).filter(({ date, endDate }) => (endDate ?? date) < today).at(-1);
+    if (!last || isTaskDone(note, last.date)) continue;
+    rows.push({ ...last, days: Math.round((Date.parse(today) - Date.parse(last.endDate ?? last.date)) / 86400000) });
+  }
+  return rows.sort((a, b) => a.date.localeCompare(b.date) || compareKeys(a.note.id, b.note.id));
 }
 
 export function upcomingNotes(notes, dateKey, days = 7) {

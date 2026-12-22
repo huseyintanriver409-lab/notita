@@ -1,7 +1,7 @@
-import { addDays, dayEvents, isMedia, progressUnit, recentNotes } from './model.js?v=41';
-import { kindLabel, statusLabels } from './kinds.js?v=41';
-import { dayDate, dot, element, groupColor, renderCards } from './ui.js?v=41';
-import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=41';
+import { addDays, dayEvents, isMedia, isTaskDone, overdueTasks, progressUnit, recentNotes } from './model.js?v=42';
+import { kindLabel, statusLabels } from './kinds.js?v=42';
+import { addTick, dayDate, dot, element, groupColor, renderCards, showsTask } from './ui.js?v=42';
+import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=42';
 
 const byId = id => document.getElementById(id);
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
@@ -22,8 +22,8 @@ function fill(id, children) {
   list.replaceChildren(...children);
   list.closest('section').hidden = !children.length;
   if (focused) {
-    const { id: noteId, occurrence, day } = focused.dataset;
-    const same = [...list.querySelectorAll('button, input')].find(el => noteId || day
+    const { id: noteId, occurrence, day, taskId, date } = focused.dataset;
+    const same = [...list.querySelectorAll('button, input')].find(el => taskId ? el.dataset.taskId === taskId && el.dataset.date === date : noteId || day
       ? el.dataset.id === noteId && el.dataset.occurrence === occurrence && el.dataset.day === day
       : el.tagName === focused.tagName && (el.tagName === 'INPUT' || el.textContent === focused.textContent));
     (same || list.querySelector('.card') || byId('today')).focus({ preventScroll: true });
@@ -55,6 +55,17 @@ function planRow({ note, state }, groups) {
   button.append(time, body);
   const row = item(button);
   groupColor(row, color);
+  addTick(row, button, note, note.occurrence || note.date, color);
+  return row;
+}
+
+function overdueRow({ note, date, days }, groups) {
+  const button = card(note, date);
+  const body = element('span', 'day-body');
+  body.append(element('span', 'day-name', name(note)), element('small', '', days === 1 ? 'dün' : `${days} gün gecikti`));
+  button.append(body);
+  const row = item(button);
+  addTick(row, button, note, date, note.color || groups.get(note.groupId)?.color);
   return row;
 }
 
@@ -89,7 +100,7 @@ const cleared = { date: null, endDate: null, groupId: null, event: null, remindB
 
 async function save(ctx, note, date, fields, label) {
   try {
-    const { change } = await import('./change.js?v=41');
+    const { change } = await import('./change.js?v=42');
     const result = await change(ctx, note, date, fields, { label });
     if (result === false) ctx.showMessage('Kayıt değişti. Tekrar deneyin.');
   } catch { ctx.showMessage('Kayıt güncellenemedi.'); }
@@ -150,7 +161,7 @@ function eveningView(ctx, note, slot, day) {
   body.append(element('span', 'day-name', name(note)), element('small', '', kindLabel(note.kind) + ' · ' + workReason(note, day)),
     element('small', 'free-time'));
   button.append(cover, body);
-  import('./covers.js?v=41').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
+  import('./covers.js?v=42').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
   const actions = element('div', 'day-actions');
   if (slot) actions.append(action('Akşama koy', () => {
     const now = minute();
@@ -184,8 +195,10 @@ export function drawToday(ctx) {
   const groups = ctx.groups();
   const dated = notes.filter(n => n.date);
   const rows = plan(dated, day, minute());
-  const tomorrow = dayEvents(dated.filter(n => n.event), addDays(day, 1))[0];
+  const tomorrow = dayEvents(dated.filter(n => n.event), addDays(day, 1))
+    .find(n => !isTaskDone(n, n.occurrence || n.date));
   const planned = rows.some(r => isMedia(r.note.kind));
+  fill('overdue', overdueTasks(notes, day).filter(row => showsTask(row.note)).map(row => overdueRow(row, groups)));
   fill('today-events', rows.map(row => planRow(row, groups)));
   fill('week-notes', weekDays(dated, day).map(row => weekRow(row, ctx.openDay)));
   fill('upcoming', upcoming(dated, day).map(({ note, label }) => {
@@ -210,8 +223,8 @@ export function drawToday(ctx) {
       if (row.state) row.state = planState(start, end, now);
       const node = byId('today-events')?.children[i];
       if (!node) return;
-      if (node.className !== (row.state || '')) node.className = row.state || '';
-      text(node.querySelector('.remaining'), row.state === 'now' ? `${end - now} dk kaldı` : '');
+      for (const state of ['past', 'now', 'next']) node.classList.toggle(state, row.state === state);
+      text(node.querySelector('.remaining'), row.state === 'now' && !row.done ? `${end - now} dk kaldı` : '');
       const first = note.text?.trim().split('\n')[0].trim();
       text(node.querySelector('.plan-detail'), (!row.state && mealLine(note.text, now)) || note.location || (first !== note.title && first) || '');
     });
