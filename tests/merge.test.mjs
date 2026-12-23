@@ -11,7 +11,7 @@ const check = { routineId: 'read', date: '2026-12-13' };
 const key = checkKey(check.routineId, check.date);
 
 test('missing archive arrays are empty, including archive metadata alone', () => {
-  const empty = { notes: [], groups: [], routines: [], checks: [], kinds: [], deleted: [] };
+  const empty = { notes: [], groups: [], routines: [], checks: [], kinds: [], alarms: [], deleted: [] };
   assert.deepEqual(merge(undefined, { schema: 4 }), empty);
   assert.ok(archivesEqual({}, empty));
 });

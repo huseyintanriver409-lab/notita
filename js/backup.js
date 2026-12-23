@@ -1,11 +1,12 @@
-import { validId, normalizeKind } from './kinds.js?v=42';
-import * as db from './db.js?v=42';
-import { saveFile } from './files.js?v=42';
+import { validId, normalizeKind } from './kinds.js?v=43';
+import { normalizeAlarms } from './alarms.js?v=43';
+import * as db from './db.js?v=43';
+import { saveFile } from './files.js?v=43';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteProgress, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=42';
-import { showMessage } from './ui.js?v=42';
+} from './model.js?v=43';
+import { showMessage } from './ui.js?v=43';
 
 let ctx;
 
@@ -120,10 +121,10 @@ export function validateImport(value) {
   }
   const skipped = value.notes.length - notes.length + incomingGroups.length - groups.length
     + incomingRoutines.length - routines.length + incomingChecks.length - checks.length;
-  return { notes, groups, routines, checks, kinds: importedKinds, skipped: skipped + definitions.length - importedKinds.length };
+  return { notes, groups, routines, checks, kinds: importedKinds, alarms: normalizeAlarms(value.alarms), skipped: skipped + definitions.length - importedKinds.length };
 }
 
-export function makeExport(notes, groups, routines = [], checks = [], kinds = []) {
+export function makeExport(notes, groups, routines = [], checks = [], kinds = [], alarms = []) {
   const groupIds = new Set(groups.map((group) => group.id));
   return {
     app: 'notita',
@@ -150,6 +151,7 @@ export function makeExport(notes, groups, routines = [], checks = [], kinds = []
     })),
     routines,
     checks,
+    alarms,
   };
 }
 
@@ -162,10 +164,11 @@ export function downloadArchive(archive, prefix = 'notita') {
 export async function exportNotes() {
   showMessage(ctx.homeMessage, '');
   try {
-    const [currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds] = await Promise.all([
-      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(), db.listKinds(),
+    const [currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds, currentAlarms] = await Promise.all([
+      db.listNotes(), db.listGroups(), db.listRoutines(), db.listChecks(), db.listKinds(), db.listAlarms(),
     ]);
-    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds);
+    const archive = makeExport(currentNotes, currentGroups, currentRoutines, currentChecks, currentKinds,
+      currentAlarms.filter(alarm => !alarm.removed));
     showMessage(ctx.homeMessage, await downloadArchive(archive));
   } catch {
     showMessage(ctx.homeMessage, 'Yedek dışa aktarılamadı.');

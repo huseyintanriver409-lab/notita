@@ -1,5 +1,5 @@
-import { addDays, isValidDateKey, todayKey } from './dates.js?v=42';
-import { isTask, isTaskDone, normalizeTask } from './task.js?v=42';
+import { addDays, isValidDateKey, todayKey } from './dates.js?v=43';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=43';
 
 const DAY = 86400000;
 const LAST = '9999-12-31';

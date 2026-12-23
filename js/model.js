@@ -1,11 +1,11 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=42';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=42';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=42';
-import { isTask, isTaskDone, normalizeTask } from './task.js?v=42';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=43';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=43';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=43';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=43';
 export { addDays, isMedia, isTask, isTaskDone, isValidDateKey, todayKey };
 export const kinds = builtins;
 
-const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds'];
+const archiveStores = ['notes', 'groups', 'routines', 'checks', 'kinds', 'alarms'];
 const calendarDefaults = { endDate: null, repeat: null, location: '', color: null, remindBefore: null, icsUid: null, task: null };
 const coverHosts = new Set(['s4.anilist.co', 'static.tvmaze.com', 'upload.wikimedia.org', 'covers.openlibrary.org']);
 
@@ -43,7 +43,7 @@ function archiveTime(value) {
 }
 
 export function mergeArchives(local, remote, now = new Date()) {
-  const result = { notes: [], groups: [], routines: [], checks: [], kinds: [], deleted: [] };
+  const result = { notes: [], groups: [], routines: [], checks: [], kinds: [], alarms: [], deleted: [] };
   const cutoff = +now - 90 * 86_400_000;
   const marks = new Map(archiveStores.map(store => [store, new Map()]));
   for (let mark of [...rows(local, 'deleted'), ...rows(remote, 'deleted')]) {

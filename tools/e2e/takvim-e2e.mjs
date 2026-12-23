@@ -530,7 +530,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     await tab.openApp('/');
     const dump = await tab.dump();
     t.eq(dump.stores.kinds?.keyPath, 'id', 'tür deposu');
-    t.eq(dump.version, 7, 'yeni uygulama IndexedDB sürümü');
+    t.eq(dump.version, 8, 'yeni uygulama IndexedDB sürümü');
     t.eq(dump.stores.covers?.keyPath, 'id', 'cihaza özel kapak deposu');
     t.eq([dump.stores.notes.rows.length, dump.stores.routines.rows.length, dump.stores.checks.rows.length, dump.stores.groups.rows.length],
       [5, 1, 3, 2], 'yükseltme sonrası kayıt sayıları');
@@ -601,7 +601,7 @@ await scenario(1, 'v3→v7 yükseltme (gerçek v3 verisi)', async t => {
     await tab.tap(S.todayTab);
     await tab.until(`!document.getElementById('today').hidden`);
     t.ok((await tab.texts('#today-routines .routine-label')).includes('Yürüyüş'), 'rutin Bugün’de görünmeli');
-    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→7');
+    t.info('v3: 5 not/1 rutin/3 tik/2 grup korundu; sürüm 3→8');
   });
 });
 
@@ -1316,7 +1316,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('#send');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
-      const { icon } = await import('/js/icons.js?v=42');
+      const { icon } = await import('/js/icons.js?v=43');
       const template = document.createElement('template');
       template.innerHTML = icon('tiyatro');
       return template.content.firstElementChild.isEqualNode(document.querySelector('#filters [data-kind="tiyatro"] svg'));
@@ -2147,7 +2147,7 @@ await scenario(20, 'Android kabuğu: bildirim, paylaşım, geri tuşu, dosya, te
       App: { addListener: on, minimizeApp: log('minimize') },
       SystemBars: { setStyle: log('style') },
       LocalNotifications: { addListener: on, createChannel: log('channel'), checkPermissions: log('check', { display: 'granted' }),
-        schedule: log('schedule'), cancel: log('cancel'), removeDeliveredNotificationsById: log('remove') },
+        schedule: log('schedule'), cancel: log('cancel'), getDeliveredNotifications: log('delivered', { notifications: [] }), removeDeliveredNotificationsById: log('remove') },
       Notita: { addListener: on, setTheme: log('theme'), saveFile: log('file'), print: log('print'),
         takeShare: log('share', () => { const value = window.__share ?? {}; window.__share = null; return value; }) },
     } };
@@ -2436,6 +2436,64 @@ await scenario(22, 'Geri tuşu sekme içinde adım adım döner', async t => {
     t.eq([(await place())[0], await kind()], ['library', 'all'], 'geri önce türü kaldırır');
     await back();
     t.eq((await place())[0], 'today', 'sonra sekmeden çıkar');
+  });
+});
+
+await scenario(23, 'Hatırlatıcılar: kurma, düzenleme, kapatma, silme ve geri alma', async t => {
+  const mock = `(${() => {
+    if (location.pathname !== '/') return;
+    const calls = window.__calls = [];
+    const log = (name, value) => async options => { calls.push([name, options]); return value; };
+    const addListener = () => {};
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      App: { addListener }, SystemBars: { setStyle: log('style') },
+      LocalNotifications: { addListener, createChannel: log('channel'), checkPermissions: log('check', { display: 'granted' }),
+        schedule: log('schedule'), cancel: log('cancel'), getDeliveredNotifications: log('delivered', { notifications: [] }), removeDeliveredNotificationsById: log('remove') },
+      Notita: { addListener, setTheme: log('theme'), takeShare: log('share', {}) },
+    } };
+  }})()`;
+  await withTab({ origin }, async tab => {
+    await tab.seed(mainSeed({ extras: true }));
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: mock });
+    await tab.openApp();
+    const alarms = () => tab.ev(`window.__calls.filter(c => c[0] === 'schedule').flatMap(c => c[1].notifications).filter(n => n.extra.alarmId).map(n => [n.title, n.schedule.on, n.schedule.allowWhileIdle, n.channelId])`);
+    const fill = (selector, value) => tab.ev(`(() => { const i = document.querySelector('${selector}'); i.value = '${value}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await tab.tap('#menu-toggle');
+    await tab.tap('#alarms-menu');
+    await tab.until(`document.getElementById('alarm-dialog')?.open`);
+    await tab.tap('#new-alarm');
+    await fill('#alarm-name', 'Kreatin');
+    await fill('#alarm-times input', '23:00');
+    await tab.shot('hatirlatici-form.png');
+    await tab.audit('hatirlatici-form');
+    await tab.tap('#alarm-form [type=submit]');
+    await tab.until(`document.querySelectorAll('#alarm-list li').length === 1`);
+    await tab.until(`window.__calls.some(c => c[0] === 'schedule' && c[1].notifications.some(n => n.extra.alarmId))`);
+    t.eq(await alarms(), [['Kreatin', { hour: 23, minute: 0 }, true, 'alarm']], 'her gün 23.00 yinelenen bildirim');
+    // İkinci saat: eskisi kalır, yalnız yenisi kurulur
+    await tab.tap('#alarm-list .alarm-open');
+    await tab.tap('#alarm-add-time');
+    await fill('#alarm-times .alarm-time:nth-of-type(2) input', '08:30');
+    await tab.tap('#alarm-form [type=submit]');
+    await tab.until(`window.__calls.filter(c => c[0] === 'schedule').flatMap(c => c[1].notifications).filter(n => n.extra.alarmId).length === 2`);
+    t.eq((await alarms())[1][1], { hour: 8, minute: 30 }, 'ikinci saat kurulur');
+    t.eq((await tab.texts('#alarm-list strong')).join(), '08:30 · 23:00', 'listede iki saat');
+    await tab.shot('hatirlatici-liste.png');
+    await tab.audit('hatirlatici-liste');
+    // Kapatınca iptal edilir
+    await tab.tap('#alarm-list [role=switch]');
+    await tab.until(`window.__calls.some(c => c[0] === 'cancel' && c[1].notifications.length === 2)`);
+    t.eq(await tab.ev(`document.querySelector('#alarm-list [role=switch]').getAttribute('aria-checked')`), 'false', 'anahtar kapalı');
+    // Silme ve geri alma
+    await tab.tap('#alarm-list .alarm-open');
+    await tab.tap('#alarm-delete');
+    await tab.until(`!document.getElementById('alarm-dialog').open && !document.getElementById('undo-bar').hidden`);
+    t.eq((await tab.dump()).stores.alarms.rows.map(a => a.removed), [true], 'silinen satır iz olarak kalır');
+    await tab.tap('#undo');
+    await tab.until(`document.getElementById('undo-bar').hidden`);
+    const dump = await tab.dump();
+    t.eq(dump.stores.alarms.rows.map(a => [a.name, a.removed]), [['Kreatin', false]], 'geri alındı');
+    t.eq([dump.stores.routines.rows.length, dump.stores.checks.rows.length], [mainSeed({ extras: true }).routines.length, mainSeed({ extras: true }).checks.length], 'rutin ve tiklere dokunulmaz');
   });
 });
 

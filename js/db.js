@@ -1,5 +1,5 @@
-import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteProgress, noteScore } from './model.js?v=42';
-import { completeReminder, reminderAt } from './recurrence.js?v=42';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteProgress, noteScore } from './model.js?v=43';
+import { completeReminder, reminderAt } from './recurrence.js?v=43';
 
 let connection;
 
@@ -12,6 +12,7 @@ const migrations = [
   [{ name: 'deleted', keyPath: ['store', 'id'] }],
   [{ name: 'kinds', keyPath: 'id' }],
   [{ name: 'covers', keyPath: 'id' }],
+  [{ name: 'alarms', keyPath: 'id' }],
 ];
 
 export function upgradeSteps(oldVersion) {
@@ -21,7 +22,7 @@ export function upgradeSteps(oldVersion) {
 function openDatabase() {
   if (!connection) {
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open('notita', 7);
+      const request = indexedDB.open('notita', 8);
       request.onupgradeneeded = ({ oldVersion }) => {
         for (const { name, keyPath, indexes = [] } of upgradeSteps(oldVersion)) {
           const store = request.result.objectStoreNames.contains(name)
@@ -395,8 +396,19 @@ export function listChecks(routineId) {
   });
 }
 
-const recordStores = ['groups', 'routines', 'notes', 'checks', 'kinds'];
+const recordStores = ['groups', 'routines', 'notes', 'checks', 'kinds', 'alarms'];
 const archiveStores = [...recordStores, 'deleted'];
+
+export function listAlarms() {
+  return transaction('alarms', 'readonly', (tx, finish) => {
+    const rows = tx.objectStore('alarms').getAll();
+    rows.onsuccess = () => finish(rows.result);
+  });
+}
+
+export function putAlarm(alarm) {
+  return transaction('alarms', 'readwrite', tx => tx.objectStore('alarms').put(alarm));
+}
 
 export function listKinds() {
   return transaction('kinds','readonly',(tx,finish) => {
@@ -583,7 +595,7 @@ export function toggleCheck(routineId, date) {
   });
 }
 
-export function mergeArchive({ notes, groups, routines = [], checks = [], kinds = [] }, at = new Date().toISOString()) {
+export function mergeArchive({ notes, groups, routines = [], checks = [], kinds = [], alarms = [] }, at = new Date().toISOString()) {
   // İçe aktarmayla yerelde olmayan bir kayıt gelirse damgası içe aktarma anına çekilir;
   // yoksa Drive'daki daha yeni silme izi onu bir sonraki eşitlemede yeniden siler.
   const fresh = (record) => ((record.updatedAt ?? record.createdAt) < at ? { ...record, updatedAt: at } : record);
@@ -600,6 +612,15 @@ export function mergeArchive({ notes, groups, routines = [], checks = [], kinds 
       store.put(routine);
       tx.objectStore('deleted').delete(['routines', routine.id]);
     }, fresh);
+    const alarmStore = tx.objectStore('alarms');
+    mergeLatest(alarmStore, alarms, 'updatedAt', alarm => alarmStore.put(alarm), fresh);
+    for (const alarm of alarms.filter(row => !row.removed)) {
+      // Yedekten geri gelen, burada silinmiş hatırlatıcıyı yeniden açar.
+      const request = alarmStore.get(alarm.id);
+      request.onsuccess = () => {
+        if (request.result?.removed) alarmStore.put({ ...alarm, updatedAt: request.result.updatedAt < at ? at : nextUpdatedAt(request.result.updatedAt) });
+      };
+    }
     const checkStore = tx.objectStore('checks');
     for (const check of checks) {
       // Eski yedekte checkedAt yoksa var olan tikin damgasını koru; yeni gelen tik içe aktarma anını alır.

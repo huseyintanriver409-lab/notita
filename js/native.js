@@ -1,6 +1,6 @@
 /* Android uygulaması (Capacitor): bildirim, paylaşım, geri tuşu, sistem çubukları ve yazdırma.
    Tarayıcıda hiç yüklenmez; app.js yalnız uygulamanın içinde çağırır. */
-import { planAlerts } from './alerts.js?v=42';
+import { planAlarms, planAlerts } from './alerts.js?v=43';
 
 const plugins = () => globalThis.Capacitor.Plugins;
 const storeKey = 'notita.alerts';
@@ -12,6 +12,11 @@ let working = Promise.resolve();
 function saved() {
   try { return JSON.parse(localStorage.getItem(storeKey)) || {}; }
   catch { return {}; }
+}
+
+export async function alertState() {
+  const { display } = await plugins().LocalNotifications.checkPermissions();
+  return display === 'denied' ? 'denied' : 'ready';
 }
 
 async function allowed() {
@@ -28,7 +33,8 @@ async function syncAlerts() {
   const notes = ctx.notes();
   const alerts = planAlerts(notes, now);
   const old = saved();
-  const wanted = new Map(alerts.map(alert => [String(alert.id), alert]));
+  const alarms = planAlarms(ctx.alarms());
+  const wanted = new Map([...alerts, ...alarms].map(alert => [String(alert.id), alert]));
   const open = new Set(notes.filter(note => note.remindAt && !note.remindDone).map(note => note.id));
   const kept = {};
   const gone = [];
@@ -43,11 +49,15 @@ async function syncAlerts() {
   }
   // Açılışta hepsi yeniden kurulur: uygulama zorla durdurulduysa ya da veri başka telefondan geldiyse alarmlar silinmiştir.
   const added = alerts.filter(alert => fresh || !old[alert.id]);
+  // Yinelenen hatırlatıcı bildirim çubuğunda duruyorsa zaten kuruludur; yeniden kurmak bildirimi siler.
+  const shown = fresh && alarms.length
+    ? new Set((await local.getDeliveredNotifications()).notifications.map(item => item.id)) : new Set();
+  added.push(...alarms.filter(alarm => !old[alarm.id] || (fresh && !shown.has(alarm.id))));
   if (added.length && await allowed()) {
-    await local.schedule({ notifications: added.map(({ id, noteId, at, title, body }) => ({
-      id, title, body, channelId: 'hatirlatma', schedule: { at: at.toISOString(), allowWhileIdle: true }, extra: { noteId },
-    })) });
-    for (const { id, noteId, at } of added) kept[id] = { noteId, at: +at };
+    await local.schedule({ notifications: added.map(({ id, noteId, alarmId, at, on, title, body }) => (alarmId
+      ? { id, title, body, channelId: 'alarm', schedule: { on, allowWhileIdle: true }, extra: { alarmId } }
+      : { id, title, body, channelId: 'hatirlatma', schedule: { at: at.toISOString(), allowWhileIdle: true }, extra: { noteId } })) });
+    for (const { id, noteId, alarmId, at } of added) kept[id] = alarmId ? { alarmId } : { noteId, at: +at };
     fresh = false;
   } else if (added.length) {
     for (const { id } of added) delete kept[id];
@@ -100,6 +110,7 @@ export async function init(context) {
     if (id) ctx.showNote(id);
   });
   await LocalNotifications.createChannel({ id: 'hatirlatma', name: 'Hatırlatmalar', importance: 4, visibility: 0, vibration: true });
+  await LocalNotifications.createChannel({ id: 'alarm', name: 'İlaç, takviye ve mini alarmlar', importance: 4, visibility: 0, vibration: true });
   await takeShare().catch(() => ctx.showMessage('Paylaşılan kayıt eklenemedi.'));
   notesChanged();
 }

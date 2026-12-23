@@ -4,13 +4,14 @@ import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isTask, isTaskDone, isValidDateKey,
   nextUpdatedAt, normalizeEvent, normalizeGroupColor, normalizeUrl, noteProgress, noteScore, overdueTasks, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=42';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=42';
+} from '../../js/model.js?v=43';
+import { createAlarm, listAlarms, maxName, maxTimes } from '../../js/alarms.js?v=43';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=43';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
   tickFields,
-} from '../../js/recurrence.js?v=42';
-import { normalizeTask } from '../../js/task.js?v=42';
+} from '../../js/recurrence.js?v=43';
+import { normalizeTask } from '../../js/task.js?v=43';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };
@@ -329,6 +330,7 @@ function overview(archive, _input, { time: { today, now } }) {
     bugunun_rutinleri: todays.map(routine => ({ id: routine.id, ad: routine.name,
       yapildi: checks.get(routine.id)?.has(today) ?? false, seri: routineStreak(routine, checks, today) })),
     diger_rutinler: archive.routines.filter(routine => !todays.includes(routine)).map(({ id, name }) => ({ id, ad: name })),
+    hatirlaticilar: listAlarms(archive.alarms ?? []).map(alarmView),
     gelen_kutusu: archive.notes.filter(note => note.inbox === true).slice(-10).map(brief),
     son_degisenler: [...archive.notes].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).slice(0, 5).map(brief),
     bekleyen_eserler: Object.fromEntries([...new Set(todo.map(note => note.kind))]
@@ -541,6 +543,35 @@ function tickRoutine(archive, { rutin, tarih, yapildi = true }, { stamp, time: {
   return { rutin: routine.name, tarih: date, yapildi, seri: routineStreak(routine, archive.checks, today) };
 }
 
+const alarmView = ({ id, name, times, days, on }) => ({ id, ad: name, saatler: times,
+  gunler: days.length === 7 ? 'her gün' : days.map(day => dayNames[day]), acik: on });
+
+function saveAlarm(archive, { hatirlatici, ad, saatler, gunler, acik, sil }, { stamp, uid }) {
+  const original = hatirlatici === undefined ? null : findNamed(listAlarms(archive.alarms), hatirlatici, 'hatırlatıcı');
+  const replace = row => { archive.alarms[archive.alarms.indexOf(original)] = { ...row, updatedAt: nextUpdatedAt(original.updatedAt) }; };
+  if (sil === true) {
+    if (!original) fail('Silinecek hatırlatıcıyı hatirlatici alanında ver.');
+    replace({ ...original, removed: true });
+    return { silinen: alarmView(original) };
+  }
+  if (!original && (ad === undefined || saatler === undefined)) fail('Yeni hatırlatıcı için ad ve saatler ver.');
+  if (saatler !== undefined && (!Array.isArray(saatler) || !saatler.length || saatler.length > maxTimes
+      || !saatler.every(time => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(time)))) fail(`saatler 1–${maxTimes} tane SS:DD olmalı.`);
+  if (gunler !== undefined && (!Array.isArray(gunler) || !gunler.length || !gunler.every(day => dayNames.includes(day)))) fail(`gunler: ${dayNames.join(', ')}.`);
+  if (acik !== undefined && typeof acik !== 'boolean') fail('acik true ya da false olmalı.');
+  const made = createAlarm(ad === undefined ? original.name : text(ad, 'Ad', maxName), saatler ?? original.times,
+    gunler?.map(day => dayNames.indexOf(day)) ?? original?.days, original?.id ?? uid(), stamp) ?? fail('Ad boş olamaz.');
+  const row = { ...made, on: acik ?? original?.on ?? true };
+  if (!original) {
+    const twin = listAlarms(archive.alarms).find(alarm => fold(alarm.name) === fold(row.name));
+    if (twin) fail(`"${twin.name}" hatırlatıcısı zaten var (${twin.times.join(', ')}); değiştirmek için hatirlatici alanında ver.`);
+    archive.alarms.push(row);
+    return { eklenen: alarmView(row) };
+  }
+  replace({ ...row, createdAt: original.createdAt });
+  return { hatirlatici: alarmView(row) };
+}
+
 // ---- tanımlar
 const string = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const nullable = (description, extra = {}) => ({ type: ['string', 'null'], description, ...extra });
@@ -588,7 +619,7 @@ const fields = {
 export const tools = [
   {
     name: 'ozet', title: 'Notita özeti', run: overview, annotations: { readOnlyHint: true },
-    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, geciken görevler, gelen kutusu, son değişenler, gruplar (takvimler; yalnız tarihli kayıtlara aittir) ve türler (alan: not ya da kutuphane). Değişiklik yapmadan önce çağır.',
+    description: 'Şu anki tarih ve saat, bugün, bu hafta, hatırlatmalar, rutinler, hatırlatıcılar (günlük mini alarmlar), geciken görevler, gelen kutusu, son değişenler, gruplar (takvimler; yalnız tarihli kayıtlara aittir) ve türler (alan: not ya da kutuphane). Değişiklik yapmadan önce çağır.',
     inputSchema: schema({}),
   },
   {
@@ -636,5 +667,15 @@ export const tools = [
     description: 'Bir rutini bir gün için yapıldı sayar ya da tiki kaldırır.',
     inputSchema: schema({ rutin: string('Rutin adı ya da kimliği.'), tarih: string('YYYY-AA-GG; varsayılan bugün.'),
       yapildi: { type: 'boolean', description: 'Varsayılan true; false tiki kaldırır.' } }, ['rutin']),
+  },
+  {
+    name: 'hatirlatici_kaydet', title: 'Hatırlatıcı kur ya da değiştir', run: saveAlarm, write: true,
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    description: 'İlaç, takviye gibi şeyler için telefonda her gün aynı saatte çalan mini alarm kurar; hatirlatici verilirse onu değiştirir, kapatır ya da siler. Takvimde görünmez, tiklenmez.',
+    inputSchema: schema({ hatirlatici: string('Değiştirilecek hatırlatıcının adı ya da kimliği (ozet).'), ad: string('Bildirimde yazacak ad, ör. Kreatin 5 g.', { maxLength: maxName }),
+      saatler: { type: 'array', minItems: 1, maxItems: maxTimes, items: string('SS:DD') },
+      gunler: { type: 'array', items: string('Gün', { enum: dayNames }), description: 'Verilmezse her gün.' },
+      acik: { type: 'boolean', description: 'false: silmeden kapatır.' },
+      sil: { type: 'boolean', description: 'true: siler; yalnız kullanıcı açıkça isterse.' } }),
   },
 ];

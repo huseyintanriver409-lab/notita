@@ -1,18 +1,18 @@
-import { drawToday, syncTodayClock } from './today.js?v=42';
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=42';
-import { kindManagerButton } from './ui.js?v=42';
-import * as db from './db.js?v=42';
+import { drawToday, syncTodayClock } from './today.js?v=43';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=43';
+import { kindManagerButton } from './ui.js?v=43';
+import * as db from './db.js?v=43';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=42';
+} from './model.js?v=43';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=42';
+} from './ui.js?v=43';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -60,6 +60,7 @@ let anniversariesRendered;
 let groups = new Map();
 let routines = [];
 let checks = [];
+let alarms = [];
 let day;
 let clockTimer;
 let captureDay;
@@ -101,14 +102,15 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=42'),
-  routines: () => import('./routines.js?v=42'),
-  backup: () => import('./backup.js?v=42'),
-  editor: () => import('./editor.js?v=42'),
-  sync: () => import('./sync.js?v=42'),
-  inbox: () => import('./inbox.js?v=42'),
+  calendar: () => import('./calendar.js?v=43'),
+  routines: () => import('./routines.js?v=43'),
+  backup: () => import('./backup.js?v=43'),
+  editor: () => import('./editor.js?v=43'),
+  sync: () => import('./sync.js?v=43'),
+  inbox: () => import('./inbox.js?v=43'),
+  alarms: () => import('./alarms-dialog.js?v=43'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=42', routines: './css/routines.css?v=42', inbox: './css/inbox.css?v=42' };
+const styleFiles = { calendar: './css/calendar.css?v=43', routines: './css/routines.css?v=43', inbox: './css/inbox.css?v=43', alarms: './css/alarms.css?v=43' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -122,6 +124,9 @@ const lazyContext = {
   groups: () => groups,
   routines: () => routines,
   checks: () => checks,
+  alarms: () => alarms,
+  refreshAlarms: () => refreshAlarms(),
+  alertState: async () => (isNative ? await native?.alertState() : 'browser'),
   captureDay: () => captureDay,
   step,
   homeHidden: () => home.hidden,
@@ -145,7 +150,7 @@ const lazyContext = {
   reloadAll: async () => {
     await refreshKinds();
     await refreshGroups();
-    await Promise.all([refresh(true), refreshRoutines()]);
+    await Promise.all([refresh(true), refreshRoutines(), refreshAlarms()]);
   },
   saveScroll() {
     if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
@@ -236,10 +241,11 @@ function closeOverlay() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=42');
+  const mod = await import('./native.js?v=43');
   native = mod;
   await mod.init({
     notes: () => notes,
+    alarms: () => alarms,
     closeOverlay,
     showMessage: (message) => showMessage(homeMessage, message),
     async addShare(params) {
@@ -362,7 +368,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=42').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=43').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -384,6 +390,12 @@ async function refreshNote(id, showNewest = false) {
   drawNotes(showNewest);
   drawTodayNotes();
   if (isMedia(note?.kind)) warmCovers();
+}
+
+async function refreshAlarms() {
+  alarms = await db.listAlarms();
+  mods.alarms?.changed();
+  native?.notesChanged();
 }
 
 async function refreshRoutines() {
@@ -485,7 +497,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=42').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=43').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -626,7 +638,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=42');
+    const manager = await import('./kinds-dialog.js?v=43');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -920,7 +932,7 @@ async function tickTask(button) {
   const index = same().indexOf(button);
   showMessage(homeMessage, '');
   try {
-    const { toggleTask } = await import('./change.js?v=42');
+    const { toggleTask } = await import('./change.js?v=43');
     const saved = await toggleTask(lazyContext, note, date);
     if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
       const ticks = same();
@@ -1081,6 +1093,11 @@ async function restoreDeleted() {
       scheduleSync();
       await refreshRoutines();
       announce('Rutin geri yüklendi.');
+    } else if (item.alarm) {
+      await db.putAlarm({ ...item.alarm, updatedAt: restoredAt(item.alarm.updatedAt) });
+      scheduleSync();
+      await refreshAlarms();
+      announce('Hatırlatıcı geri yüklendi.');
     } else if (item.change) {
       const { before, created, written } = item.change;
       const undone = await db.undoChange(before, created, written);
@@ -1277,6 +1294,11 @@ function attachEvents() {
     if (!ready) return;
     loadView('routines').then(mod => mod.openManager()).catch(() => {});
   };
+  byId('alarms-menu').addEventListener('click', () => {
+    if (!ready) return;
+    toggleMenu(false, true);
+    loadView('alarms').then(mod => mod.open()).catch(() => showMessage(homeMessage, 'Hatırlatıcılar açılamadı.'));
+  });
   byId('routines-menu').addEventListener('click', openRoutines);
   byId('manage-routines').addEventListener('click', openRoutines);
   byId('sort-inbox')?.addEventListener('click', () => {
@@ -1374,7 +1396,7 @@ async function init() {
     } catch {
       showMessage(homeMessage, 'Paylaşılan kayıt eklenemedi.');
     }
-    await Promise.all([refresh(true), refreshRoutines()]);
+    await Promise.all([refresh(true), refreshRoutines(), refreshAlarms()]);
     ready = true;
     syncDay();
     mods.calendar?.draw();

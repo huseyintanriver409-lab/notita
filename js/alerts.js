@@ -1,7 +1,7 @@
 // Telefon bildirimlerinin planı: hangi hatırlatma ne zaman çalacak (saf mantık).
-import { addDays, todayKey } from './dates.js?v=42';
-import { reminderAt } from './recurrence.js?v=42';
-import { isTask, isTaskDone } from './task.js?v=42';
+import { addDays, todayKey } from './dates.js?v=43';
+import { reminderAt } from './recurrence.js?v=43';
+import { isTask, isTaskDone } from './task.js?v=43';
 
 const perNote = 30;
 const dayOnly = 'T09:00'; // Saatsiz hatırlatma sabah 9'da bildirilir.
@@ -24,6 +24,22 @@ function describe(note, at) {
   }
   if (note.location) parts.push(note.location);
   return parts.join(' · ');
+}
+
+// Hatırlatıcılar her gün (ya da seçili günlerde) kendiliğinden yinelenir: telefon yeniden kurar, uygulamanın açılması gerekmez.
+export function planAlarms(alarms, limit = 150) {
+  const plan = [];
+  for (const { id, name, times, days, on, removed } of alarms) {
+    if (!on || removed) continue;
+    for (const time of times) {
+      const [hour, minute] = time.split(':').map(Number);
+      for (const day of days.length === 7 ? [null] : days) {
+        plan.push({ id: hash(['alarm', id, day ?? '*', time, name].join('\n')), alarmId: id, title: name, body: time,
+          on: { ...(day !== null && { weekday: day + 1 }), hour, minute } }); // 1: pazar
+      }
+    }
+  }
+  return plan.slice(0, limit);
 }
 
 export function planAlerts(notes, now = new Date(), limit = 300) {

@@ -4,11 +4,12 @@ Claude araçları çağırır. Bu küçük sunucu (Cloudflare Workers, ücretsiz
 
 | Araç | Ne yapar |
 | --- | --- |
-| `ozet` | Bugün, bu hafta, hatırlatmalar, rutinler, gelen kutusu, gruplar, türler |
+| `ozet` | Bugün, bu hafta, hatırlatmalar, rutinler, hatırlatıcılar, gelen kutusu, gruplar, türler |
 | `ara`, `getir` | Kayıt bulur, tamamını okur |
 | `ekle`, `guncelle`, `sil` | Not, link, tarif, eser, saatli etkinlik ve tikli görev |
 | `grup_kaydet` | Grup ekler, adını ya da rengini değiştirir |
 | `rutin_tikle` | Rutin tiki koyar ya da kaldırır |
+| `hatirlatici_kaydet` | İlaç, takviye gibi günlük mini alarm kurar, değiştirir, kapatır, siler |
 
 Kurulum bir kez yapılır. Girişleri, izinleri ve gizli anahtarları yalnız sen girersin. Anahtarı sohbete yapıştırma.
 

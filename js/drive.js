@@ -1,5 +1,6 @@
-import { validateImport } from './backup.js?v=42';
-import { checkKey, isValidDateKey } from './model.js?v=42';
+import { validateImport } from './backup.js?v=43';
+import { normalizeAlarms } from './alarms.js?v=43';
+import { checkKey, isValidDateKey } from './model.js?v=43';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -74,7 +75,7 @@ function archive(value) {
   }
   // İçe aktarıcının varsayılanları eski kayıtları yeniden yazmasın.
   const notes = value.notes.map((row, index) => row.cover === undefined ? row : { ...row, cover: valid.notes[index].cover });
-  return { ...value, notes, kinds: valid.kinds };
+  return { ...value, notes, kinds: valid.kinds, ...(value.alarms !== undefined && { alarms: normalizeAlarms(value.alarms) }) };
 }
 
 // Yalnız okuyup gösterecek olan (Claude'un okuma araçları) için: satırlar tek tek denetlenmez. Yazılacak veri buradan geçmez.
@@ -82,7 +83,7 @@ function readable(value) {
   if (value?.app !== 'notita' || ![4,5].includes(value.schema) || !Array.isArray(value.deleted)
       || !['groups', 'notes', 'routines', 'checks'].every(store => Array.isArray(value[store]))
       || (value.kinds !== undefined && !Array.isArray(value.kinds))) throw invalid();
-  return { ...value, kinds: value.kinds ?? [] };
+  return { ...value, kinds: value.kinds ?? [], alarms: normalizeAlarms(value.alarms) };
 }
 
 function metadata(value) {

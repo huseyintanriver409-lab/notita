@@ -106,7 +106,7 @@ test('giriş, araç çağrısı ve Drive yazımı baştan sona çalışır', asy
   assert.equal(exchanged.status, 200);
   const { access_token: token } = await exchanged.json();
   const list = await (await call(token, 'tools/list')).json();
-  assert.equal(list.result.tools.length, 8);
+  assert.equal(list.result.tools.length, 9);
   const scored = await (await call(token, 'tools/call', { name: 'guncelle', arguments: { id: 'f1', degisiklikler: { puan: 85 } } })).json();
   assert.equal(scored.result.isError, undefined, scored.result.content[0].text);
   assert.equal(google.archive.notes[0].score, 85);

@@ -1,15 +1,15 @@
-const CACHE = 'notita-v50';
+const CACHE = 'notita-v51';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './js/now.js?v=42', './js/today.js?v=42', './js/drafts.js?v=42',
-  './js/dates.js?v=42', './js/task.js?v=42', './js/recurrence.js?v=42', './js/quickdate.js?v=42', './js/ics.js?v=42',
-  './js/holidays.js?v=42', './js/calendar-data.js?v=42', './js/week.js?v=42', './js/agenda.js?v=42', './js/drag.js?v=42', './js/day-drag.js?v=42', './js/change.js?v=42',
-  './js/calendar-options.js?v=42', './js/ics-files.js?v=42', './js/event-fields.js?v=42',
-  './js/files.js?v=42',
-  './js/covers.js?v=42', './js/covers-dialog.js?v=42', './css/covers.css?v=42',
-  './', './index.html', './css/style.css?v=42',
-  './js/kinds.js?v=42', './js/kinds-dialog.js?v=42', './js/app.js?v=42', './js/db.js?v=42', './js/model.js?v=42', './js/ui.js?v=42', './js/icons.js?v=42', './js/calendar.js?v=42', './js/routines.js?v=42', './js/backup.js?v=42', './js/editor.js?v=42', './js/sync.js?v=42', './js/drive.js?v=42',
-  './css/calendar.css?v=42', './css/routines.css?v=42', './js/inbox.js?v=42', './css/inbox.css?v=42',
+  './js/now.js?v=43', './js/today.js?v=43', './js/drafts.js?v=43',
+  './js/dates.js?v=43', './js/task.js?v=43', './js/recurrence.js?v=43', './js/quickdate.js?v=43', './js/ics.js?v=43',
+  './js/holidays.js?v=43', './js/calendar-data.js?v=43', './js/week.js?v=43', './js/agenda.js?v=43', './js/drag.js?v=43', './js/day-drag.js?v=43', './js/change.js?v=43',
+  './js/calendar-options.js?v=43', './js/ics-files.js?v=43', './js/event-fields.js?v=43',
+  './js/files.js?v=43', './js/alarms.js?v=43', './js/alarms-dialog.js?v=43', './css/alarms.css?v=43',
+  './js/covers.js?v=43', './js/covers-dialog.js?v=43', './css/covers.css?v=43',
+  './', './index.html', './css/style.css?v=43',
+  './js/kinds.js?v=43', './js/kinds-dialog.js?v=43', './js/app.js?v=43', './js/db.js?v=43', './js/model.js?v=43', './js/ui.js?v=43', './js/icons.js?v=43', './js/calendar.js?v=43', './js/routines.js?v=43', './js/backup.js?v=43', './js/editor.js?v=43', './js/sync.js?v=43', './js/drive.js?v=43',
+  './css/calendar.css?v=43', './css/routines.css?v=43', './js/inbox.js?v=43', './css/inbox.css?v=43',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

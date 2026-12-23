@@ -7,6 +7,7 @@ Ek olarak telefon bildirimi, paylaş menüsü, geri tuşu, İndirilenler'e yedek
 - `apk.ps1`: derler, imzalar, `C:\Android\apk\Notita.apk` olarak bırakır. Sürüm `sw.js` içindeki numaradır.
 - `android/.../NotitaPlugin.java`: paylaşım, dosya, yazdırma, tema, Google izni. Web karşılığı `js/native.js`.
 - `js/alerts.js`: hangi hatırlatmanın ne zaman çalacağı. Saatsiz hatırlatma 09:00'da bildirilir.
+- Hatırlatıcılar (ilaç, takviye; `js/alarms.js`): bildirim telefonda her gün kendiliğinden yinelenir, uygulamanın açılması gerekmez. Ayrı bildirim kanalı: `alarm`.
 
 ```powershell
 npm.cmd ci

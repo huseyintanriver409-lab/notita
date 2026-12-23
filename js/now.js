@@ -1,4 +1,4 @@
-import { addDays, dayEvents, isMedia, isTaskDone, normalizeEvent, upcomingOccurrences } from './model.js?v=42';
+import { addDays, dayEvents, isMedia, isTaskDone, normalizeEvent, upcomingOccurrences } from './model.js?v=43';
 
 // Gün içindeki hesaplar yerel gece yarısından itibaren dakika cinsinden.
 export const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
