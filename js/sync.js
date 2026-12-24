@@ -1,7 +1,7 @@
-import * as db from './db.js?v=43';
-import { mergeArchives, archivesEqual } from './model.js?v=43';
-import { makeExport, downloadArchive } from './backup.js?v=43';
-import { driveStore } from './drive.js?v=43';
+import * as db from './db.js?v=44';
+import { mergeArchives, archivesEqual } from './model.js?v=44';
+import { makeExport, downloadArchive } from './backup.js?v=44';
+import { driveStore } from './drive.js?v=44';
 
 export const GOOGLE_CLIENT_ID = '680474357315-qjif7jto7eak1843vna1k165j4ojqr81.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/drive.appdata';

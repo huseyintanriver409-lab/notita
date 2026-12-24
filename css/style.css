@@ -277,6 +277,13 @@ h1 {
 .feed:focus-visible { outline-offset: -3px; }
 
 [data-tab]:not([data-tab="archive"], [data-tab="library"]) .archive-only { display: none; }
+[data-tab]:not([data-tab="library"]) .library-only { display: none; }
+/* Kütüphane başlığında dört düğme durur. */
+[data-tab="library"] #app-title { font-size: clamp(1.55rem, 7.6vw, 2.15rem); }
+[data-tab="library"] .toolbar-actions { gap: 0; }
+@media (max-width: 359px) { [data-tab="library"] .toolbar-actions .icon-button { width: 38px; } }
+.has-dot { position: relative; }
+.has-dot::after { position: absolute; inset-block-start: 9px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); content: ""; }
 [data-tab]:not([data-tab="archive"], [data-tab="library"]) .home-header {
   position: absolute;
   inset: 0 0 auto auto;
@@ -831,3 +838,11 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .capture-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 .capture-kind[hidden] { display: none; }
 #capture-where { min-width: 0; color: var(--muted); font-size: .8125rem; }
+
+/* Açılış animasyonu (js/intro.js). Betik hiç çalışmazsa örtü 6 saniye sonra kendiliğinden kalkar. */
+#intro { display: none; }
+[data-intro] #intro { position: fixed; z-index: 1000; inset: 0; display: block; overflow: hidden; animation: intro-leave 0s 6s forwards; }
+#intro i { position: absolute; }
+#intro i:first-child { inset: 0; background: var(--background); }
+#intro i:nth-child(2) { background: var(--border); }
+@keyframes intro-leave { to { visibility: hidden; } }

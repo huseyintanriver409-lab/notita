@@ -10,33 +10,41 @@
         document.documentElement.dataset.theme = 'dark';
         document.querySelector('meta[name="theme-color"]').content = '#111413';
       }
+      // Açılış animasyonu yalnız sıfırdan açılışta oynar: yenilemede, paylaşımda ve hareketi azaltan cihazda oynamaz.
+      if (!sessionStorage.getItem('notita-intro') && !location.search && !history.state
+        && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.intro = 'on';
+      sessionStorage.setItem('notita-intro', '1');
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=43">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=44">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=43">
+  <link rel="stylesheet" href="./css/covers.css?v=44">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=43">
-  <link rel="modulepreload" href="./js/db.js?v=43">
-  <link rel="modulepreload" href="./js/model.js?v=43">
-  <link rel="modulepreload" href="./js/ui.js?v=43">
-  <link rel="modulepreload" href="./js/icons.js?v=43">
-  <script type="module" src="./js/app.js?v=43"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=43">
+  <link rel="modulepreload" href="./js/app.js?v=44">
+  <link rel="modulepreload" href="./js/db.js?v=44">
+  <link rel="modulepreload" href="./js/model.js?v=44">
+  <link rel="modulepreload" href="./js/ui.js?v=44">
+  <link rel="modulepreload" href="./js/icons.js?v=44">
+  <script type="module" src="./js/intro.js?v=44"></script>
+  <script type="module" src="./js/app.js?v=44"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=44">
 </head>
 <body>
+  <div id="intro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="app">
     <div id="home" class="screen" data-tab="today">
       <header class="header home-header">
         <div class="toolbar">
           <h1 id="app-title" class="archive-only">Notlar</h1>
           <div class="toolbar-actions">
+            <button id="friends-open" type="button" class="icon-button library-only" data-icon="people" aria-label="Arkadaşlar"></button>
+            <button id="pick-open" type="button" class="icon-button library-only" data-icon="shuffle" aria-label="Rastgele seç"></button>
             <button id="search-toggle" type="button" class="icon-button archive-only" data-icon="search" aria-label="Ara" aria-expanded="false" aria-controls="search-row"></button>
             <div class="menu-anchor">
               <button id="menu-toggle" type="button" class="icon-button" data-icon="more" aria-label="Seçenekler" aria-expanded="false" aria-controls="archive-menu"></button>
@@ -151,6 +159,8 @@
     </div>
 
     <section id="routine-detail" class="screen" aria-labelledby="routine-detail-title" hidden></section>
+
+    <section id="friends" class="screen" aria-label="Arkadaşlar" hidden></section>
 
     <section id="detail" class="screen" aria-label="Kayıt ayrıntısı" hidden>
       <header class="header detail-header">

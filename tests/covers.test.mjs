@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverQueries, matchCover, matchManga, parseAniList, parseOpenLibrary, parseTVMaze, parseWikipedia } from '../js/covers.js?v=43';
-import { archivesEqual, mergeArchives, normalizeCover } from '../js/model.js?v=43';
-import { validateImport } from '../js/backup.js?v=43';
+import { batched, coverQueries, matchCover, matchManga, pagesByTitle, parseAniList, parseOpenLibrary, parseTVMaze, parseWikipedia } from '../js/covers.js?v=44';
+import { archivesEqual, mergeArchives, normalizeCover } from '../js/model.js?v=44';
+import { validateImport } from '../js/backup.js?v=44';
 
 const al = 'https://s4.anilist.co/a.jpg';
 const wiki = (id, title, description, extra = {}) => ({ [id]: { index: id, title, description,
@@ -87,4 +87,39 @@ test('cover survives merge and import, and a missing field equals automatic', ()
   assert.equal(read('data:image/webp;base64,UklGRg=='), 'data:image/webp;base64,UklGRg==');
   assert.equal(read('https://evil.example/a.jpg'), null);
   assert.equal(read(undefined), null);
+});
+
+test('Commons posters keep a known address, landscape posters count only for films', () => {
+  const page = (source, width = 250, height = 370) => ({ query: { pages: wiki(1, 'Solaris', '1972 film', { thumbnail: { source, width, height } }) } });
+  assert.equal(parseWikipedia(page('https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/J.jpg/500px-J.jpg?utm_source=en'))[0].url,
+    'https://upload.wikimedia.org/wikipedia/commons/thumb/6/62/J.jpg/500px-J.jpg');
+  assert.equal(parseWikipedia(page('https://thumb.wikimedia.org.evil.example/a.jpg')).length, 0);
+  assert.equal(parseWikipedia(page('https://upload.wikimedia.org/a.jpg', 370, 278)).length, 1);
+  assert.equal(parseWikipedia({ query: { pages: wiki(1, 'X', 'TV series', { thumbnail: { source: 'https://upload.wikimedia.org/a.jpg', width: 370, height: 278 } }) } }, true).length, 0);
+});
+
+test('pages asked by title follow redirects and skip missing ones', () => {
+  const query = { redirects: [{ from: 'Susuz Yaz', to: 'Dry Summer' }], pages: { 1: { title: 'Dry Summer', description: '1963 film' }, '-1': { title: 'Yok', missing: '' } } };
+  assert.deepEqual(pagesByTitle(query, ['Susuz Yaz', 'Yok']).map(page => [page.title, page.redirects[0].title]), [['Dry Summer', 'Susuz Yaz']]);
+  assert.deepEqual(pagesByTitle(undefined, ['X']), []);
+});
+
+test('a translated edition identifies the book, same-title authors need a clear lead', () => {
+  const doc = (title, author, edition_count, cover, edition) => ({ title, author_name: [author], edition_count, cover_i: cover, editions: { docs: [edition ?? { title, cover_i: cover }] } });
+  const pick = (title, ...docs) => matchCover(coverQueries(title), parseOpenLibrary({ docs }))?.url.match(/\d+/)[0] ?? null;
+  assert.equal(pick('Beden Kayıt Tutar', doc('The Body Keeps the Score', 'Bessel van der Kolk', 20, 1, { title: 'Beden Kayıt Tutar', cover_i: 2 })), '2');
+  assert.equal(pick('Beden Kayıt Tutar', doc('The Body Keeps the Score', 'B. Kolk', 20, 1)), null);
+  assert.equal(pick('Beasts, Men and Gods', doc('Beasts, men and gods', 'Ferdynand Ossendowski', 11, 1), doc('Beasts, Men and Gods', 'Ferdinand Ossendowski', 23, 2)), '1');
+  assert.equal(pick('The Conscious Mind', doc('The Conscious Mind', 'David Chalmers', 3, 1), doc('The Conscious Mind', 'Zoltan Torey', 5, 2)), null);
+  assert.equal(pick('Meditasyonlar', doc('Meditasyonlar', 'Rene Descartes', 3, 1), doc('Meditasyonlar', 'J.Krishnamurti', 1, 2)), null);
+});
+
+test('searches made together share one request, a failure reaches each of them', async () => {
+  const calls = [];
+  const ask = batched(2, async items => { calls.push(items); if (items.includes('kötü')) throw new Error('olmadı'); return items.map(item => item + '!'); }, 1);
+  const on = () => true;
+  assert.deepEqual(await Promise.all([ask('a', on), ask('b', on), ask('c', on)]), ['a!', 'b!', 'c!']);
+  assert.deepEqual(calls, [['a', 'b'], ['c']]);
+  const answers = await Promise.allSettled([ask('kötü', on), ask('d', on)]);
+  assert.deepEqual(answers.map(answer => answer.status), ['rejected', 'rejected']);
 });

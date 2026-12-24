@@ -1,0 +1,15 @@
+{
+  "name": "notita-arkadas",
+  "private": true,
+  "type": "module",
+  "description": "Notita arkadaşlar ve ortak listeler sunucusu (Cloudflare Workers + D1).",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply notita-arkadas --local && wrangler dev --port 8788",
+    "deploy": "wrangler deploy",
+    "kontrol": "wrangler deploy --dry-run --outdir dist",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.174.0"
+  }
+}

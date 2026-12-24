@@ -14,6 +14,7 @@ Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 - `index.html`: giriş sayfası
 - `css/style.css`: açılış yolundaki stiller; `css/calendar.css` ve `css/routines.css` ilk ihtiyaçta yüklenir
 - `js/app.js`: başlatma, durum, yönlendirme (açılış yolu)
+- `js/intro.js`: açılış animasyonu (yalnız sıfırdan açılışta)
 - `js/db.js`: IndexedDB katmanı
 - `js/model.js`: veri modeli, tarih ve hatırlatıcı mantığı, link/tür tespiti
 - `js/ui.js`: ortak arayüz parçaları
@@ -26,6 +27,7 @@ Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 - `manifest.webmanifest`: PWA tanımı
 - `sw.js`: çevrimdışı önbellek
 - `icons/`: uygulama simgeleri
+- `js/friends.js`, `js/friends-core.js` (saf mantık), `js/friends-sync.js`, `js/friends-db.js`, `js/pick-dialog.js`: arkadaşlar, ortak listeler ve rastgele seçme (tembel); sunucusu `arkadas/`
 - `mobil/`: Android uygulaması (Capacitor); `js/native.js`, `js/alerts.js` yalnız orada çalışır
 
 ## Veri
@@ -42,6 +44,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v47`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v52`) her yayında artır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.
