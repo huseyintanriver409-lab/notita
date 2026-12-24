@@ -1,5 +1,5 @@
-import { NO_GROUP, prefs } from './calendar-data.js?v=50';
-import { dot, element, setupIcons, showMessage } from './ui.js?v=50';
+import { NO_GROUP, prefs } from './calendar-data.js?v=51';
+import { dot, element, setupIcons, showMessage } from './ui.js?v=51';
 
 const keys = [
   ['b', 'Bugün'], ['p g 3 h a y', 'Görünümler'], ['← →', 'Önceki, sonraki'], ['n', 'Yeni kayıt'], ['t', 'Tarihe git'], ['/', 'Ara'],
@@ -33,7 +33,7 @@ function build(ctx) {
     else if (hit('print')) { dialog.close(); window.print(); }
     else if (hit('ics-in')) file.click();
     else if (hit('ics-out')) {
-      import('./ics-files.js?v=50').then(mod => mod.exportIcs(ctx)).then(say).catch(() => say('Dosya hazırlanamadı.'));
+      import('./ics-files.js?v=51').then(mod => mod.exportIcs(ctx)).then(say).catch(() => say('Dosya hazırlanamadı.'));
     }
   });
   dialog.addEventListener('close', () => document.getElementById('calendar-options').focus({ preventScroll: true }));
@@ -41,7 +41,7 @@ function build(ctx) {
     const [picked] = file.files;
     if (!picked) return;
     say('Okunuyor…');
-    try { say(await (await import('./ics-files.js?v=50')).importIcs(ctx, picked)); }
+    try { say(await (await import('./ics-files.js?v=51')).importIcs(ctx, picked)); }
     catch { say('Dosya okunamadı.'); }
     file.value = '';
   });

@@ -1,20 +1,20 @@
-import { drawToday, syncTodayClock } from './today.js?v=50';
-import { cleanName, photoFromFile, profile, saveProfile } from './profile.js?v=50';
-import { currentSort, openSort, sorts, settle, showFirst } from './sort.js?v=50';
-import { setKinds, setRemoved, libraryKinds, noteKinds } from './kinds.js?v=50';
-import { kindManagerButton } from './ui.js?v=50';
-import * as db from './db.js?v=50';
+import { drawToday, syncTodayClock } from './today.js?v=51';
+import { cleanName, photoFromFile, profile, saveProfile } from './profile.js?v=51';
+import { currentSort, openSort, sorts, settle, showFirst } from './sort.js?v=51';
+import { setKinds, setRemoved, libraryKinds, noteKinds } from './kinds.js?v=51';
+import { kindManagerButton } from './ui.js?v=51';
+import * as db from './db.js?v=51';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=50';
+} from './model.js?v=51';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=50';
+} from './ui.js?v=51';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -104,16 +104,16 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=50'),
-  routines: () => import('./routines.js?v=50'),
-  backup: () => import('./backup.js?v=50'),
-  editor: () => import('./editor.js?v=50'),
-  sync: () => import('./sync.js?v=50'),
-  inbox: () => import('./inbox.js?v=50'),
-  alarms: () => import('./alarms-dialog.js?v=50'),
-  friends: () => import('./friends.js?v=50'),
+  calendar: () => import('./calendar.js?v=51'),
+  routines: () => import('./routines.js?v=51'),
+  backup: () => import('./backup.js?v=51'),
+  editor: () => import('./editor.js?v=51'),
+  sync: () => import('./sync.js?v=51'),
+  inbox: () => import('./inbox.js?v=51'),
+  alarms: () => import('./alarms-dialog.js?v=51'),
+  friends: () => import('./friends.js?v=51'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=50', routines: './css/routines.css?v=50', inbox: './css/inbox.css?v=50', alarms: './css/alarms.css?v=50', friends: './css/friends.css?v=50' };
+const styleFiles = { calendar: './css/calendar.css?v=51', routines: './css/routines.css?v=51', inbox: './css/inbox.css?v=51', alarms: './css/alarms.css?v=51', friends: './css/friends.css?v=51' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -318,7 +318,7 @@ function skipIntro() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=50');
+  const mod = await import('./native.js?v=51');
   native = mod;
   await mod.init({
     notes: () => notes,
@@ -449,7 +449,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=50').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=51').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -483,7 +483,7 @@ function friendsJoined() {
 }
 
 function loadFriendsSync() {
-  friendsSync ??= import('./friends-sync.js?v=50').then(async mod => {
+  friendsSync ??= import('./friends-sync.js?v=51').then(async mod => {
     mod.init(lazyContext);
     mod.subscribe(() => markRequests(mod));
     // Son görülen listeler çevrimdışıyken de Kütüphane'de durur.
@@ -561,7 +561,7 @@ function markRequests(mod) {
 async function openPick() {
   try {
     await loadStyle('friends');
-    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=50'), import('./friends-core.js?v=50')]);
+    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=51'), import('./friends-core.js?v=51')]);
     const kinds = new Set(libraryKinds());
     open({
       kind: filter, empty: 'Bitirmediğin eser yok.', onOpen: (row) => lazyContext.openWork(row.id),
@@ -701,7 +701,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=50').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=51').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -932,7 +932,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=50');
+    const manager = await import('./kinds-dialog.js?v=51');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -1331,7 +1331,7 @@ async function tickTask(button) {
   const index = same().indexOf(button);
   showMessage(homeMessage, '');
   try {
-    const { toggleTask } = await import('./change.js?v=50');
+    const { toggleTask } = await import('./change.js?v=51');
     const saved = await toggleTask(lazyContext, note, date);
     if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
       const ticks = same();

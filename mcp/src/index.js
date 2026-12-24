@@ -5,6 +5,7 @@
 import { AuthorizationError, authorizationErrorRedirect, OAuthProvider } from '@cloudflare/workers-oauth-provider';
 import { accessToken, allowedEmail, authorizeUrl, DRIVE_SCOPE, exchangeCode } from './google.js';
 import { mcpFetch } from './mcp.js';
+import { siteFetch } from './web.js';
 
 const privacy = 'https://huseyintanriver409-lab.github.io/notita/gizlilik.html';
 // Herkes kendini "Claude" adıyla kaydedebilir; erişim yalnız Claude'un kendi adreslerine verilir.
@@ -125,6 +126,7 @@ const make = origin => new OAuthProvider({
 
 export default {
   fetch(request, env, context) {
+    if (new URL(request.url).pathname.startsWith('/site/')) return siteFetch(request, env);
     provider ??= make(new URL(request.url).origin);
     return provider.fetch(request, env, context);
   },

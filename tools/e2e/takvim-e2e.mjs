@@ -2679,7 +2679,7 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       await refresh(b); await shows(b, '1 not'); await openItem(b, 'Stalker'); await shows(b, 'Yavaş ama çok güzel', '#item-box');
       t.eq(await b.ev(`document.getElementById('new-remark').value`), '', 'arkadaşın notu benim kutuma gelmez');
       await b.type('#new-remark', 'Katılıyorum'); await b.shot('arkadas-13-iki-not.png'); await saveItem(b);
-      t.eq(await b.ev(`import('/js/friends-sync.js?v=50').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
+      t.eq(await b.ev(`import('/js/friends-sync.js?v=51').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
       // Puan ve durum: eser kütüphanemde yoksa eklenir
       await refresh(a); await openItem(a, 'Stalker'); await a.setValue('#score', '77'); await a.shot('arkadas-14-puan.png'); await saveItem(a);
       t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.kind, n.status, n.score]), [['film', 'done', 77]], 'puan kütüphanemde durur');
@@ -2768,17 +2768,17 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
         await press(c, 'Paylaşımım'); await shows(c, 'ilk cihazından yayınlanıyor');
         // Bayat eşitleme yetmez; bu açılışta eşitlenmiş olmalı
         const can = sync => c.ev(`(async () => { localStorage.setItem('notita.sync', JSON.stringify(${sync}));
-          const ok = (await import('/js/friends-sync.js?v=50')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
+          const ok = (await import('/js/friends-sync.js?v=51')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
         t.eq([await can(`{ enabled: true, lastSync: '2020-01-01T00:00:00.000Z' }`), await can(`{ enabled: true, lastSync: '2099-01-01T00:00:00.000Z' }`)], [false, true], 'yayın izni bu açılıştaki eşitlemeye bağlı');
         // İkinci cihazdan gizleyip açılan eser, asıl cihaz yeniden yayınlayınca geri gelir
         const puts = () => sent.filter(r => r.method === 'PUT' && r.body.includes('Solaris (1972)')).length;
-        const key = await c.ev(`import('/js/friends-core.js?v=50').then(m => m.workKey('a1'))`);
-        await c.ev(`import('/js/friends-sync.js?v=50').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
+        const key = await c.ev(`import('/js/friends-core.js?v=51').then(m => m.workKey('a1'))`);
+        await c.ev(`import('/js/friends-sync.js?v=51').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
         const putsBefore = puts();
         await refresh(a);
         for (let i = 0; i < 50 && puts() === putsBefore; i++) await delay(100);
         await delay(300);
-        t.eq(await a.ev(`import('/js/friends-sync.js?v=50').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
+        t.eq(await a.ev(`import('/js/friends-sync.js?v=51').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
         await refresh(a); await press(a, 'Diğer cihazları çıkar (1)'); await press(a, 'Çıkar', '#friends-dialog');
         await a.until(`!document.querySelector('#friends-dialog')?.open`);
         await refresh(c); await c.until(`document.getElementById('friends-name')`);
@@ -2873,7 +2873,7 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     t.eq(await chips(), ['all', 'dizi', 'anime', 'kitap'], 'kaldırılan tür geri gelir');
     await tab.tap('#kinds-dialog [data-close]');
     // Başka cihazdan gelen kayıt türünü geri gösterir
-    await tab.ev(`import('/js/db.js?v=50').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
+    await tab.ev(`import('/js/db.js?v=51').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
     await tab.openApp();
     await tab.tap('#library-tab');
     t.eq(await chips(), ['all', 'film', 'dizi', 'anime', 'kitap'], 'kaydı olan tür gizli kalmaz');
@@ -3007,10 +3007,10 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       t.eq(await onView('#feed', 'Yeni iki'), 'görünür', 'izlenenler süzülüyken eklenen eser');
       t.eq((await tab.dump()).stores.notes.rows.filter(n => n.title.startsWith('Yeni')).length, 2, 'ikisi de kayıtlı');
 
-      await tab.ev(`import('/js/friends-sync.js?v=50').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
-      const code = await tab.ev(`import('/js/friends-sync.js?v=50').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
+      await tab.ev(`import('/js/friends-sync.js?v=51').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
+      const code = await tab.ev(`import('/js/friends-sync.js?v=51').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
       const { token, me } = await deniz('POST', '/join', { code, as: 'new', name: 'Deniz' });
-      await tab.ev(`import('/js/friends-sync.js?v=50').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
+      await tab.ev(`import('/js/friends-sync.js?v=51').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
       await deniz('PUT', '/library', { works: [{ k: 'a'.repeat(16), title: 'Eser 0', kind: 'film', status: 'done', score: 81 }], kinds: [] }, token);
       await tab.openApp(); await tab.tap('#library-tab');
       const press = (label, scope = '#friends-dialog') => tab.ev(`(() => { const b = [...document.querySelectorAll('${scope} button')].find(b => b.getClientRects().length && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(label)})); if (!b) throw Error('düğme yok: ' + ${JSON.stringify(label)}); b.click(); })()`);
@@ -3051,7 +3051,7 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       // Ekleme, süren bir yenilemeye denk gelirse de eser hemen görünür
       await tab.ev(`(() => { const real = window.fetch; let slow = true; window.fetch = async (...args) => {
         const answer = await real(...args); if (slow && String(args[0]).endsWith('/state')) { slow = false; await new Promise(r => setTimeout(r, 2500)); } return answer; }; })()`);
-      await tab.ev(`void import('/js/friends-sync.js?v=50').then(m => m.refresh())`); await delay(400);
+      await tab.ev(`void import('/js/friends-sync.js?v=51').then(m => m.refresh())`); await delay(400);
       await pickPanel(); await tab.type('#friends-dialog input[type=search]', 'Yarışan eser'); await enter();
       await closed();
       t.eq(await onView('#shared-feed', 'Yarışan eser'), 'görünür', 'yenileme sürerken eklenen eser');
@@ -3139,6 +3139,73 @@ await scenario(30, 'Yeni kayıt sayfası: her sekmenin kendi alanları', async t
     await tab.tap('#calendar-add-note'); await tab.type('#capture-text', 'Uzun iş'); await tab.tap('#capture-more');
     await tab.until(`!document.getElementById('detail').hidden`);
     t.eq([await tab.ev(`document.getElementById('title').value`), await tab.ev(`document.getElementById('note-date').value`)], ['Uzun iş', '2026-12-16'], 'yazılan ayrıntılı sayfaya geçer');
+  });
+});
+
+await scenario(31, 'Sitede kalıcı Google bağlantısı: bir kez girilir, izin arkada yenilenir', async t => {
+  const calls = [];
+  const live = new Set();
+  let count = 0, drive = null, version = 0, down = false;
+  const reply = (tab, requestId, body, status = 200) => tab.send('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [
+    { name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' },
+    { name: 'Access-Control-Allow-Headers', value: 'authorization,content-type,if-match' }, { name: 'Access-Control-Allow-Methods', value: 'GET,POST,PATCH,DELETE' }],
+    body: Buffer.from(JSON.stringify(body)).toString('base64') });
+  expectedErrors.push(/status of (401|503)/);
+  const opts = { origin, fetchPatterns: [{ urlPattern: 'http://localhost:9/*' }, { urlPattern: 'https://www.googleapis.com/*' }, { urlPattern: 'https://accounts.google.com/*' }],
+    fetchHandler: async ({ requestId, request }, tab) => {
+      const url = new URL(request.url);
+      if (request.method === 'OPTIONS') return reply(tab, requestId, {});
+      const auth = (request.headers.Authorization ?? '').slice(7);
+      calls.push(`${request.method} ${url.host}${url.pathname}`);
+      if (url.host === 'localhost:9') {
+        if (down) return reply(tab, requestId, { error: 'google' }, 503);
+        if (url.pathname === '/site/giris') { const { code, verifier } = JSON.parse(request.postData); if (code !== 'kod' || verifier.length < 43) return reply(tab, requestId, {}, 400);
+          live.add('oturum'); return reply(tab, requestId, { key: 'oturum', token: 'izin' + ++count, expiresIn: 3600, email: 'a@example.com' }); }
+        if (request.method === 'DELETE') { live.delete(auth); return reply(tab, requestId, { ok: true }); }
+        return live.has(auth) ? reply(tab, requestId, { token: 'izin' + ++count, expiresIn: 3600 }) : reply(tab, requestId, { error: 'oturum' }, 401);
+      }
+      if (auth !== 'izin' + count) return reply(tab, requestId, {}, 401);
+      if (url.searchParams.get('q')?.includes('profil')) return reply(tab, requestId, { files: [] });
+      const meta = { id: 'd', version: String(version), modifiedTime: '2026-12-01T00:00:00.000Z' };
+      if (request.method === 'GET') return reply(tab, requestId, url.searchParams.get('alt') === 'media' ? drive : { files: drive ? [meta] : [] });
+      const lines = request.postData.split('\r\n').filter(line => line.startsWith('{'));
+      drive = JSON.parse(lines.at(-1)); version++;
+      return reply(tab, requestId, { ...meta, version: String(version) });
+    } };
+  await withTab(opts, async tab => {
+    await tab.goto(origin + '/css/style.css');
+    await tab.ev(`localStorage.setItem('notita.sync.server', 'http://localhost:9'); localStorage.setItem('notita.sync', JSON.stringify({ backedUp: true }))`);
+    // Yenilenen sayfa Ayarlar'da açılabilir
+    const settings = async () => { if (!await tab.visible('#settings')) await tab.settings(); };
+    const status = text => tab.until(`document.getElementById('sync-status').textContent.includes(${JSON.stringify(text)})`, 8000, 'durum: ' + text);
+    // Google penceresi: adresi okur, baglayici.html gibi kodu yollar
+    const popup = (code = 'code=kod') => tab.ev(`window.__open = 0; window.open = () => { window.__open++; const w = { closed: false, location: { set href(value) { window.__google = value; const state = new URL(value).searchParams.get('state');
+      setTimeout(() => { const c = new BroadcastChannel('notita-giris'); c.postMessage('?code=yanlis&state=site.baska'); c.postMessage('?${code}&state=' + encodeURIComponent(state)); c.close(); w.closed = true; }, 50); } } }; return w; }`);
+    await tab.openApp(); await settings(); await tab.until(`!document.getElementById('sync-connect').disabled`);
+    await popup('error=access_denied'); await tab.tap('#sync-connect'); await status('Yeniden bağlan');
+    t.ok(!await tab.ev(`localStorage.getItem('notita.sync.session')`), 'vazgeçilince oturum yok');
+    await popup(); await tab.tap('#sync-connect'); await status('Eşitlendi');
+    const google = new URL(await tab.ev('window.__google'));
+    t.eq(['access_type', 'code_challenge_method', 'response_type', 'redirect_uri'].map(key => google.searchParams.get(key)), ['offline', 'S256', 'code', 'https://huseyintanriver409-lab.github.io/notita/baglayici.html'], 'Google adresi');
+    t.ok(!calls.some(call => call.includes('accounts.google.com')), 'eski Google betiği yüklenmez');
+    // Yeni sekme gibi: anahtar yok, oturum var; pencere açılmadan bağlanır
+    await tab.ev(`sessionStorage.removeItem('notita.sync.token')`); await tab.openApp(); await popup(); await settings();
+    await tab.tap('#sync-now'); await status('Eşitlendi');
+    t.eq([await tab.ev('window.__open'), count], [0, 2], 'izin arkada yenilendi');
+    // Drive anahtarı reddederse bir kez yenilenir
+    count++; await tab.tap('#sync-now'); await tab.settle(400); await status('Eşitlendi');
+    t.eq([await tab.ev('window.__open'), count], [0, 4], 'eskimiş anahtar yenilendi');
+    // Sunucu geçici kapalıysa oturum silinmez
+    down = true; await tab.ev(`sessionStorage.removeItem('notita.sync.token')`); await tab.openApp(); await settings(); await status('Çevrimdışı');
+    t.eq(await tab.ev(`localStorage.getItem('notita.sync.session')`), 'oturum', 'arızada oturum durur');
+    down = false; await tab.tap('#sync-now'); await status('Eşitlendi');
+    // Oturum bitince nokta çıkar
+    live.clear(); await tab.ev(`sessionStorage.removeItem('notita.sync.token')`); await tab.openApp();
+    await tab.until(`document.getElementById('menu-toggle').classList.contains('has-dot')`, 8000, 'uyarı noktası');
+    await popup(); await settings(); await tab.tap('#sync-connect'); await status('Eşitlendi');
+    t.ok(!await tab.ev(`document.getElementById('menu-toggle').classList.contains('has-dot')`), 'bağlanınca nokta kalkar');
+    await tab.tap('#sync-off'); await tab.settle(200);
+    t.eq([await tab.ev(`localStorage.getItem('notita.sync.session')`), live.size], [null, 0], 'kapatınca oturum iki yerden silinir');
   });
 });
 

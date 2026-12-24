@@ -91,6 +91,10 @@ Notita'da **••• → Google Drive ile eşitle**. Google hesabını seç, Dr
 3. **Bağlan** → Notita sayfasında **İzin ver** → 4. adımdaki Google hesabı. Google "doğrulanmadı" uyarısı verirse **Gelişmiş** üzerinden devam et.
 4. Claude'a yaz: "Notita'da bugün ne var?" Telefondaki Claude aynı bağlayıcıyı görür.
 
+## Site girişi
+
+Notita sitesi de bu sunucudan giriş yapar (`src/web.js`, `/site/giris` ve `/site/oturum`): `ALLOWED_EMAILS` listesindeki hesap bir kez bağlanır, izni sunucu yeniler. Listede olmayan hesap siteyi kullanabilir ama saatte bir yeniden bağlanır.
+
 ## Güncelleme ve sorunlar
 
 - **Kod değişince** (`mcp/src` ya da sunucunun kullandığı `js/` dosyaları): `npx.cmd wrangler deploy`.

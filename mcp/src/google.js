@@ -39,7 +39,7 @@ export async function exchangeCode(env, code, verifier) {
   const payload = (data.id_token ?? '').split('.')[1];
   const claims = payload ? JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) : {};
   return {
-    refresh: data.refresh_token ?? '', scopes: (data.scope ?? '').split(' '), sub: String(claims.sub ?? ''),
+    access: data.access_token, expiresIn: data.expires_in, refresh: data.refresh_token ?? '', scopes: (data.scope ?? '').split(' '), sub: String(claims.sub ?? ''),
     email: claims.email_verified === true ? String(claims.email ?? '') : '',
   };
 }
@@ -52,10 +52,11 @@ export function allowedEmail(env, email) {
 
 // Erişim anahtarı ~1 saat geçerli; aynı sunucu örneğinde yeniden kullanılır.
 const cache = new Map();
-export async function accessToken(env, refresh) {
+export async function accessToken(env, refresh, withExpiry = false) {
   const saved = cache.get(refresh);
-  if (saved && saved.expires > Date.now()) return saved.token;
+  if (saved && saved.expires > Date.now() + (withExpiry ? 300_000 : 0)) return withExpiry ? saved : saved.token;
   const data = await token(env, { refresh_token: refresh, grant_type: 'refresh_token' });
-  cache.set(refresh, { token: data.access_token, expires: Date.now() + (data.expires_in - 60) * 1000 });
-  return data.access_token;
+  const row = { token: data.access_token, expires: Date.now() + (data.expires_in - 60) * 1000 };
+  cache.set(refresh, row);
+  return withExpiry ? row : row.token;
 }

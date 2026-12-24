@@ -1,8 +1,8 @@
-import { currentSort, sortWorks } from './sort.js?v=50';
-import { icon } from './icons.js?v=50';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=50';
+import { currentSort, sortWorks } from './sort.js?v=51';
+import { icon } from './icons.js?v=51';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=51';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=50';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=51';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -198,7 +198,7 @@ function posterCard(note) {
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=50').then(({ observeCover }) => {
+  import('./covers.js?v=51').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});

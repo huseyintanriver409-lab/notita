@@ -1,8 +1,8 @@
 // Hatırlatıcılar penceresi: liste, aç/kapat ve ekleme formu.
-import * as db from './db.js?v=50';
-import { createAlarm, daysLabel, listAlarms, maxName, maxTimes } from './alarms.js?v=50';
-import { nextUpdatedAt } from './model.js?v=50';
-import { cloneIcon, element, setupIcons, showMessage } from './ui.js?v=50';
+import * as db from './db.js?v=51';
+import { createAlarm, daysLabel, listAlarms, maxName, maxTimes } from './alarms.js?v=51';
+import { nextUpdatedAt } from './model.js?v=51';
+import { cloneIcon, element, setupIcons, showMessage } from './ui.js?v=51';
 
 const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const markup = `

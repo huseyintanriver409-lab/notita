@@ -1,6 +1,6 @@
-import { groupColorNames, groupColorOrder, groupColors, isValidDateKey, normalizeDays } from './model.js?v=50';
-import { normalizeEndDate, normalizeRepeat } from './recurrence.js?v=50';
-import { cloneIcon, dayDate, dot, element, setupIcons } from './ui.js?v=50';
+import { groupColorNames, groupColorOrder, groupColors, isValidDateKey, normalizeDays } from './model.js?v=51';
+import { normalizeEndDate, normalizeRepeat } from './recurrence.js?v=51';
+import { cloneIcon, dayDate, dot, element, setupIcons } from './ui.js?v=51';
 
 const byId = (id) => document.getElementById(id);
 const longDate = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: 'UTC' });

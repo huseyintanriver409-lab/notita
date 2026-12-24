@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, pickRandom, sameWork, snapshot, unfinished, workKey } from '../js/friends-core.js?v=50';
-import { setKinds } from '../js/kinds.js?v=50';
-import { createNote } from '../js/model.js?v=50';
+import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, pickRandom, sameWork, snapshot, unfinished, workKey } from '../js/friends-core.js?v=51';
+import { setKinds } from '../js/kinds.js?v=51';
+import { createNote } from '../js/model.js?v=51';
 
 const at = '2026-12-01T10:00:00.000Z';
 const secret = 'GIZLI-';

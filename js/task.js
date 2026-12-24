@@ -1,5 +1,5 @@
 // Görev alanı (note.task): null = görev değil, [] = açık görev, ['2026-12-23'] = tiklenen oluşumların başlangıç günleri.
-import { isValidDateKey } from './dates.js?v=50';
+import { isValidDateKey } from './dates.js?v=51';
 
 export function normalizeTask(task, date, repeat) {
   if (!Array.isArray(task) || !isValidDateKey(date)) return null;

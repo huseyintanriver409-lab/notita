@@ -1,14 +1,14 @@
 // Arkadaşlar ekranı: arkadaşlar, onların kütüphaneleri ve ortak listeler.
-import * as db from './db.js?v=50';
-import * as sync from './friends-sync.js?v=50';
-import { observeCover } from './covers.js?v=50';
-import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=50';
-import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=50';
-import { createNote, nextUpdatedAt, statusFields } from './model.js?v=50';
-import { profile } from './profile.js?v=50';
-import { currentSort, showFirst, sortWorks } from './sort.js?v=50';
-import { open as openPick } from './pick-dialog.js?v=50';
-import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=50';
+import * as db from './db.js?v=51';
+import * as sync from './friends-sync.js?v=51';
+import { observeCover } from './covers.js?v=51';
+import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=51';
+import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=51';
+import { createNote, nextUpdatedAt, statusFields } from './model.js?v=51';
+import { profile } from './profile.js?v=51';
+import { currentSort, showFirst, sortWorks } from './sort.js?v=51';
+import { open as openPick } from './pick-dialog.js?v=51';
+import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=51';
 
 const byId = id => document.getElementById(id);
 const markup = `

@@ -172,3 +172,60 @@ test('kurulum eksikse giriş başlamaz', async () => {
   assert.equal((await go('/', {}, unfinished)).status, 200);
   await unfinished.dispose();
 });
+
+const site = 'https://huseyintanriver409-lab.github.io';
+const web = (method, path, { key, body, from = site } = {}, target) => go(path, { method, headers: { Origin: from, ...(key && { Authorization: `Bearer ${key}` }) },
+  ...(body && { body: JSON.stringify(body) }) }, target);
+const verifier = 'v'.repeat(64);
+
+test('site girişi: bir kez girilir, izin yenilenir, kapatınca silinir', async () => {
+  const signed = await web('POST', '/site/giris', { body: { code: 'google-kodu', verifier } });
+  assert.equal(signed.status, 200);
+  assert.equal(signed.headers.get('Access-Control-Allow-Origin'), site);
+  assert.equal(signed.headers.get('Cache-Control'), 'no-store');
+  const { key, token, email, ...rest } = await signed.json();
+  assert.match(key, /^[\w-]{43}$/);
+  assert.deepEqual([token, email, rest], ['erisim', 'izinli@example.com', { expiresIn: 3600 }]);
+  assert.deepEqual([google.tokens.at(-1).code_verifier, google.tokens.at(-1).redirect_uri], [verifier, redirect]);
+  const renewed = await (await web('POST', '/site/oturum', { key })).json();
+  assert.equal(renewed.token, 'erisim');
+  assert.equal(google.tokens.at(-1).grant_type, 'refresh_token');
+  // Depoda anahtar, e-posta ya da oturum anahtarı açık yazmaz.
+  const kv = await server.getKVNamespace('OAUTH_KV');
+  const rows = (await kv.list({ prefix: 'notita-site:' })).keys;
+  assert.equal(rows.length, 1);
+  assert.ok(rows[0].expiration);
+  assert.ok(!`${rows[0].name} ${await kv.get(rows[0].name)}`.includes(key));
+  assert.doesNotMatch(await kv.get(rows[0].name), /yenileme|izinli/);
+  // Yabancı köken ve uydurma anahtar
+  assert.equal((await web('POST', '/site/oturum', { key, from: 'https://kotu.example' })).status, 403);
+  assert.equal((await go('/site/oturum', { method: 'POST', headers: { Authorization: `Bearer ${key}` } })).status, 403);
+  assert.equal((await web('POST', '/site/oturum', { key: 'x'.repeat(43) })).status, 401);
+  assert.equal((await web('POST', '/site/oturum')).status, 401);
+  assert.equal((await web('OPTIONS', '/site/oturum')).status, 204);
+  // Listeden çıkarılan hesap
+  await server.setOptions(options({ ...ready, ALLOWED_EMAILS: 'baska@example.com' }));
+  assert.equal((await web('POST', '/site/oturum', { key })).status, 401);
+  await server.setOptions(options(ready));
+  assert.equal((await web('DELETE', '/site/oturum', { key })).status, 200);
+  assert.equal((await web('POST', '/site/oturum', { key })).status, 401);
+});
+
+test('site girişi: listede olmayan hesaptan bir şey saklanmaz, geri alınan izin oturumu bitirir', async () => {
+  const kv = await server.getKVNamespace('OAUTH_KV');
+  const count = async () => (await kv.list({ prefix: 'notita-site:' })).keys.length;
+  google.email = 'baska@example.com';
+  const guest = await (await web('POST', '/site/giris', { body: { code: 'k', verifier } })).json();
+  google.email = 'izinli@example.com';
+  assert.deepEqual([guest.key, guest.token, await count()], [null, 'erisim', 0]);
+  for (const body of [{ code: 'k' }, { code: 'k', verifier: 'kısa' }, { verifier }]) assert.equal((await web('POST', '/site/giris', { body })).status, 400);
+  const { scope } = google;
+  google.scope = 'openid email';
+  assert.equal((await web('POST', '/site/giris', { body: { code: 'k', verifier } })).status, 403);
+  google.scope = scope;
+  const { key } = await (await web('POST', '/site/giris', { body: { code: 'k', verifier } })).json();
+  google.revoked = true;
+  const gone = await web('POST', '/site/oturum', { key });
+  google.revoked = false;
+  assert.deepEqual([gone.status, await count()], [401, 0]);
+});

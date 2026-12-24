@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRange, layoutBars, monday, spanFields, weekNumber, weekOffset, weekRows } from '../js/calendar-data.js?v=50';
-import { createNote } from '../js/model.js?v=50';
+import { buildRange, layoutBars, monday, spanFields, weekNumber, weekOffset, weekRows } from '../js/calendar-data.js?v=51';
+import { createNote } from '../js/model.js?v=51';
 
 const row = (id, more) => ({ ...createNote(id, 'all', id), createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:00:00.000Z', ...more });
 const build = (notes, from, to, options = {}) => buildRange({ notes, groups: new Map([['g', { id: 'g', name: 'İş', color: '#1F4FE0' }]]), routines: [], checks: [] }, from, to, { hidden: [], holidays: false, ...options });

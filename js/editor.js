@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=50';
-import { builtins, kindIcon, libraryKinds, noteKinds, statusLabels } from './kinds.js?v=50';
-import { kindManagerButton } from './ui.js?v=50';
-import * as db from './db.js?v=50';
-import { icon } from './icons.js?v=50';
-import * as schedule from './event-fields.js?v=50';
-import { change } from './change.js?v=50';
-import { addDays } from './dates.js?v=50';
-import { nextOccurrence } from './recurrence.js?v=50';
-import { daysBetween } from './calendar-data.js?v=50';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=51';
+import { builtins, kindIcon, libraryKinds, noteKinds, statusLabels } from './kinds.js?v=51';
+import { kindManagerButton } from './ui.js?v=51';
+import * as db from './db.js?v=51';
+import { icon } from './icons.js?v=51';
+import * as schedule from './event-fields.js?v=51';
+import { change } from './change.js?v=51';
+import { addDays } from './dates.js?v=51';
+import { nextOccurrence } from './recurrence.js?v=51';
+import { daysBetween } from './calendar-data.js?v=51';
 import {
   detectNote, finishedAt, isTask, isTaskDone, localDayKey, todayKey, isValidDateKey, isMedia, normalizeEvent, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=50';
+} from './model.js?v=51';
 import {
   cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage,
-} from './ui.js?v=50';
+} from './ui.js?v=51';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -102,7 +102,7 @@ function suggestPlan() {
   const button = byId('new-quick');
   if (!button) return;
   if (area() === 'plan' && !parseQuick) {
-    import('./quickdate.js?v=50').then(mod => { parseQuick = mod.parseQuick; suggestPlan(); }).catch(() => {});
+    import('./quickdate.js?v=51').then(mod => { parseQuick = mod.parseQuick; suggestPlan(); }).catch(() => {});
     return;
   }
   planned = area() === 'plan' ? parseQuick(byId('title').value, todayKey(), new Date().toTimeString().slice(0, 5)) : null;
@@ -324,7 +324,7 @@ async function drawCover() {
   if (!isMedia(original.kind) || (fresh && !title && !cover)) return;
   const current = () => session === draft && draft.cover === cover && (!fresh || (draft.kind === kind && byId('title').value.trim() === title));
   try {
-    const { coverBlob, previewCover } = await import('./covers.js?v=50');
+    const { coverBlob, previewCover } = await import('./covers.js?v=51');
     // Yeni eserin saklı kapağı yoktur; 'none' karşılaştırması aramayı zorlar.
     const blob = draft.item && cover === (draft.item.item.cover ?? null) ? await coverBlob(draft.item.coverNote) : await previewCover(fresh || draft.item ? { ...original, kind, title, cover: cover === 'none' ? null : 'none' } : original, cover);
     if (!blob || !current()) return;
@@ -792,7 +792,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy || draft.item?.fixed) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=50');
+      const dialog = await import('./covers-dialog.js?v=51');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

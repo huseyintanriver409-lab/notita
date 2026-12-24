@@ -1,7 +1,7 @@
-import * as db from './db.js?v=50';
-import { isTask, isTaskDone, nextUpdatedAt } from './model.js?v=50';
-import { splitOccurrence, tickFields } from './recurrence.js?v=50';
-import { element } from './ui.js?v=50';
+import * as db from './db.js?v=51';
+import { isTask, isTaskDone, nextUpdatedAt } from './model.js?v=51';
+import { splitOccurrence, tickFields } from './recurrence.js?v=51';
+import { element } from './ui.js?v=51';
 
 let dialog;
 

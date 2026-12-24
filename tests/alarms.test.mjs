@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAlarm, daysLabel, listAlarms, normalizeAlarm, normalizeAlarms } from '../js/alarms.js?v=50';
-import { planAlarms } from '../js/alerts.js?v=50';
-import { makeExport, validateImport } from '../js/backup.js?v=50';
-import { driveStore } from '../js/drive.js?v=50';
-import { archivesEqual, mergeArchives } from '../js/model.js?v=50';
+import { createAlarm, daysLabel, listAlarms, normalizeAlarm, normalizeAlarms } from '../js/alarms.js?v=51';
+import { planAlarms } from '../js/alerts.js?v=51';
+import { makeExport, validateImport } from '../js/backup.js?v=51';
+import { driveStore } from '../js/drive.js?v=51';
+import { archivesEqual, mergeArchives } from '../js/model.js?v=51';
 
 const at = '2026-12-20T10:00:00.000Z';
 const later = '2026-12-21T10:00:00.000Z';

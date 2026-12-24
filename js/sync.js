@@ -1,8 +1,8 @@
-import * as db from './db.js?v=50';
-import { mergeArchives, archivesEqual } from './model.js?v=50';
-import { makeExport, downloadArchive } from './backup.js?v=50';
-import { driveStore } from './drive.js?v=50';
-import { cleanRecord, mergeProfile, profileRecord } from './profile.js?v=50';
+import * as db from './db.js?v=51';
+import { mergeArchives, archivesEqual } from './model.js?v=51';
+import { makeExport, downloadArchive } from './backup.js?v=51';
+import { driveStore } from './drive.js?v=51';
+import { cleanRecord, mergeProfile, profileRecord } from './profile.js?v=51';
 
 export const GOOGLE_CLIENT_ID = '680474357315-qjif7jto7eak1843vna1k165j4ojqr81.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
@@ -44,10 +44,100 @@ function savedToken() {
     if (typeof saved?.token === 'string' && saved.expiresAt > Date.now()) ({ token, expiresAt } = saved);
   } catch { /* Bozuk kayıt yok sayılır. */ }
 }
+// Kalıcı bağlantı: Google girişi bir kez yapılır, sonra kısa ömürlü anahtarı bağlayıcı sunucusu yeniler (mcp/src/web.js).
+// Tarayıcıda yalnız oturum anahtarı durur; Google'ın yenileme anahtarı buraya hiç gelmez.
+const sessionKey = 'notita.sync.session';
+const redirectUri = 'https://huseyintanriver409-lab.github.io/notita/baglayici.html';
+function server() {
+  if (['localhost', '127.0.0.1'].includes(globalThis.location?.hostname)) return localStorage.getItem('notita.sync.server');
+  return 'https://notita-mcp.spor-defteri.workers.dev';
+}
+async function site(method, path, { key, body } = {}) {
+  let response;
+  try {
+    response = await fetch(server() + path, { method, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000),
+      headers: { ...(key && { Authorization: 'Bearer ' + key }), ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) });
+  } catch { throw failure('offline'); }
+  const answer = await response.json().catch(() => null);
+  if (response.ok && answer) return answer;
+  // Yalnız oturum gerçekten bittiyse yeniden bağlanmak gerekir; sunucu arızası geçicidir.
+  throw failure(response.status === 401 ? 'auth' : response.status >= 500 ? 'offline' : 'error');
+}
+function use(answer, session) {
+  if (session !== generation || typeof answer.token !== 'string') throw failure('auth');
+  token = answer.token;
+  expiresAt = Date.now() + (Number(answer.expiresIn || 3600) - 60) * 1000;
+  keepToken();
+  return token;
+}
+const random = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(48)))).replace(/\+/g, '-').replace(/\//g, '_');
+
+// Pencere tıklama anında açılır; adresi hazır olunca verilir. Dönüş sayfası (baglayici.html) kodu bu sekmeye yollar.
+async function signIn(hint, session) {
+  const popup = window.open('', 'notita-giris', 'popup,width=480,height=680');
+  if (!popup) throw failure('auth');
+  const verifier = random();
+  const state = 'site.' + random();
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const channel = new BroadcastChannel('notita-giris');
+  let check;
+  let timer;
+  let onFocus;
+  try {
+    const code = await new Promise((resolve, reject) => {
+      channel.onmessage = ({ data }) => {
+        const answer = new URLSearchParams(data);
+        if (answer.get('state') !== state) return;
+        if (answer.get('code')) resolve(answer.get('code'));
+        else reject(failure('auth'));
+      };
+      timer = setTimeout(() => reject(failure('auth')), 300000);
+      // Pencere kapatılıp Notita'ya dönülürse beklemede kalınmaz.
+      onFocus = () => { clearTimeout(check); check = setTimeout(() => { if (popup.closed) reject(failure('auth')); }, 3000); };
+      window.addEventListener('focus', onFocus);
+      popup.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+        client_id: clientId(), redirect_uri: redirectUri, response_type: 'code', scope: 'openid email ' + scope, state,
+        code_challenge: btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+        code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent', ...(hint && { login_hint: hint }),
+      });
+    });
+    const answer = await site('POST', '/site/giris', { body: { code, verifier } });
+    if (session !== generation) throw failure('auth');
+    // Yenisi açılınca bu tarayıcının eski oturumu sunucudan silinir.
+    const old = localStorage.getItem(sessionKey);
+    if (old) site('DELETE', '/site/oturum', { key: old }).catch(() => {});
+    if (answer.key) localStorage.setItem(sessionKey, answer.key);
+    else localStorage.removeItem(sessionKey);
+    if (answer.email) save({ email: answer.email });
+    return use(answer, session);
+  } finally {
+    channel.close();
+    clearTimeout(timer);
+    clearTimeout(check);
+    window.removeEventListener('focus', onFocus);
+  }
+}
+
+let renewing;
+async function renew(session) {
+  const key = localStorage.getItem(sessionKey);
+  if (!key) throw failure('auth');
+  try { return use(await site('POST', '/site/oturum', { key }), session); }
+  catch (error) {
+    if (error.code === 'auth' && session === generation && localStorage.getItem(sessionKey) === key) localStorage.removeItem(sessionKey);
+    throw error;
+  }
+}
+
 const webAuth = {
   available: () => Boolean(clientId()),
   getToken({ interactive, hint }) {
     if (!token) savedToken();
+    if (server() && (interactive || !token || Date.now() >= expiresAt)) {
+      if (interactive) return signIn(hint, generation);
+      renewing ??= renew(generation).finally(() => { renewing = undefined; });
+      return renewing;
+    }
     if (!interactive && token && Date.now() < expiresAt) return Promise.resolve(token);
     const session = generation;
     return new Promise((resolve, reject) => {
@@ -82,6 +172,9 @@ const webAuth = {
     token = null;
     expiresAt = 0;
     keepToken();
+    const key = localStorage.getItem(sessionKey);
+    localStorage.removeItem(sessionKey);
+    if (key && server()) site('DELETE', '/site/oturum', { key }).catch(() => {});
     // İzin Google'da iptal edilmez: aynı projedeki Claude bağlayıcısı, telefon uygulaması ve Spor Defteri de düşerdi.
   },
 };
@@ -147,7 +240,7 @@ export function subscribe(listener) {
 
 export async function prepare() {
   if (!provider.available()) { update('setup'); return false; }
-  if (provider !== webAuth || oauth()) return true;
+  if (provider !== webAuth || server() || oauth()) return true;
   loadingGIS ||= new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
@@ -179,7 +272,7 @@ export async function connect() {
     const access = await pending;
     if (generation !== session) return;
     save({ enabled: true });
-    if (provider === webAuth) {
+    if (provider === webAuth && !server()) {
       // Account lookup is optional. It supplies login_hint without an extra OAuth scope.
       void rememberEmail(access, session);
     }
@@ -300,6 +393,7 @@ function enqueueSync(access) {
   if (running) { queued = true; return running; }
   running = (async () => {
     let retried = false;
+    let renewed = false;
     do {
       queued = false;
       const session = generation;
@@ -317,6 +411,12 @@ function enqueueSync(access) {
             token = null;
             expiresAt = 0;
             if (provider === webAuth) keepToken();
+            // Eldeki anahtar eskimişse kalıcı oturumla bir kez yenilenir.
+            if (provider === webAuth && !renewed && localStorage.getItem(sessionKey)) {
+              renewed = queued = true;
+              access = null;
+              continue;
+            }
           }
           update(['auth', 'setup', 'offline'].includes(error.code) ? error.code : 'error');
         }

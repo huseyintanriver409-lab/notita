@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cleanName, cleanRecord, greet, mergeProfile, profile, profileRecord, saveProfile } from '../js/profile.js?v=50';
+import { cleanName, cleanRecord, greet, mergeProfile, profile, profileRecord, saveProfile } from '../js/profile.js?v=51';
 
 test('hitap: ad varsa cümle küçük harfle sürer, Türkçe harfler doğru', () => {
   assert.equal(greet('Bugün saatli işin yok.', 'Arda'), 'Arda, bugün saatli işin yok.');

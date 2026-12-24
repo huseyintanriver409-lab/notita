@@ -46,6 +46,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v58`) her yayında artır; `index.html` içindeki `app-version` de aynı sayıyı taşır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v59`) her yayında artır; `index.html` içindeki `app-version` de aynı sayıyı taşır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

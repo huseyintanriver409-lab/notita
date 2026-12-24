@@ -17,7 +17,14 @@
   <script>
     // Google girişi buraya döner; kod ve durum olduğu gibi bağlayıcı sunucusuna iletilir. Sayfa hiçbir şey saklamaz.
     var query = location.search;
-    if (/[?&](code|error)=/.test(query)) location.replace('https://notita-mcp.spor-defteri.workers.dev/callback' + query);
+    var state = new URLSearchParams(query).get('state') || '';
+    // Sitenin kendi girişi: kod, onu başlatan açık Notita sekmesine verilir ve pencere kapanır.
+    if (state.indexOf('site.') === 0) {
+      history.replaceState(null, '', location.pathname);
+      document.getElementById('message').textContent = 'Notita bağlandı. Bu pencereyi kapatabilirsin.';
+      new BroadcastChannel('notita-giris').postMessage(query);
+      setTimeout(function () { window.close(); }, 150);
+    } else if (/[?&](code|error)=/.test(query)) location.replace('https://notita-mcp.spor-defteri.workers.dev/callback' + query);
     else document.getElementById('message').innerHTML = 'Bu sayfa yalnız Claude bağlantısı içindir. <a href="./">Notita</a>';
   </script>
 </body>
