@@ -139,3 +139,23 @@
 .sort-option[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 .sort-option[aria-pressed="true"] small { color: inherit; font-weight: 400; }
 #sort-dialog .message { margin: 10px 0 0; font-size: .8rem; }
+
+/* Yeni kayıt sayfası: her sekme yalnız kendi alanlarını gösterir. */
+.new-heading { flex: 1; margin: 0; padding-inline: 4px 44px; font: 400 1.35rem/1.2 var(--serif); text-align: center; }
+.new-heading[hidden], #new-quick[hidden], #new-pick[hidden] { display: none; }
+.new-hint { margin: 8px 0 0; }
+#new-quick { margin-top: 10px; }
+.new-pick { min-height: 44px; margin-top: 4px; padding: 0; border: 0; color: var(--accent); font-size: .875rem; font-weight: 500; }
+.editor :is(#new-target, #new-status) .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+:is(#new-target, #new-status) .chip { min-height: 44px; }
+#detail[data-area] #duplicate { display: none; }
+#detail:is([data-area="work"], [data-area="item"]) :is(#url-field, #date-field, #event-field, #reminder-field),
+#detail[data-area="note"] :is(#date-field, #event-field),
+#detail[data-area="plan"] :is(#url-field, .work-head) { display: none; }
+#detail[data-area="plan"] .editor-body { display: flex; flex-direction: column; }
+#detail[data-area="plan"] .editor-body > * { flex: none; }
+#detail[data-area="plan"] #new-quick { align-self: start; }
+#detail[data-area="plan"] #text-field { order: 1; }
+.capture-more { min-height: 44px; margin-inline-start: auto; padding: 0 4px; border: 0; color: var(--accent); font-size: .875rem; font-weight: 500; }
+.friends-item { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.friends-item .friends-remark { margin: 8px 0 0; }

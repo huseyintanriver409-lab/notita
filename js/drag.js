@@ -1,7 +1,7 @@
-import { addDays } from './model.js?v=48';
-import { clock, daysBetween, spanFields } from './calendar-data.js?v=48';
-import { HOUR, reminderFields, segmentOf } from './week.js?v=48';
-import { element } from './ui.js?v=48';
+import { addDays } from './model.js?v=49';
+import { clock, daysBetween, spanFields } from './calendar-data.js?v=49';
+import { HOUR, reminderFields, segmentOf } from './week.js?v=49';
+import { element } from './ui.js?v=49';
 
 const STEP = 15;
 const HOLD = 350;                       // dokunmada taşımayı başlatan basılı tutma

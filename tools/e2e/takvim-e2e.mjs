@@ -217,6 +217,16 @@ class Tab {
     await this.tap('#menu-toggle'); await this.tap('#settings-menu');
     await this.until(`!document.getElementById('settings').hidden`);
   }
+  // Sekmenin + düğmesiyle yeni kayıt sayfası; before: kaydetmeden önce yapılacaklar.
+  async add(title, before) {
+    await this.tap('#capture-toggle');
+    await this.until(`document.getElementById('detail').dataset.area && !document.getElementById('detail').hidden`, 5000, 'yeni kayıt sayfası');
+    await this.type('#title', title);
+    await before?.();
+    await this.tap('#save');
+    await this.until(`document.getElementById('detail').hidden`, 8000, 'eklendi: ' + title);
+    await this.settle(80);
+  }
   async settle(ms = 60) {
     await this.ev(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, ${ms}))))`);
     // Eser sayfasının açılış hareketi bitmeden sıradaki dokunuşa geçilmez.
@@ -1205,9 +1215,10 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
           await click(a, '#sync-now');
           await a.until(status + "?.includes('Çevrimdışı, bekliyor')");
           await click(a, '#capture-toggle');
-          await a.type('#capture-text', 'Çevrimdışı kayıt');
-          await click(a, '#send');
-          await a.until("document.querySelector('#capture-text').value === ''");
+          await a.until("!document.querySelector('#detail').hidden");
+          await a.type('#title', 'Çevrimdışı kayıt');
+          await click(a, '#save');
+          await a.until("document.querySelector('#detail').hidden");
           t.ok((await a.dump()).stores.notes.rows.some(note => note.title === 'Çevrimdışı kayıt'), 'ağ hatasında uygulama not kaydeder');
         } finally { offline = false; expectedErrors.pop(); }
         await click(a, '#sync-off');
@@ -1246,14 +1257,11 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     t.ok(await tab.ev("document.querySelector('#filters [data-kind^=\"k-\"]').nextElementSibling.dataset.area === 'notes'"), '"+" Okul’un da sonunda');
     await tab.tap(chip);
     t.eq(await tab.count('#notes .card'), 0, 'yeni grup boş');
-    await tab.tap('#capture-toggle');
-    await tab.type('#capture-text', 'Okul defteri');
-    await tab.tap('#send');
+    await tab.add('Okul defteri');
     await tab.until("document.querySelectorAll('#notes .card').length === 1");
     const kindId = await tab.q(chip, 'dataset.kind');
-    const captured = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Okul defteri');
+    const captured = (await tab.dump()).stores.notes.rows.find(n => n.title === 'Okul defteri');
     t.eq([captured?.kind, captured?.groupId, captured?.date ?? null], [kindId, null, null], 'yakalanan not seçili grubun türünü alır, takvime bağlanmaz');
-    t.ok(!(await tab.visible('#capture-calendar')), 'Notlar’da yakalama çubuğunda takvim düğmesi yok');
     await tab.tap('#filters [data-kind="link"]');
     t.eq(await tab.texts('#notes .card-title'), ['Beş Aralık bağlantısı'], 'başka simge süzer');
     await tab.tap('#filters [data-kind="all"]');
@@ -1284,7 +1292,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.setValue('#note-date', '');
     await tab.tap('#save');
     await tab.until("document.getElementById('detail').hidden");
-    const saved = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Okul defteri');
+    const saved = (await tab.dump()).stores.notes.rows.find(n => n.title === 'Okul defteri');
     t.eq([saved.kind, saved.groupId, saved.date ?? null], [kindId, null, null], 'tarihsiz kayıt takvim taşımaz');
     // Eski veri: tarihsiz ama takvimli kayıt bozulmaz, kaydedilince takvim düşer.
     await tab.tap('#filters [data-kind="all"]');
@@ -1322,9 +1330,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     t.ok(await tab.ev("document.querySelector('#kinds-dialog').open"), 'hazır türler art arda eklenir');
     await tab.tap('#kinds-dialog [data-close]');
     await tab.tap('#filters [data-kind="tiyatro"]');
-    await tab.tap('#capture-toggle');
-    await tab.type('#capture-text', 'Sahne');
-    await tab.tap('#send');
+    await tab.add('Sahne');
     await tab.until("!!document.querySelector('#feed .card')");
     t.ok(await tab.ev(`(async () => {
       const { icon } = await import('/js/icons.js?v=43');
@@ -1353,7 +1359,7 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('#kinds-dialog [type=submit]');
     await tab.until("!document.querySelector('#kinds-dialog').open");
     t.eq(await tab.ev("document.querySelector('#text').value"),'Taslak metni','taslak korundu');
-    t.eq(await tab.ev("document.querySelector('#note-status').title"), 'Dinlenecek','seçilen türün durumu');
+    t.eq(await tab.ev("document.querySelector('#new-status .chip').textContent"), 'Dinlenecek','seçilen türün durumu');
     await tab.setValue('#score','81');
     await tab.tap('#save');
     await tab.openApp();
@@ -1367,10 +1373,10 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     await tab.tap('[aria-label="Tiyatro türünü sil"]');
     await tab.until("!document.querySelector('[data-added] [aria-label^=Tiyatro]')");
     await tab.tap('#kinds-dialog [data-close]');
-    // Bugün çubuğu: takvim düğmesi, seçim hatırlanır, kayıt seçili takvime bugünün tarihiyle yazılır.
-    await tab.tap(S.todayTab);
-    await tab.tap('#capture-toggle');
-    t.ok(await tab.visible('#capture-calendar'), 'Bugün çubuğunda takvim düğmesi var');
+    // Takvimin hızlı satırı: takvim düğmesi, seçim hatırlanır, kayıt seçili takvime bugünün tarihiyle yazılır.
+    const quickRow = async () => { await tab.tap(S.calTab); await tab.until(`!document.getElementById('calendar').hidden && document.getElementById('calendar-add-note')`); await tab.tap('#calendar-add-note'); };
+    await quickRow();
+    t.ok(await tab.visible('#capture-calendar'), 'hızlı satırda takvim düğmesi var');
     t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Diğer', 'varsayılan takvim Diğer');
     await tab.tap('#capture-calendar');
     t.eq(await tab.texts('#capture-calendars [role=option]'), ['Diğer', 'Keşif', 'Çalışma'], 'takvim listesi açılır');
@@ -1386,11 +1392,11 @@ await scenario(11, 'Not grupları, Kütüphane türleri, taslak ve dar ekran', a
     const quick = (await tab.dump()).stores.notes.rows.find(n => n.text === 'Keşif kaydı');
     t.eq([quick?.groupId, quick?.date], ['g1', today], 'yakalanan kayıt seçili takvimde ve bugünde');
     await tab.openApp();
-    await tab.tap('#capture-toggle');
+    await quickRow();
     t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Keşif', 'seçim yeniden açılışta korunur');
     await tab.ev("localStorage.setItem('notita-capture-calendar', 'silinmis')");
     await tab.openApp();
-    await tab.tap('#capture-toggle');
+    await quickRow();
     t.eq(await tab.q('#capture-calendar', 'ariaLabel'), 'Takvim: Diğer', 'silinen takvim Diğer’e düşer');
     t.ok(await tab.ev('document.documentElement.scrollWidth <= 320'),'yatay taşma yok');
   });
@@ -1809,7 +1815,7 @@ await scenario(15, 'Takvim alanları, hızlı ekleme, süzgeç, tatil, kısayol,
   await withTab({ origin }, async tab => {
     await openCalendar(tab, weekSeed());
     // Hızlı ekleme önerisi
-    await tab.tap('#capture-toggle');
+    await tab.tap('#calendar-add');
     await tab.type('#capture-text', 'yarın 15:00 dişçi');
     await tab.ev(`document.getElementById('capture-text').dispatchEvent(new Event('input', { bubbles: true }))`);
     await tab.until(`!document.getElementById('quick-date').hidden`, 5000, 'öneri');
@@ -1993,7 +1999,6 @@ await scenario(17, 'Takvim: ayda ve tüm gün şeridinde sürükleme, sil, kopya
     await dragMouse(tab, await strip('2026-12-18'), await strip('2026-12-20'));
     const open = await tab.ev(`document.getElementById('capture-text').placeholder`);
     t.ok(open.includes('18') && open.includes('20'), 'şeritten aralık: ' + open);
-    await tab.ev(`document.getElementById('capture-toggle').click()`);
     await tab.ev(`document.getElementById('capture').hidden || document.getElementById('capture-toggle').click()`);
     // Klavye: kopyala, yapıştır, sil, geri al
     const focus = id => tab.ev(`document.querySelector('#calendar-week-view .timeline-block[data-id="${id}"]').focus()`);
@@ -2195,9 +2200,9 @@ await scenario(20, 'Android kabuğu: bildirim, paylaşım, geri tuşu, dosya, te
     await tab.tap('#menu-toggle');
     await back(true);
     t.ok(!await tab.visible('#archive-menu'), 'geri tuşu menüyü kapatır');
-    await tab.tap('#capture-toggle');
+    await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`);
     await back(true);
-    t.ok(!await tab.visible('#capture'), 'geri tuşu yazma çubuğunu kapatır');
+    await tab.until(`document.getElementById('detail').hidden`, 5000, 'geri tuşu yeni kayıt sayfasını kapatır');
     await tab.tap(S.calTab);
     await tab.until(`!document.getElementById('calendar').hidden`);
     await tab.tap('#calendar-options');
@@ -2266,27 +2271,15 @@ await scenario(21, 'Görevler ve gün notu', async t => {
     t.eq((await row('Ödev teslimi')).task, ['2026-12-10'], 'gecikmiş tiklendi');
 
     // Bugün'den görev ekle, tikle, geri al; tiksiz gün notu
-    await tab.tap('#capture-toggle');
-    t.eq(await tab.texts('#capture-kind > *'), ['Gün notu', 'Görev', 'Bugün · tüm gün'], 'seçim ve hedef');
-    await tab.shot('21-yakalama-360.png');
-    await sound('yakalama');
-    await tab.tap('#capture-kind [data-task="1"]');
-    await tab.type('#capture-text', 'Faturayı öde');
-    await tab.tap('#send');
+    await tab.add('Faturayı öde', async () => { await tab.tap('#note-task'); await sound('yeni görev'); });
     await tab.until(`[...document.querySelectorAll('#today-events .day-name')].some(e => e.textContent === 'Faturayı öde')`, 5000, 'görev planda');
-    t.eq(await pressed('#capture-kind [data-task="1"]'), 'true', 'açıkken seçim durur');
     let note = await row('Faturayı öde');
     t.eq([note.task, note.date, note.event], [[], today, null], 'görev alanı');
-    await tab.tap('#capture-toggle');
-    await tab.tap('#capture-toggle');
-    t.eq(await pressed('#capture-kind [data-task=""]'), 'true', 'yeni açılış Gün notu');
-    await tab.type('#capture-text', 'Akşam: Balık');
-    await tab.tap('#send');
+    await tab.add('Akşam: Balık');
     await tab.until(`[...document.querySelectorAll('#today-events .day-name')].some(e => e.textContent === 'Akşam: Balık')`, 5000, 'gün notu planda');
     const plain = await row('Akşam: Balık');
     t.eq([plain.task, plain.date], [null, today], 'gün notu görev değil');
     t.eq(await tab.count(`.task-tick[data-task-id="${plain.id}"]`), 0, 'gün notunda tik yok');
-    await tab.tap('#capture-toggle');
     const mine = tick('#today-events', note.id);
     await tab.tap(mine);
     await wait(mine, true);
@@ -2315,7 +2308,9 @@ await scenario(21, 'Görevler ve gün notu', async t => {
     t.ok((await tab.texts(S.calAllDay + ' .card-title')).includes('Akşam: Balık'), 'gün notu tüm gün bölümünde');
     t.ok(await tab.ev(`document.querySelector('#calendar-allday').getBoundingClientRect().top < document.querySelector('#calendar-timeline').getBoundingClientRect().top`), 'bölüm çizelgenin üstünde');
     await tab.tap('#calendar-add-note');
-    t.eq(await tab.texts('#capture-where'), ['Bugün · tüm gün'], 'ekleme satırı tüm gün açar');
+    t.eq(await tab.texts('#capture-kind > *'), ['Gün notu', 'Görev', 'Bugün · tüm gün', 'Ayrıntılı'], 'ekleme satırı tüm gün açar');
+    await tab.shot('21-yakalama-360.png');
+    await sound('yakalama');
     await tab.type('#capture-text', 'Sayfadan not');
     await tab.tap('#send');
     await tab.until(`[...document.querySelectorAll('#calendar-allday .card-title')].some(e => e.textContent === 'Sayfadan not')`, 5000, 'satırdan eklenen');
@@ -2394,9 +2389,6 @@ await scenario(21, 'Görevler ve gün notu', async t => {
     await tab.tap('#save');
     await tab.until(`document.getElementById('detail').hidden`, 5000, 'kaydedildi');
     t.eq((await row('Rapor yazıldı')).task, [today], 'tik korunur');
-    await tab.tap('#archive-tab');
-    await tab.tap('#capture-toggle');
-    t.ok(!(await tab.visible('#capture-kind')), 'Notlar sekmesinde seçim yok');
   });
 });
 
@@ -2606,25 +2598,30 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       t.ok((await b.texts('.poster-meta')).includes('90 · Sen 60'), 'iki puan yan yana (ad eşleşti): ' + await b.texts('.poster-meta'));
       if (covers) await delay(9000); await b.shot('arkadas-5-kutuphane.png'); await b.audit('arkadas-kutuphane');
       // Türkçe / İngilizce ad: elle eşleme
-      await press(b, "Pan'ın Labirenti"); await b.shot('arkadas-6-eser.png');
-      await press(b, 'Eşle', '#friends-dialog'); await press(b, "Pan's Labyrinth", '#friends-dialog');
-      await shows(b, '95', '#friends-dialog');
-      await press(b, 'Kapat', '#friends-dialog');
+      const friendWork = async title => { await press(b, title); await b.until(`document.getElementById('detail').dataset.area === 'item' && !document.getElementById('detail').hidden`, 10000, 'arkadaşın eseri'); await b.settle(80); };
+      const leave = async () => { await b.tap('#back'); await b.until(`document.getElementById('detail').hidden && !document.getElementById('friends').hidden && document.querySelector('.poster-meta')`); };
+      await friendWork("Pan'ın Labirenti"); await b.shot('arkadas-6-eser.png'); await b.audit('arkadas-eser');
+      t.eq([await b.ev(`document.getElementById('title').readOnly`), await b.visible('#delete'), await b.visible('#change-cover'), await b.visible('#new-remark'), await b.visible('#score')], [true, false, false, false, true], 'arkadaşın eseri değiştirilemez, kendi puanım verilir');
+      t.eq(await b.count('#new-status [aria-pressed="true"]'), 0, 'kütüphanemde olmayan eserde durum seçili değil');
+      await press(b, 'Eşleştir', '#item-box'); await press(b, "Pan's Labyrinth", '#friends-dialog');
+      await shows(b, '95', '#item-box');
+      await leave();
       t.ok((await b.texts('.poster-meta')).includes('70 · Sen 95'), 'elle eşlenen puan');
       // Kütüphaneme ekle
-      await press(b, 'Dune'); await press(b, 'Kütüphaneme ekle', '#friends-dialog'); await shows(b, 'Kütüphanene eklendi');
+      await friendWork('Dune'); await press(b, 'Kütüphaneme ekle', '#item-box'); await shows(b, 'Kütüphanemde aç', '#item-box'); await leave();
       t.eq((await b.dump()).stores.notes.rows.filter(n => n.title === 'Dune').map(n => [n.kind, n.status, n.score]), [['kitap', 'todo', null]], 'eser puansız, izlenecek olarak eklendi');
       await back(b);
 
       // Ortak liste
       await press(b, 'Yeni liste'); await b.type('#friends-list-name', 'Birlikte izlenecekler'); await press(b, 'Kaydet', '#friends-dialog');
       await shows(b, 'Liste boş');
-      const add = async (tab, title) => { await tab.tap('#capture-toggle'); await tab.type('#friends-dialog input[type=search]', title); await press(tab, title, '#friends-dialog'); await shows(tab, 'Eklendi: ' + title); };
+      const pickPanel = async tab => { await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`); await tab.tap('#new-pick'); await tab.until(`document.getElementById('friends-dialog').open`); };
+      const add = async (tab, title) => { await pickPanel(tab); await tab.type('#friends-dialog input[type=search]', title); await press(tab, title, '#friends-dialog'); await shows(tab, 'Eklendi: ' + title); };
       await add(b, 'Stalker'); await add(b, 'Persona'); await add(b, 'Solaris');
       await refresh(a); await shows(a, 'Birlikte izlenecekler'); await press(a, 'Birlikte izlenecekler');
       await shows(a, 'Stalker');
       // Aynı anda iki ekleme: ikisi de kalır
-      const typed = async (tab, title) => { await tab.tap('#capture-toggle'); await tab.type('#friends-dialog input[type=search]', title); };
+      const typed = async (tab, title) => { await pickPanel(tab); await tab.type('#friends-dialog input[type=search]', title); };
       await typed(a, 'Ayna'); await typed(b, 'Nostalji');
       await Promise.all([press(a, 'Ekle', '#friends-dialog'), press(b, 'Ekle', '#friends-dialog')]);
       await shows(a, 'Eklendi: Ayna'); await shows(b, 'Eklendi: Nostalji');
@@ -2642,43 +2639,51 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       t.eq([...picks].sort(), ['Ayna', 'Nostalji', 'Persona', 'Stalker'], 'bitmemiş dört eser birer kez');
       await shows(a, 'Hepsi çıktı', '#pick-dialog');
       await a.ev(`document.getElementById('pick-dialog').close()`);
-      // Kapak ve not: ikisi de karşı tarafta görünür, herkes yalnız kendi notunu yazar
-      await press(a, 'Stalker'); await a.type('#friends-remark', 'Yavaş ama çok güzel'); await press(a, 'Notu kaydet', '#friends-dialog');
-      await a.until(`document.querySelector('.friends-remarks .friends-button')?.hidden`);
-      await press(a, 'Kapağı değiştir', '#friends-dialog'); await a.until(`document.querySelector('#covers-dialog').open`);
+      // Listedeki eser Kütüphane'deki sayfada açılır. Kapak ve not karşıya gider, herkes yalnız kendi notunu yazar
+      const openItem = async (tab, title) => { await press(tab, title); await tab.until(`document.getElementById('detail').dataset.area === 'item' && !document.getElementById('detail').hidden`, 10000, 'eser sayfası'); await tab.settle(80); };
+      const saveItem = async tab => { await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden && !document.getElementById('shared-feed').hidden && document.querySelector('.friends-works li')`, 10000, 'listeye dönüş'); await tab.settle(80); };
+      await openItem(a, 'Stalker');
+      t.eq([await a.visible('#work-cover'), await a.visible('#kinds'), await a.visible('#new-status'), await a.visible('#score'), await a.visible('#review'), await a.visible('#delete')], [true, true, true, true, true, true], 'Kütüphane sayfasının alanları');
+      await a.type('#new-remark', 'Yavaş ama çok güzel');
+      await a.tap('#change-cover'); await a.until(`document.querySelector('#covers-dialog').open`);
       t.ok(!await a.visible('[data-cover-upload]'), 'ortak listeye kendi görseli yüklenmez');
       await a.tap('[data-cover-none]'); await a.until(`!document.querySelector('#covers-dialog').open`);
-      await a.until(`JSON.stringify([...document.querySelectorAll('.friends-works li')].map(n => n.innerText)).includes('1 not')`);
       await a.shot('arkadas-12-liste-eseri.png'); await a.audit('arkadas-liste-eseri');
-      await press(a, 'Kapat', '#friends-dialog');
-      await refresh(b); await shows(b, '1 not'); await press(b, 'Stalker'); await shows(b, 'Yavaş ama çok güzel', '#friends-dialog');
-      t.eq(await b.ev(`document.getElementById('friends-remark').value`), '', 'arkadaşın notu benim kutuma gelmez');
-      await b.type('#friends-remark', 'Katılıyorum'); await press(b, 'Notu kaydet', '#friends-dialog');
-      await b.until(`document.querySelector('.friends-remarks .friends-button')?.hidden && document.getElementById('friends-remark').value === 'Katılıyorum'`);
-      await b.shot('arkadas-13-iki-not.png');
-      await press(b, 'Kapat', '#friends-dialog');
-      t.eq(await b.ev(`import('/js/friends-sync.js?v=48').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
-      // Listeden puan ve durum: eser kütüphanemde yoksa eklenir
-      await press(a, 'Stalker'); await a.setValue('.friends-mine input', '77');
-      await a.until(`document.querySelector('.friends-people-lines')?.innerText.includes('77')`);
+      await saveItem(a); await shows(a, '1 not');
+      t.ok(!(await a.dump()).stores.notes.rows.some(n => n.title === 'Stalker'), 'yalnız not yazmak eseri kütüphaneme eklemez');
+      await refresh(b); await shows(b, '1 not'); await openItem(b, 'Stalker'); await shows(b, 'Yavaş ama çok güzel', '#item-box');
+      t.eq(await b.ev(`document.getElementById('new-remark').value`), '', 'arkadaşın notu benim kutuma gelmez');
+      await b.type('#new-remark', 'Katılıyorum'); await b.shot('arkadas-13-iki-not.png'); await saveItem(b);
+      t.eq(await b.ev(`import('/js/friends-sync.js?v=49').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
+      // Puan ve durum: eser kütüphanemde yoksa eklenir
+      await refresh(a); await openItem(a, 'Stalker'); await a.setValue('#score', '77'); await a.shot('arkadas-14-puan.png'); await saveItem(a);
       t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.kind, n.status, n.score]), [['film', 'done', 77]], 'puan kütüphanemde durur');
-      await a.tap('.friends-mine .status-button');
-      await a.until(`document.querySelector('.friends-mine .status-button')?.dataset.status === 'todo'`);
-      await a.shot('arkadas-14-puan.png');
+      await openItem(a, 'Stalker'); t.ok((await a.q('#item-box', 'innerText')).includes('77'), 'puan listede kendi satırımda');
+      await a.tap('#new-status [data-status="todo"]'); await saveItem(a);
+      t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.status, n.score]), [['todo', 77]], 'durum sayfadan değişir');
       // Ad düzeltme: var olan ada çevrilemez, düzeltilen ad karşıya gider
-      await press(a, 'Düzenle', '#friends-dialog'); await a.setValue('#friends-title-input', 'Persona'); await press(a, 'Kaydet', '#friends-dialog');
-      await shows(a, 'Bu eser listede zaten var', '#friends-dialog');
-      await a.setValue('#friends-title-input', 'Stalker (1979)'); await press(a, 'Kaydet', '#friends-dialog');
-      await shows(a, 'Stalker (1979)', '#friends-dialog'); await press(a, 'Kapat', '#friends-dialog');
+      await openItem(a, 'Stalker'); await a.setValue('#title', 'Persona'); await a.tap('#save');
+      await a.until(`document.getElementById('detail-message').textContent.includes('Bu eser listede zaten var')`);
+      await a.setValue('#title', 'Stalker (1979)'); await saveItem(a);
       await refresh(b); await b.until(`!!document.querySelector('.friends-works [aria-label^="Stalker (1979)"]')`);
       // Karttaki durum simgesi Kütüphane'deki gibi çalışır
       await a.tap('.friends-works [aria-label^="Stalker"] ~ .card-status');
       await a.until(`document.querySelector('.friends-works [aria-label^="Stalker"] ~ .card-status')?.dataset.status === 'done'`);
-      t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.status, n.score]), [['done', 77]], 'karttan durum değişir, puan kalır');
+      t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker (1979)').map(n => [n.status, n.score]), [['done', 77]], 'karttan durum değişir, puan kalır');
       // Listede sıralama: puan ortalaması yüksek olan önce
       await a.tap('.sort-chip'); await a.tap('[data-sort="score"]'); await a.settle(100);
       t.eq((await a.texts('.friends-works .card-title')).slice(0, 2), ['Stalker', 'Solaris'], 'ortak liste puana göre');
       await a.tap('.sort-chip'); await a.tap('[data-sort="added"]'); await a.settle(100);
+      // Durum süzgeci benim durumuma bakar
+      await a.tap('#shared-feed .friends-filters [aria-label="İzlendi"]'); await a.settle(80);
+      t.eq((await a.texts('.friends-works .card-title')).sort(), ['Solaris', 'Stalker'], 'listede izlediklerim');
+      await a.tap('#shared-feed .friends-filters [aria-label="İzlendi"]'); await a.settle(80);
+      // Rastgele seçilen eser kendi sayfasında açılır
+      await a.tap('#pick-open'); await a.until(`document.getElementById('pick-dialog')?.open`);
+      const luck = await a.q('#pick-dialog .pick-result strong');
+      await press(a, 'Aç', '#pick-dialog'); await a.until(`!document.getElementById('detail').hidden`);
+      t.eq(await a.ev(`document.getElementById('title').value`), luck, 'seçilen eserin sayfası');
+      await a.tap('#back'); await a.until(`document.getElementById('detail').hidden && document.querySelectorAll('.friends-works li').length === 5`);
       // Listede arama
       await a.tap('#search-toggle'); await a.type('#search', 'nost');
       await a.until(`document.querySelectorAll('.friends-works li').length === 1`);
@@ -2693,7 +2698,7 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       await b.until(`JSON.parse(localStorage.getItem('notita-profile')).pending === false`);
       await refresh(a); await a.until(`!document.querySelector('#shared-feed').innerText.includes('Deniz K')`);
       // Çıkar ve geri al
-      await press(a, 'Ayna'); await press(a, 'Listeden çıkar', '#friends-dialog'); await shows(a, 'Listeden çıkarıldı');
+      await openItem(a, 'Ayna'); await a.tap('#delete'); await shows(a, 'Listeden çıkarıldı'); await a.until(`document.querySelectorAll('.friends-works li').length === 4`);
       t.eq(await a.count('.friends-works li'), 4, 'çıkarıldı');
       await press(a, 'Geri al'); await a.until(`document.querySelectorAll('.friends-works li').length === 5`);
       // Yenilenen sayfa aynı listede açılır; geri tuşu adım adım döner
@@ -2738,17 +2743,17 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
         await press(c, 'Paylaşımım'); await shows(c, 'ilk cihazından yayınlanıyor');
         // Bayat eşitleme yetmez; bu açılışta eşitlenmiş olmalı
         const can = sync => c.ev(`(async () => { localStorage.setItem('notita.sync', JSON.stringify(${sync}));
-          const ok = (await import('/js/friends-sync.js?v=48')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
+          const ok = (await import('/js/friends-sync.js?v=49')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
         t.eq([await can(`{ enabled: true, lastSync: '2020-01-01T00:00:00.000Z' }`), await can(`{ enabled: true, lastSync: '2099-01-01T00:00:00.000Z' }`)], [false, true], 'yayın izni bu açılıştaki eşitlemeye bağlı');
         // İkinci cihazdan gizleyip açılan eser, asıl cihaz yeniden yayınlayınca geri gelir
         const puts = () => sent.filter(r => r.method === 'PUT' && r.body.includes('Solaris (1972)')).length;
-        const key = await c.ev(`import('/js/friends-core.js?v=48').then(m => m.workKey('a1'))`);
-        await c.ev(`import('/js/friends-sync.js?v=48').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
+        const key = await c.ev(`import('/js/friends-core.js?v=49').then(m => m.workKey('a1'))`);
+        await c.ev(`import('/js/friends-sync.js?v=49').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
         const putsBefore = puts();
         await refresh(a);
         for (let i = 0; i < 50 && puts() === putsBefore; i++) await delay(100);
         await delay(300);
-        t.eq(await a.ev(`import('/js/friends-sync.js?v=48').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
+        t.eq(await a.ev(`import('/js/friends-sync.js?v=49').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
         await refresh(a); await press(a, 'Diğer cihazları çıkar (1)'); await press(a, 'Çıkar', '#friends-dialog');
         await a.until(`!document.querySelector('#friends-dialog')?.open`);
         await refresh(c); await c.until(`document.getElementById('friends-name')`);
@@ -2843,7 +2848,7 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     t.eq(await chips(), ['all', 'dizi', 'anime', 'kitap'], 'kaldırılan tür geri gelir');
     await tab.tap('#kinds-dialog [data-close]');
     // Başka cihazdan gelen kayıt türünü geri gösterir
-    await tab.ev(`import('/js/db.js?v=48').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
+    await tab.ev(`import('/js/db.js?v=49').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
     await tab.openApp();
     await tab.tap('#library-tab');
     t.eq(await chips(), ['all', 'film', 'dizi', 'anime', 'kitap'], 'kaydı olan tür gizli kalmaz');
@@ -2857,7 +2862,7 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     await press('Link grubunu sil');
     await tab.until(`!document.querySelector('#filters [data-kind="link"]')`);
     await tab.tap('#kinds-dialog [data-close]');
-    await tab.tap('#capture-toggle'); await tab.type('#capture-text', 'https://example.org/yeni'); await tab.tap('#send');
+    await tab.add('https://example.org/yeni');
     await tab.until(`document.querySelectorAll('#feed .card').length === 2`);
     const rows = (await tab.dump()).stores.notes.rows.filter(n => n.url);
     t.eq(rows.map(n => n.kind), ['not', 'not'], 'bağlantılar not olarak durur, adresleri kalır');
@@ -2893,8 +2898,8 @@ await scenario(27, 'Kütüphane sıralaması', async t => {
     t.eq(await order(), ['Zodiac', 'Alien', 'İklimler', 'Çağrı'], 'sıralama yeni tarihe bakar');
     await open('s1'); await save(); t.eq(await done('s1'), '2026-12-01T09:00:00.000Z', 'dokunulmayan tarihin saati korunur');
     await open('s2'); t.ok(!await tab.visible('#done-field'), 'bitmemiş eserde alan yok');
-    await tab.tap('#note-status'); t.eq(await tab.ev(`document.getElementById('done-date').value`), today, 'bitirince bugün gelir');
-    await tab.tap('#note-status'); t.ok(!await tab.visible('#done-field'), 'geri alınca alan gider');
+    await tab.tap('#new-status [data-status="done"]'); t.eq(await tab.ev(`document.getElementById('done-date').value`), today, 'bitirince bugün gelir');
+    await tab.tap('#new-status [data-status="todo"]'); t.ok(!await tab.visible('#done-field'), 'geri alınca alan gider');
     await save(); t.eq(await done('s2'), null, 'bitmemişte tarih yok');
     await tab.openApp(); await tab.tap('#library-tab');
     t.eq(await order(), ['Zodiac', 'Alien', 'İklimler', 'Çağrı'], 'seçim hatırlanır');
@@ -2969,18 +2974,18 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       const onView = (area, title) => tab.ev(`(() => { const card = [...document.querySelectorAll('${area} .card-title')].find(n => n.textContent === ${JSON.stringify(title)});
         if (!card) return 'yok'; const r = card.getBoundingClientRect(), f = document.querySelector('${area}').getBoundingClientRect(); return r.top >= f.top && r.top < f.bottom ? 'görünür' : 'ekran dışı'; })()`);
       await by('score');
-      await tab.tap('#capture-toggle'); await tab.type('#capture-text', 'Yeni bir'); await enter();
+      await tab.add('Yeni bir');
       t.eq(await onView('#feed', 'Yeni bir'), 'görünür', 'puana göre sıralıyken eklenen eser');
       await tab.tap('.status-chip'); await tab.tap('.status-chip'); await tab.settle(100);
       t.eq(await tab.ev(`document.querySelectorAll('#feed .card').length > 0 && ![...document.querySelectorAll('#feed .card-title')].some(n => n.textContent === 'Yeni bir')`), true, 'durum süzgeci: izlenenler');
-      await tab.type('#capture-text', 'Yeni iki'); await enter();
+      await tab.add('Yeni iki');
       t.eq(await onView('#feed', 'Yeni iki'), 'görünür', 'izlenenler süzülüyken eklenen eser');
       t.eq((await tab.dump()).stores.notes.rows.filter(n => n.title.startsWith('Yeni')).length, 2, 'ikisi de kayıtlı');
 
-      await tab.ev(`import('/js/friends-sync.js?v=48').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
-      const code = await tab.ev(`import('/js/friends-sync.js?v=48').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
+      await tab.ev(`import('/js/friends-sync.js?v=49').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
+      const code = await tab.ev(`import('/js/friends-sync.js?v=49').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
       const { token, me } = await deniz('POST', '/join', { code, as: 'new', name: 'Deniz' });
-      await tab.ev(`import('/js/friends-sync.js?v=48').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
+      await tab.ev(`import('/js/friends-sync.js?v=49').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
       await deniz('PUT', '/library', { works: [{ k: 'a'.repeat(16), title: 'Eser 0', kind: 'film', status: 'done', score: 81 }], kinds: [] }, token);
       await tab.openApp(); await tab.tap('#library-tab');
       const press = (label, scope = '#friends-dialog') => tab.ev(`(() => { const b = [...document.querySelectorAll('${scope} button')].find(b => b.getClientRects().length && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(label)})); if (!b) throw Error('düğme yok: ' + ${JSON.stringify(label)}); b.click(); })()`);
@@ -2997,19 +3002,20 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       await press('Kaydet'); await tab.until(`document.querySelector('#shared-feed')?.innerText.includes('Liste boş')`);
 
       // Klavyeden gönderme eseri ekler
-      await tab.tap('#capture-toggle'); await tab.type('#friends-dialog input[type=search]', 'Eser 0'); await enter();
+      const pickPanel = async () => { await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`); await tab.tap('#new-pick'); await tab.until(`document.getElementById('friends-dialog').open`); };
+      await pickPanel(); await tab.type('#friends-dialog input[type=search]', 'Eser 0'); await enter();
       await closed(); await tab.until(`document.querySelectorAll('.friends-works li').length === 1`);
       t.eq((await tab.texts('.friends-works .card-title')), ['Eser 0'], 'Enter kütüphanemdeki eseri ekler');
       await tab.until(`document.querySelector('.friends-works .poster-meta')?.textContent.includes('Deniz')`);
       t.eq(await metas(), ['Ortalama 65.5 · Sen 50 · Deniz 81'], 'ortalama kartta');
-      await tab.tap('#capture-toggle'); await tab.type('#friends-dialog input[type=search]', 'Listeye yeni'); await enter();
+      await pickPanel(); await tab.type('#friends-dialog input[type=search]', 'Listeye yeni'); await enter();
       await closed(); await tab.until(`document.querySelectorAll('.friends-works li').length === 2`);
       t.eq(await onView('#shared-feed', 'Listeye yeni'), 'görünür', 'puansız yeni eser listede görünür');
       t.eq((await tab.texts('.friends-works .card-title'))[0], 'Listeye yeni', 'yeni eser başta');
       await tab.ev(`document.querySelector('.friends-works [aria-label^="Eser 0"]').click()`);
-      await tab.until(`document.querySelector('.friends-average')?.textContent.includes('65.5')`);
-      await tab.shot('29-ortalama.png'); await tab.audit('ortalama-pencere');
-      await press('Kapat');
+      await tab.until(`!document.getElementById('detail').hidden && document.querySelector('.friends-average')?.textContent.includes('65.5')`);
+      await tab.shot('29-ortalama.png'); await tab.audit('ortalama-sayfa');
+      await tab.tap('#back'); await tab.until(`document.getElementById('detail').hidden && document.querySelector('.friends-works li')`);
 
       // Sonradan kapatılıp açılır
       const toggle = async () => { await press('Listeyi düzenle', '#shared-feed'); await tab.until(`document.getElementById('friends-average')`); await tab.tap('#friends-average'); await press('Kaydet'); await closed(); await tab.settle(80); };
@@ -3020,18 +3026,95 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       // Ekleme, süren bir yenilemeye denk gelirse de eser hemen görünür
       await tab.ev(`(() => { const real = window.fetch; let slow = true; window.fetch = async (...args) => {
         const answer = await real(...args); if (slow && String(args[0]).endsWith('/state')) { slow = false; await new Promise(r => setTimeout(r, 2500)); } return answer; }; })()`);
-      await tab.ev(`void import('/js/friends-sync.js?v=48').then(m => m.refresh())`); await delay(400);
-      await tab.tap('#capture-toggle'); await tab.type('#friends-dialog input[type=search]', 'Yarışan eser'); await enter();
+      await tab.ev(`void import('/js/friends-sync.js?v=49').then(m => m.refresh())`); await delay(400);
+      await pickPanel(); await tab.type('#friends-dialog input[type=search]', 'Yarışan eser'); await enter();
       await closed();
       t.eq(await onView('#shared-feed', 'Yarışan eser'), 'görünür', 'yenileme sürerken eklenen eser');
 
-      // Yakalama kutusu açıkken listeye geçince kutu kapanır; yazı yanlış yere gitmez
-      await tab.tap('#library-tab'); if (!await tab.visible('#feed')) await tab.tap('#filters [data-kind="all"]');
-      await tab.tap('#capture-toggle'); t.ok(await tab.visible('#capture'), 'yakalama açık');
-      await tab.ev(`document.querySelector('#shared-lists [data-list]:not([data-list=""])').click()`); await tab.settle(200);
-      t.ok(!await tab.visible('#capture'), 'listeye geçince yakalama kapanır');
+      // Yeni eser sayfası: listeden açılınca hedef o liste, kütüphanem de seçilebilir
+      const pressed = selector => tab.ev(`document.querySelector('${selector}')?.getAttribute('aria-pressed') ?? null`);
+      const listId = await tab.ev(`document.querySelector('#shared-lists [data-list]').dataset.list`);
+      await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`);
+      t.eq([await tab.q('#new-heading'), await pressed('[data-target="me"]'), await pressed(`[data-target="${listId}"]`)], ['Yeni eser', 'false', 'true'], 'listeden açılan sayfa');
+      t.ok(!await tab.visible('#media') && await tab.visible('#new-remark'), 'yalnız liste seçiliyken puan yok, liste notu var');
+      await tab.shot('30-yeni-eser-liste.png'); await tab.audit('yeni-eser-liste');
+      await tab.type('#title', 'İkisine birden'); await tab.type('#new-remark', 'Birlikte izleyelim');
+      await tab.tap('#kinds [data-kind="dizi"]'); await tab.tap('[data-target="me"]');
+      await tab.tap('#new-status [data-status="done"]'); await tab.setValue('#score', '88');
+      await tab.shot('30-yeni-eser-ikisi.png'); await tab.audit('yeni-eser-ikisi');
+      await tab.tap('#change-cover'); await tab.until(`document.getElementById('covers-dialog').open`);
+      await tab.tap('[data-cover-none]'); await tab.until(`!document.getElementById('covers-dialog').open`);
+      await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden && !document.getElementById('shared-feed').hidden`);
+      t.eq(await onView('#shared-feed', 'İkisine birden'), 'görünür', 'listede görünür');
+      const own = (await tab.dump()).stores.notes.rows.find(n => n.title === 'İkisine birden');
+      t.eq([own?.kind, own?.status, own?.score, own?.cover], ['dizi', 'done', 88, 'none'], 'kütüphanemde türü, durumu, puanı, kapağı');
+      const shared = (await deniz('GET', '/state', undefined, token)).lists[0].items.find(i => i.title === 'İkisine birden');
+      t.eq([shared?.kind, shared?.cover, shared?.remarks[0]?.text], ['dizi', 'none', 'Birlikte izleyelim'], 'arkadaşımda türü, kapağı ve notum');
+      // Yalnız listeye eklenen eser kütüphaneme girmez; yarım kalan yazı geri gelir
+      await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`);
+      await tab.type('#title', 'Yalnız listeye'); await tab.settle(450);
+      await tab.tap('#back'); await tab.until(`document.getElementById('detail').hidden`);
+      await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`);
+      t.eq(await tab.ev(`document.getElementById('title').value`), 'Yalnız listeye', 'yarım kalan yazı geri gelir');
+      await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden`);
+      t.eq(await onView('#shared-feed', 'Yalnız listeye'), 'görünür', 'listeye eklendi');
+      t.ok(!(await tab.dump()).stores.notes.rows.some(n => n.title === 'Yalnız listeye'), 'kütüphaneme girmedi');
+      await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`);
+      t.eq(await tab.ev(`document.getElementById('title').value`), '', 'eklendikten sonra sayfa boş açılır');
+      await tab.tap('#save'); t.ok((await tab.q('#detail-message')).includes('Eserin adını yaz'), 'boş ad uyarır');
+      await tab.tap('#back'); await tab.until(`document.getElementById('detail').hidden`);
     });
   } finally { await local.stop(); }
+});
+
+await scenario(30, 'Yeni kayıt sayfası: her sekmenin kendi alanları', async t => {
+  await withTab({ origin }, async tab => {
+    await tab.seed(mainSeed());
+    await tab.openApp();
+    const open = async () => { await tab.tap('#capture-toggle'); await tab.until(`!document.getElementById('detail').hidden`); await tab.settle(100); };
+    const shown = async () => { const out = []; for (const id of ['title', 'kind-row', 'work-cover', 'new-status', 'score', 'url', 'note-date', 'event-start', 'note-group-value', 'note-task', 'new-target', 'delete', 'duplicate']) if (await tab.visible('#' + id)) out.push(id); return out; };
+    const row = async title => (await tab.dump()).stores.notes.rows.find(n => n.title === title);
+    // Bugün: plan
+    await open();
+    t.eq([await tab.q('#new-heading'), await tab.q('#save'), await tab.ev(`document.activeElement.id`)], ['Yeni plan', 'Ekle', 'title'], 'Bugün başlığı');
+    t.eq(await shown(), ['title', 'note-date', 'event-start', 'note-group-value', 'note-task'], 'planın alanları');
+    t.eq(await tab.ev(`document.getElementById('note-date').value`), today, 'gün hazır');
+    await tab.shot('30-yeni-plan.png'); await tab.audit('yeni-plan');
+    await tab.type('#title', 'yarın 15:00 dişçi');
+    await tab.until(`!document.getElementById('new-quick').hidden`);
+    await tab.shot('30-yeni-plan-oneri.png');
+    await tab.tap('#new-quick'); await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden`);
+    t.eq((({ date, event }) => [date, event])(await row('dişçi')), ['2026-12-14', { start: '15:00', end: '16:00' }], 'yazılan gün ve saat alanlara geçti');
+    // Notlar
+    await tab.tap('#archive-tab'); await open();
+    t.eq(await tab.q('#new-heading'), 'Yeni not', 'Notlar başlığı');
+    t.eq(await shown(), ['title', 'kind-row', 'url'], 'notun alanları');
+    await tab.shot('30-yeni-not.png'); await tab.audit('yeni-not');
+    await tab.type('#text', 'Yalnız metin yazdım'); await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden`);
+    t.eq((({ kind, date }) => [kind, date])(await row('Yalnız metin yazdım')), ['not', null], 'not eklendi');
+    // Kütüphane
+    await tab.tap('#library-tab'); await open();
+    t.eq(await shown(), ['title', 'kind-row', 'work-cover', 'new-status', 'score'], 'eserin alanları');
+    await tab.type('#title', 'Izlenen film'.replace('I', 'İ')); await tab.settle(80);
+    t.ok((await tab.q('#new-hint')).includes('zaten var'), 'aynı eser uyarısı');
+    await tab.setValue('#title', 'Dune'); await tab.tap('#kinds [data-kind="kitap"]');
+    t.eq(await tab.texts('#new-status .chip'), ['Okunacak', 'Okundu'], 'durum adları türe uyar');
+    await tab.shot('30-yeni-eser.png'); await tab.audit('yeni-eser');
+    await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden`);
+    t.eq((await tab.texts('#feed .card-title'))[0], 'Dune', 'eklenen eser başta');
+    // Var olan kaydın sayfası değişmedi
+    await tab.tap('#feed .card'); await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.q('#save'), await tab.visible('#delete'), await tab.visible('#url'), await tab.visible('#new-status')], ['Kaydet', true, true, true], 'düzenleme sayfası aynı');
+    await tab.tap('#back'); await tab.until(`document.getElementById('detail').hidden`);
+    // Takvim: seçili gün, hızlı satırdan ayrıntıya
+    await tab.tap(S.calTab); await tab.until(`document.querySelectorAll('#calendar-grid .calendar-cell').length === 42`);
+    await tab.tap(S.cell('2026-12-16')); await open();
+    t.eq(await tab.ev(`document.getElementById('note-date').value`), '2026-12-16', 'seçili gün');
+    await tab.tap('#back'); await tab.until(`document.getElementById('detail').hidden`);
+    await tab.tap('#calendar-add-note'); await tab.type('#capture-text', 'Uzun iş'); await tab.tap('#capture-more');
+    await tab.until(`!document.getElementById('detail').hidden`);
+    t.eq([await tab.ev(`document.getElementById('title').value`), await tab.ev(`document.getElementById('note-date').value`)], ['Uzun iş', '2026-12-16'], 'yazılan ayrıntılı sayfaya geçer');
+  });
 });
 
 await scenario(9, 'Yakalanmamış sayfa/konsol hatası yok', async t => {

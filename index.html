@@ -17,23 +17,23 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=48">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=49">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=48">
+  <link rel="stylesheet" href="./css/covers.css?v=49">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=48">
-  <link rel="modulepreload" href="./js/db.js?v=48">
-  <link rel="modulepreload" href="./js/model.js?v=48">
-  <link rel="modulepreload" href="./js/ui.js?v=48">
-  <link rel="modulepreload" href="./js/icons.js?v=48">
-  <script type="module" src="./js/intro.js?v=48"></script>
-  <script type="module" src="./js/app.js?v=48"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=48">
+  <link rel="modulepreload" href="./js/app.js?v=49">
+  <link rel="modulepreload" href="./js/db.js?v=49">
+  <link rel="modulepreload" href="./js/model.js?v=49">
+  <link rel="modulepreload" href="./js/ui.js?v=49">
+  <link rel="modulepreload" href="./js/icons.js?v=49">
+  <script type="module" src="./js/intro.js?v=49"></script>
+  <script type="module" src="./js/app.js?v=49"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=49">
 </head>
 <body>
   <div id="intro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -137,6 +137,7 @@
           <button type="button" class="chip" data-task="" aria-pressed="true">Gün notu</button>
           <button type="button" class="chip" data-task="1" aria-pressed="false">Görev</button>
           <span id="capture-where"></span>
+          <button id="capture-more" type="button" class="capture-more">Ayrıntılı</button>
         </div>
         <button id="quick-date" type="button" class="chip quick-date" aria-pressed="false" hidden></button>
         <div id="capture-calendars" class="capture-calendars" role="listbox" aria-label="Takvim" hidden></div>
@@ -149,7 +150,7 @@
       <nav class="bottom-nav" aria-label="Ana gezinme">
         <button id="today-tab" type="button" data-icon="today" aria-controls="today" aria-current="page">Bugün</button>
         <button id="calendar-tab" type="button" data-icon="calendar" aria-controls="calendar">Takvim</button>
-        <button id="capture-toggle" type="button" class="icon-button accent" data-icon="plus" aria-label="Yakala" aria-expanded="false" aria-controls="capture"></button>
+        <button id="capture-toggle" type="button" class="icon-button accent" data-icon="plus" aria-label="Yeni plan"></button>
         <button id="library-tab" type="button" data-icon="library" aria-controls="feed">Kütüphane</button>
         <button id="archive-tab" type="button" data-icon="not" aria-controls="feed">Notlar</button>
       </nav>
@@ -194,7 +195,7 @@
           <button id="export" type="button" class="settings-row" data-icon="download"><span>Dışa aktar <small>Bütün kayıtların tek dosyada</small></span></button>
           <button id="import" type="button" class="settings-row" data-icon="upload"><span>İçe aktar <small>Notita yedeğini bu cihazdakilerle birleştirir</small></span></button>
         </section>
-        <p class="settings-note settings-end">Notita <span id="app-version">1.56</span> · <a href="https://huseyintanriver409-lab.github.io/notita/gizlilik.html" target="_blank" rel="noopener noreferrer">Gizlilik</a></p>
+        <p class="settings-note settings-end">Notita <span id="app-version">1.57</span> · <a href="https://huseyintanriver409-lab.github.io/notita/gizlilik.html" target="_blank" rel="noopener noreferrer">Gizlilik</a></p>
       </main>
       <footer class="footer settings-footer"><p id="settings-message" class="message" role="status" hidden></p></footer>
     </section>
@@ -202,11 +203,19 @@
     <section id="detail" class="screen" aria-label="Kayıt ayrıntısı" hidden>
       <header class="header detail-header">
         <button id="back" type="button" class="icon-button" data-icon="back" aria-label="Geri"></button>
+        <h1 id="new-heading" class="new-heading" hidden></h1>
         <button id="delete" type="button" class="icon-button secondary" data-icon="trash" aria-label="Sil"></button>
       </header>
       <form id="editor" class="editor" novalidate>
         <div class="editor-body">
           <input id="title" class="title-input" type="text" aria-label="Başlık" placeholder="Başlık" autocomplete="off">
+          <p id="new-hint" class="message new-hint" role="status" hidden></p>
+          <button id="new-quick" type="button" class="chip quick-date" hidden></button>
+          <button id="new-pick" type="button" class="friends-link new-pick" hidden>Kütüphanemden seç</button>
+          <div id="new-target" class="field" hidden>
+            <span id="new-target-title" class="field-title">Nereye</span>
+            <div class="chips" role="group" aria-labelledby="new-target-title"></div>
+          </div>
           <details id="group-picker" class="group-picker calendar-band" hidden>
             <summary id="note-group-value" aria-label="Takvim"></summary>
             <div id="note-groups" class="group-options" role="group" aria-label="Takvim"></div>
@@ -218,11 +227,19 @@
               <div id="kinds" class="chips" role="group" aria-labelledby="kinds-title"></div>
             </div>
             <div class="editor-options">
-              <button id="note-status" class="icon-button status-button" type="button" hidden></button>
               <button id="change-cover" type="button" class="chip" aria-haspopup="dialog" hidden>Kapağı değiştir</button>
             </div>
           </div>
-          <div class="field">
+          <div id="new-status" class="field" hidden>
+            <span id="new-status-title" class="field-title">Durum</span>
+            <div class="chips" role="group" aria-labelledby="new-status-title"></div>
+          </div>
+          <div id="item-box" hidden></div>
+          <div id="remark-field" class="field" hidden>
+            <label for="new-remark">Listeye notun</label>
+            <textarea id="new-remark" rows="2" maxlength="1000" placeholder="Listedeki herkes görür"></textarea>
+          </div>
+          <div id="text-field" class="field">
             <label for="text">Metin</label>
             <textarea id="text" rows="6"></textarea>
           </div>
@@ -233,7 +250,7 @@
               <a id="open-url" class="icon-button" data-icon="external" aria-label="Bağlantıyı aç" target="_blank" rel="noopener noreferrer" hidden></a>
             </div>
           </div>
-          <div class="field">
+          <div id="date-field" class="field">
             <label for="note-date">Tarih</label>
             <div class="date-row">
               <input id="note-date" type="date">

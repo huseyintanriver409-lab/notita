@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=48';
-import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=48';
-import { kindManagerButton } from './ui.js?v=48';
-import * as db from './db.js?v=48';
-import { icon } from './icons.js?v=48';
-import * as schedule from './event-fields.js?v=48';
-import { change } from './change.js?v=48';
-import { addDays } from './dates.js?v=48';
-import { nextOccurrence } from './recurrence.js?v=48';
-import { daysBetween } from './calendar-data.js?v=48';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=49';
+import { builtins, kindIcon, libraryKinds, noteKinds, statusLabels } from './kinds.js?v=49';
+import { kindManagerButton } from './ui.js?v=49';
+import * as db from './db.js?v=49';
+import { icon } from './icons.js?v=49';
+import * as schedule from './event-fields.js?v=49';
+import { change } from './change.js?v=49';
+import { addDays } from './dates.js?v=49';
+import { nextOccurrence } from './recurrence.js?v=49';
+import { daysBetween } from './calendar-data.js?v=49';
 import {
-  detectNote, finishedAt, isTask, isTaskDone, localDayKey, todayKey, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=48';
+  detectNote, finishedAt, isTask, isTaskDone, localDayKey, todayKey, isValidDateKey, isMedia, normalizeEvent, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=49';
 import {
-  cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=48';
+  cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage,
+} from './ui.js?v=49';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -36,6 +36,116 @@ let clearEvent;
 // Açık kayıt oturumu; ayrıntı kapalıyken tanımsız.
 export let session;
 
+// + düğmesi her sekmede bu sayfayı o sekmenin alanlarıyla boş açar. session.fresh: { area, targets }.
+// area: work (eser), note (not), plan (takvim kaydı). targets: 'me' kütüphanem, ötekiler ortak liste kimliği.
+const areas = {
+  work: { heading: 'Yeni eser', title: 'Eserin adı', text: 'Not', empty: 'Eserin adını yaz.' },
+  note: { heading: 'Yeni not', title: 'Başlık', text: 'Metin', empty: 'Bir başlık ya da metin yaz.' },
+  plan: { heading: 'Yeni plan', title: 'Ne yapacaksın?', text: 'Ayrıntı', empty: 'Ne yapacağını yaz.' },
+};
+const area = () => session?.fresh?.area ?? null;
+const toLibrary = () => area() !== 'work' || session.fresh.targets.has('me');
+const sameName = (a, b) => a.trim().toLocaleLowerCase('tr') === b.trim().toLocaleLowerCase('tr');
+
+function chip(label, on, symbol) {
+  const button = element('button', 'chip');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(on));
+  if (symbol) button.append(cloneIcon(symbol));
+  button.append(element('span', '', label));
+  return button;
+}
+
+// Durum her eser sayfasında aynı iki düğmedir; kartlarda simge olarak durur.
+function drawStatus() {
+  const box = byId('new-status');
+  box.hidden = !isMedia(session.kind) || !toLibrary();
+  if (box.hidden) return;
+  const labels = session.item?.info.labels ?? statusLabels(session.kind);
+  box.querySelector('.chips').replaceChildren(...['todo', 'done'].map((status, index) => {
+    const button = chip(labels[index], (session.status ?? (session.item ? null : 'todo')) === status, status);
+    button.dataset.status = status;
+    return button;
+  }));
+}
+
+function drawNew() {
+  const work = area() === 'work';
+  const mine = toLibrary();
+  byId('new-target').hidden = !work || !ctx.sharedLists().length;
+  byId('remark-field').hidden = !work || ![...session.fresh.targets].some(id => id !== 'me');
+  if (!work) return;
+  byId('media').hidden = byId('text-field').hidden = !mine;
+  const targets = [{ id: 'me', name: 'Kütüphanem' }, ...ctx.sharedLists()].map(({ id, name }) => {
+    const button = chip(name, session.fresh.targets.has(id), id === 'me' ? 'library' : 'people');
+    button.dataset.target = id;
+    return button;
+  });
+  byId('new-target').querySelector('.chips').replaceChildren(...targets);
+  const title = byId('title').value;
+  const known = mine && title.trim() && ctx.notes().some(note => note.kind === session.kind && sameName(note.title, title));
+  showMessage(byId('new-hint'), known ? 'Bu eser kütüphanende zaten var.' : '');
+}
+
+// Yeni eserin kapağı ad yazıldıkça kendiliğinden aranır.
+let coverTimer;
+function suggestCover() {
+  clearTimeout(coverTimer);
+  if (area() !== 'work' || session.cover) return;
+  coverTimer = setTimeout(() => { if (area() === 'work') drawCover(); }, 700);
+}
+
+// Plan adına yazılan gün ve saat ("yarın 15:00 dişçi") tek dokunuşla alanlara geçer.
+let planned = null;
+let parseQuick;
+function suggestPlan() {
+  const button = byId('new-quick');
+  if (!button) return;
+  if (area() === 'plan' && !parseQuick) {
+    import('./quickdate.js?v=49').then(mod => { parseQuick = mod.parseQuick; suggestPlan(); }).catch(() => {});
+    return;
+  }
+  planned = area() === 'plan' ? parseQuick(byId('title').value, todayKey(), new Date().toTimeString().slice(0, 5)) : null;
+  button.hidden = !planned;
+  if (!planned) return;
+  const when = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(planned.date + 'T00:00:00Z'));
+  button.replaceChildren(cloneIcon('calendar'), element('span', '', 'Şuna ayarla: '
+    + [when, planned.event && `${planned.event.start}–${planned.event.end}`, planned.repeat && 'tekrarlı'].filter(Boolean).join(' · ')));
+}
+
+function applyPlan() {
+  if (!planned || session.busy) return;
+  const { date, event, repeat, title } = planned;
+  const { fields = {} } = schedule.read(session.original);
+  byId('title').value = title;
+  byId('note-date').value = date;
+  byId('clear-date').hidden = false;
+  if (event) { eventStart.value = event.start; eventEnd.value = event.end; }
+  schedule.fill({ ...fields, endDate: null, repeat: repeat ?? fields.repeat, date });
+  updateEventFields();
+  renderGroupOptions();
+  suggestPlan();
+  byId('title').focus();
+}
+
+const freshKey = name => 'notita-new-' + name;
+// Yarım kalan yeni kayıt, aynı sekmede (planda aynı gün ve saatte) + düğmesine basınca geri gelir.
+export function resume(name, note) {
+  try {
+    const old = JSON.parse(localStorage.getItem(freshKey(name)));
+    const same = old && old.date === note.date && JSON.stringify(old.event) === JSON.stringify(note.event);
+    if (same && !note.title && !ctx.notes().some(row => row.id === old.id) && readDraft(old, null)) return old;
+    if (old) forgetDraft(old.id);
+    localStorage.setItem(freshKey(name), JSON.stringify(note));
+  } catch { /* Depolama yoksa taslak tutulmaz. */ }
+  return note;
+}
+
+// Ortak listedeki eser: context friends.js itemContext'ten gelir.
+export const openItem = context => open(context.base, undefined, null, context);
+
+export const openNew = (note, { area: name, list }) => open(note, undefined, { area: name, targets: new Set([list ?? 'me']) });
+
 // Tarihli kayıt bir takvime bağlanır (şerit); tarihsiz kayıt grup (tür) satırını gösterir.
 // Yazarken tarih bir an boş kalsa da seçim session'da durduğu için kaybolmaz.
 const dated = () => Boolean(byId('note-date').value);
@@ -53,7 +163,7 @@ function renderGroupOptions() {
     return label;
   }), Object.assign(element('button', 'group-option group-new-option', '+ Yeni takvim'), { type: 'button' }));
   selectGroup(ctx.groups().get(session.groupId));
-  const isDated = dated();
+  const isDated = dated() && !session.item;
   groupPickerNode().hidden = !isDated;
   byId('kind-row').hidden = isDated;
   updateTask();
@@ -128,15 +238,22 @@ function drawEditor() {
   const media = isMedia(session.kind);
   byId('media').hidden = !media;
   for (const id of ['work-cover', 'change-cover']) if (byId(id)) byId(id).hidden = !media;
+  if (session.item?.fixed) byId('change-cover').hidden = true;
   const progress = byId('progress');
   if (progress) {
     const unit = progressUnit(session.kind);
     byId('progress-field').hidden = progress.disabled = !unit;
     if (unit) progress.labels[0].textContent = 'Kaldığın ' + unit;
   }
-  byId('note-status').hidden = !media;
   drawDone();
-  if (media) updateStatusButton(byId('note-status'), session.kind, session.status);
+  if (session.fresh) drawNew();
+  if (session.item) {
+    byId('item-box').hidden = false;
+    byId('remark-field').hidden = Boolean(session.item.fixed);
+  }
+  drawStatus();
+  const blank = byId('work-cover')?.querySelector('svg');
+  if (blank) blank.replaceWith(cloneIcon(kindIcon(session.kind)));
   updateRating();
   const href = normalizeUrl(byId('url').value);
   const openUrl = byId('open-url');
@@ -178,10 +295,13 @@ function suggestEnd() {
 export function refreshKinds() {
   // Kütüphane kaydı Kütüphane türlerini, diğer kayıtlar Notlar'daki grupları gösterir.
   const library = !session || isMedia(session.original.kind);
-  const options = library ? [...noteKinds().filter(id => builtins.includes(id)), ...libraryKinds()] : noteKinds();
+  const options = session?.item ? session.item.fixed ? [session.kind] : libraryKinds() : session?.fresh ? (library ? libraryKinds() : noteKinds()) : library ? [...noteKinds().filter(id => builtins.includes(id)), ...libraryKinds()] : noteKinds();
   if (session && !options.includes(session.kind)) options.push(session.kind);
   renderChips(kinds, false, options);
-  if (library) kinds.append(kindManagerButton(true));
+  // Arkadaşın kendi türü bende tanımlı olmayabilir.
+  const theirs = session?.item && kinds.querySelector(`[data-kind="${CSS.escape(session.item.item.kind)}"] span:last-child`);
+  if (theirs) theirs.textContent = session.item.info.name;
+  if (library && !session?.item?.fixed) kinds.append(kindManagerButton(true));
   if (session) drawEditor();
 }
 
@@ -196,25 +316,29 @@ async function drawCover() {
   if (coverUrl) URL.revokeObjectURL(coverUrl);
   coverUrl = undefined;
   // Karttaki kapak hazırsa beklemeden kullanılır.
-  const card = cover === (original.cover ?? null)
+  const card = !draft.item && cover === (original.cover ?? null)
     && document.querySelector(`.poster-card[data-id="${CSS.escape(original.id)}"] .poster img`);
-  box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(original.kind)));
-  if (!isMedia(original.kind)) return;
+  const { kind, fresh } = draft;
+  const title = byId('title').value.trim();
+  box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(fresh || draft.item ? kind : original.kind)));
+  if (!isMedia(original.kind) || (fresh && !title && !cover)) return;
+  const current = () => session === draft && draft.cover === cover && (!fresh || (draft.kind === kind && byId('title').value.trim() === title));
   try {
-    const { previewCover } = await import('./covers.js?v=48');
-    const blob = await previewCover(original, cover);
-    if (!blob || session !== draft || draft.cover !== cover) return;
+    const { coverBlob, previewCover } = await import('./covers.js?v=49');
+    // Yeni eserin saklı kapağı yoktur; 'none' karşılaştırması aramayı zorlar.
+    const blob = draft.item && cover === (draft.item.item.cover ?? null) ? await coverBlob(draft.item.coverNote) : await previewCover(fresh || draft.item ? { ...original, kind, title, cover: cover === 'none' ? null : 'none' } : original, cover);
+    if (!blob || !current()) return;
     const image = document.createElement('img');
     image.alt = '';
     image.src = coverUrl = URL.createObjectURL(blob);
     await image.decode();
-    if (session === draft && draft.cover === cover) box.replaceChildren(image);
+    if (current()) box.replaceChildren(image);
   } catch {
     // Çevrimdışıyken simge durur; kapak sonraki açılışta gelir.
   }
 }
 
-const inputs = ['title', 'text', 'url', 'review', 'progress', 'done-date', 'note-date', 'event-start', 'event-end',
+const inputs = ['title', 'text', 'new-remark', 'url', 'review', 'progress', 'done-date', 'note-date', 'event-start', 'event-end',
   'reminder-date', 'reminder-time', 'end-date', 'location', 'repeat-kind', 'repeat-freq',
   'repeat-interval', 'repeat-stop', 'repeat-until', 'repeat-count', 'remind-before'];
 let draftTimer;
@@ -280,22 +404,44 @@ function restoreDraft() {
 }
 
 // Serinin bir tekrarı açıldıysa alanlar o günü gösterir; kaydederken kapsam sorulur.
-export function open(note, occurrence) {
+export function open(note, occurrence, fresh = null, item = null) {
   flushDraft();
+  clearTimeout(coverTimer);
   ctx.saveScroll();
-  const series = Boolean(note.repeat && note.date);
+  const series = Boolean(note.repeat && note.date) && !item;
   // Listeden açılan seri ilk gününü gösterir; o gün seriden çıkarılmış olabilir.
   if (series && !isValidDateKey(occurrence)) occurrence = nextOccurrence(note, note.date)?.date;
   const shown = series && isValidDateKey(occurrence) && occurrence !== note.date
     ? { ...note, date: occurrence, endDate: note.endDate && addDays(occurrence, daysBetween(note.date, note.endDate)) } : note;
   session = {
-    original: note, series, shown, occurrence: series ? shown.date : null, kind: note.kind, score: note.score ?? null,
-    groupId: note.groupId, status: note.status, cover: note.cover ?? null, busy: false,
+    original: note, series, shown, occurrence: item ? 'liste|' + item.item.id : series ? shown.date : null, kind: item?.item.kind ?? note.kind, score: note.score ?? null,
+    groupId: note.groupId, status: note.status, cover: (item ? item.item.cover : note.cover) ?? null, busy: false, fresh, item,
   };
+  const words = areas[fresh?.area];
+  const detail = byId('detail');
+  if (words || item) detail.dataset.area = item ? 'item' : fresh.area; else delete detail.dataset.area;
+  detail.setAttribute('aria-label', words?.heading ?? 'Kayıt ayrıntısı');
+  if (byId('new-heading')) {
+    byId('new-heading').hidden = !words;
+    byId('new-heading').textContent = words?.heading ?? '';
+    for (const id of ['new-target', 'new-status', 'remark-field', 'item-box', 'new-hint', 'new-quick']) byId(id).hidden = true;
+    byId('new-pick').hidden = fresh?.area !== 'work' || fresh.targets.has('me');
+    byId('text-field').hidden = false;
+    byId('new-remark').value = item?.remark ?? '';
+    byId('item-box').replaceChildren(...(item ? [item.draw(text => showMessage(detailMessage, text))] : []));
+  }
+  byId('title').placeholder = words?.title ?? 'Başlık';
+  byId('title').setAttribute('aria-label', words?.title ?? 'Başlık');
+  byId('text').labels[0].textContent = words?.text ?? (isMedia(item?.item.kind ?? note.kind) ? 'Not' : 'Metin');
+  byId('title').readOnly = Boolean(item?.fixed);
+  deleteButton.setAttribute('aria-label', item ? 'Listeden çıkar' : 'Sil');
+  byId('kinds-title').textContent = isMedia(item?.item.kind ?? note.kind) ? 'Tür' : 'Grup';
+  save.textContent = words ? 'Ekle' : 'Kaydet';
+  deleteButton.hidden = Boolean(words || item?.fixed);
   if (byId('progress')) byId('progress').value = note.progress ?? '';
   if (byId('done-date')) byId('done-date').value = (note.status === 'done' && localDayKey(note.doneAt)) || '';
-  byId('title').value = note.title;
-  drawCover();
+  byId('title').value = item?.item.title ?? note.title;
+  if (!fresh) drawCover();
   if (byId('note-task')) byId('note-task').checked = isTask(note);
   byId('text').value = note.text;
   byId('url').value = note.url ?? '';
@@ -318,17 +464,19 @@ export function open(note, occurrence) {
   showMessage(detailMessage, '');
   refreshKinds();
   restoreDraft();
+  if (fresh) { drawCover(); suggestPlan(); }
   ctx.toggleMenu(false);
   byId('home').hidden = true;
   byId('detail').hidden = false;
   kinds.querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
   byId('editor').querySelector('.editor-body').scrollTop = 0;
-  byId('back').focus({ preventScroll: true });
+  (fresh ? byId('title') : byId('back')).focus({ preventScroll: true });
 }
 
 // Ayrıntıyı kapatırken oturumu bırakır; oturum açıksa true döner.
 export function reset() {
   flushDraft();
+  clearTimeout(coverTimer);
   const was = Boolean(session);
   session = undefined;
   if (byId('covers-dialog')?.open) byId('covers-dialog').close();
@@ -445,6 +593,78 @@ async function saveSeries(draft, note, ruleChanged) {
   return result && true;
 }
 
+// Yalnız değişen alanlar yazılır. Kişisel alana dokunulmadıysa eser kütüphaneme eklenmez.
+async function submitItem(draft, note) {
+  const { item, own, remark } = draft.item;
+  const form = snapshot();
+  const touched = id => form[id] !== draft.initial[id];
+  const title = byId('title').value.trim();
+  if (!title) { showMessage(detailMessage, areas.work.empty); return byId('title').focus(); }
+  const renamed = title !== item.title || draft.kind !== item.kind;
+  const recovered = draft.cover !== (item.cover ?? null);
+  const written = byId('new-remark').value.trim();
+  const shared = { ...(renamed && { title, kind: draft.kind }), ...(recovered && { cover: draft.cover }), ...(written !== remark && { remark: written }) };
+  const personal = ['text', 'review', 'score', 'status', 'done-date', 'progress'].some(touched);
+  const { text, review, score, status, doneAt, progress } = note;
+  const mine = {
+    ...(personal && { text, review, score, status, doneAt, progress }),
+    ...(own && title !== item.title && { title }), ...(own && draft.kind !== item.kind && { kind: draft.kind }),
+    ...(own && recovered && { cover: draft.cover }),
+  };
+  draft.busy = save.disabled = deleteButton.disabled = true;
+  showMessage(detailMessage, '');
+  try {
+    await draft.item.save(shared, Object.keys(mine).length ? mine : null);
+    finishDraft(draft);
+    ctx.announce('Kaydedildi.');
+    if (session === draft) ctx.closeDetail();
+  } catch (error) {
+    if (session === draft) showMessage(detailMessage, error.shown ?? 'Kaydedilemedi. Yeniden dene.');
+  } finally {
+    draft.busy = false;
+    if (session === draft) save.disabled = deleteButton.disabled = false;
+  }
+}
+
+async function submitNew(draft, note) {
+  const { area: name, targets } = draft.fresh;
+  const fail = (message, focus) => { showMessage(detailMessage, message); focus?.focus(); };
+  const title = byId('title');
+  if (name === 'work' ? !title.value.trim() : !title.value.trim() && !note.text.trim() && !note.url) return fail(areas[name].empty, title);
+  if (name === 'plan' && !note.date) return fail('Hangi gün olduğunu seç.', byId('note-date'));
+  if (name === 'work' && !targets.size) return fail('Nereye ekleneceğini seç.', byId('new-target').querySelector('button'));
+  // Başlığa ya da metne yapıştırılan bağlantı kendi alanına geçer.
+  if (name === 'note' && !note.url) {
+    const found = detectNote(title.value.trim() || note.text.trim(), note.kind);
+    if (found.url) Object.assign(note, { url: found.url, source: found.source, title: found.title, kind: found.kind });
+  }
+  const now = new Date().toISOString();
+  Object.assign(note, { createdAt: now, updatedAt: now });
+  draft.busy = save.disabled = true;
+  showMessage(detailMessage, '');
+  try {
+    // Önce listeler: sunucu aynı eseri ikinci kez eklemez, yarıda kalırsa yeniden denenebilir.
+    const lists = name === 'work' ? ctx.sharedLists().filter(list => targets.has(list.id)) : [];
+    for (const list of lists) {
+      await ctx.addToList(list.id, { kind: note.kind, title: note.title, cover: note.cover, remark: byId('new-remark').value.trim() });
+    }
+    const mine = name !== 'work' || targets.has('me');
+    if (mine) {
+      if (await db.addIfMissing(note)) ctx.scheduleSync();
+      ctx.added(note);
+      await ctx.refreshNote(note.id, true);
+    }
+    finishDraft(draft);
+    ctx.told('Eklendi: ' + (name === 'work' ? [mine && 'Kütüphanem', ...lists.map(list => list.name)].filter(Boolean).join(', ') : note.title));
+    if (session === draft) ctx.closeDetail();
+  } catch (error) {
+    if (session === draft) showMessage(detailMessage, error.shown ?? 'Eklenemedi. Yeniden dene.');
+  } finally {
+    draft.busy = false;
+    if (session === draft) save.disabled = false;
+  }
+}
+
 async function submit(event) {
   event.preventDefault();
   if (!session || session.busy) return;
@@ -453,6 +673,8 @@ async function submit(event) {
   const form = readForm();
   if (!form) return;
   const { note, ruleChanged } = form;
+  if (draft.fresh) return submitNew(draft, note);
+  if (draft.item) return submitItem(draft, note);
   draft.busy = true;
   save.disabled = true;
   deleteButton.disabled = true;
@@ -553,7 +775,6 @@ export function init(context) {
   clearEvent = byId('clear-event');
   const noteDate = byId('note-date');
   const clearDate = byId('clear-date');
-  const noteStatus = byId('note-status');
   const groupPicker = byId('group-picker');
   schedule.init(duplicate);
   for (const type of ['input', 'change', 'click']) byId('editor').addEventListener(type, queueDraft);
@@ -562,20 +783,21 @@ export function init(context) {
   byId('discard-draft')?.addEventListener('click', () => {
     if (!session || session.busy) return;
     finishDraft(session);
-    open(ctx.notes().find(n => n.id === session.original.id) || session.original, session.occurrence);
+    if (session.item) return openItem(session.item);
+    open(ctx.notes().find(n => n.id === session.original.id) || session.original, session.occurrence, session.fresh);
   });
   refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
   const changeCover = async ({ currentTarget }) => {
     const draft = session;
-    if (!draft || draft.busy) return;
+    if (!draft || draft.busy || draft.item?.fixed) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=48');
+      const dialog = await import('./covers-dialog.js?v=49');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
           drawCover();
-        });
+        }, { upload: toLibrary() && !draft.item });
       }
     } catch { showMessage(detailMessage, 'Kapak seçimi açılamadı.'); }
   };
@@ -594,6 +816,7 @@ export function init(context) {
     session.kind = chip.dataset.kind;
     session.status = isMedia(session.kind) ? session.status ?? 'todo' : null;
     drawEditor();
+    suggestCover();
   });
   noteGroups.addEventListener('change', (event) => {
     if (!session.busy) session.groupId = event.target.value || null;
@@ -606,12 +829,30 @@ export function init(context) {
       groupSummary.focus();
     }
   });
-  noteStatus.addEventListener('click', () => {
-    if (session.busy) return;
-    setStatus(nextStatus(session.status));
-    updateStatusButton(noteStatus, session.kind, session.status);
-  });
   byId('url').addEventListener('input', drawEditor);
+  byId('title').addEventListener('input', () => {
+    if (!session?.fresh) return;
+    if (area() === 'work') drawNew();
+    suggestCover();
+    suggestPlan();
+  });
+  byId('new-quick')?.addEventListener('click', applyPlan);
+  byId('new-pick')?.addEventListener('click', () => { if (!session.busy) ctx.pickFromLibrary(); });
+  byId('new-target')?.addEventListener('click', event => {
+    const id = event.target.closest('[data-target]')?.dataset.target;
+    if (!id || session.busy) return;
+    const { targets } = session.fresh;
+    if (!targets.delete(id)) targets.add(id);
+    drawEditor();
+    byId('new-target').querySelector(`[data-target="${CSS.escape(id)}"]`).focus({ preventScroll: true });
+  });
+  byId('new-status')?.addEventListener('click', event => {
+    const status = event.target.closest('[data-status]')?.dataset.status;
+    if (!status || session.busy) return;
+    setStatus(status);
+    drawEditor();
+    byId('new-status').querySelector(`[data-status="${status}"]`).focus({ preventScroll: true });
+  });
   noteDate.addEventListener('input', () => {
     clearDate.hidden = !noteDate.value && !noteDate.validity.badInput;
     updateEventFields();
@@ -658,6 +899,8 @@ export function init(context) {
     setScore(Number(scoreRange.value));
   });
   deleteButton.addEventListener('click', () => {
+    if (session.busy) return;
+    if (session.item) return session.item.remove(text => showMessage(detailMessage, text));
     if (session.series) return deleteSeries();
     deleteDialog.returnValue = 'cancel';
     deleteDialog.showModal();

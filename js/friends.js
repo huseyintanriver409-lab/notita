@@ -1,14 +1,14 @@
 // Arkadaşlar ekranı: arkadaşlar, onların kütüphaneleri ve ortak listeler.
-import * as db from './db.js?v=48';
-import * as sync from './friends-sync.js?v=48';
-import { coverBlob, observeCover } from './covers.js?v=48';
-import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=48';
-import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=48';
-import { createNote, nextUpdatedAt, parseScore, statusFields } from './model.js?v=48';
-import { profile } from './profile.js?v=48';
-import { currentSort, showFirst, sortWorks } from './sort.js?v=48';
-import { open as openPick } from './pick-dialog.js?v=48';
-import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=48';
+import * as db from './db.js?v=49';
+import * as sync from './friends-sync.js?v=49';
+import { observeCover } from './covers.js?v=49';
+import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=49';
+import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=49';
+import { createNote, nextUpdatedAt, statusFields } from './model.js?v=49';
+import { profile } from './profile.js?v=49';
+import { currentSort, showFirst, sortWorks } from './sort.js?v=49';
+import { open as openPick } from './pick-dialog.js?v=49';
+import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=49';
 
 const byId = id => document.getElementById(id);
 const markup = `
@@ -43,6 +43,7 @@ const errors = {
 const say = message => showMessage(byId('friends-message'), message);
 // Biten işin haberi bir süre sonra kalkar.
 function told(message) {
+  if (!route) return ctx.told(message);
   say(message);
   setTimeout(() => { if (byId('friends-message').textContent === message) say(''); }, 5000);
 }
@@ -214,7 +215,7 @@ const answer = (person, accept) => act(async () => {
   sync.schedulePublish(0);
 });
 
-function filterBar(kinds, withStatus = true) {
+function filterBar(kinds) {
   const bar = element('div', 'friends-filters');
   bar.setAttribute('role', 'group');
   bar.setAttribute('aria-label', 'Süzgeç');
@@ -225,17 +226,15 @@ function filterBar(kinds, withStatus = true) {
   };
   bar.append(chip('Tümü', filters.kind === 'all', () => { filters.kind = 'all'; }),
     ...kinds.map(info => chip(info.name, filters.kind === info.id, () => { filters.kind = info.id; })));
-  if (withStatus) {
-    const labels = (kinds.find(info => info.id === filters.kind) ?? kinds[0])?.labels ?? [];
-    bar.append(element('span', 'friends-gap'),
-      ...['todo', 'done'].map((status, index) => {
-        const node = chip(labels[index], filters.status === status, () => { filters.status = filters.status === status ? null : status; });
-        node.replaceChildren(cloneIcon(status));
-        node.setAttribute('aria-label', labels[index]);
-        node.title = labels[index];
-        return node;
-      }));
-  }
+  const labels = (kinds.find(info => info.id === filters.kind) ?? kinds[0])?.labels ?? [];
+  bar.append(element('span', 'friends-gap'),
+    ...['todo', 'done'].map((status, index) => {
+      const node = chip(labels[index], filters.status === status, () => { filters.status = filters.status === status ? null : status; });
+      node.replaceChildren(cloneIcon(status));
+      node.setAttribute('aria-label', labels[index]);
+      node.title = labels[index];
+      return node;
+    }));
   return bar;
 }
 
@@ -285,7 +284,7 @@ function drawFriend(friend) {
     const info = kinds.find(kind => kind.id === item.kind);
     const people = [{ id: friend.id, name: friend.name, work: item.work }, { id: 'me', name: 'Sen', work: workOf('me', item) }];
     const node = element('li', 'poster-row');
-    const open = button(item.title, () => openWork({ item, info, people }), { className: 'card poster-card' });
+    const open = button(item.title, () => ctx.openItem({ friend: friend.id, id: item.k }), { className: 'card poster-card' });
     const cover = poster(item);
     const caption = element('span', 'poster-caption');
     caption.append(element('span', 'card-title', plainTitle(item.title)),
@@ -306,7 +305,9 @@ function drawList(list) {
   const members = everyone(list.members);
   const fold = text => text.toLocaleLowerCase('tr');
   const wanted = fold(query.trim());
+  // Durum süzgeci benim durumuma bakar; kütüphanemde olmayan eser bekleyen sayılır.
   const found = items.filter(item => (filters.kind === 'all' || item.kind === filters.kind)
+    && (!filters.status || (workOf('me', item)?.status ?? 'todo') === filters.status)
     && (!wanted || fold(item.title).includes(wanted) || item.remarks?.some(remark => fold(remark.text).includes(wanted))));
   // Puanda üyelerin ortalaması, bitirmede benim tarihim geçer.
   const shown = sortWorks(found, currentSort(), item => {
@@ -321,9 +322,9 @@ function drawList(list) {
   head.append(element('p', '', [members.map(member => member.name).join(', '), `${items.length} eser`].join(' · ')),
     button('Listeyi düzenle', () => editList(list), { className: 'icon-button', symbol: 'edit' }));
   const parts = [head];
-  if (kinds.length > 1) parts.push(filterBar(kinds, false));
+  if (items.length) parts.push(filterBar(kinds));
   parts.push(node);
-  if (!items.length) parts.push(element('p', 'friends-note', 'Liste boş.'), button('Eser ekle', () => addItem(list), { symbol: 'plus' }));
+  if (!items.length) parts.push(element('p', 'friends-note', 'Liste boş.'), button('Eser ekle', () => ctx.openNew('work'), { symbol: 'plus' }));
   else if (!shown.length) parts.push(element('p', 'friends-note', 'Sonuç yok.'));
   return [parts, () => fill(node, shown, item => {
     const info = kinds.find(kind => kind.id === item.kind);
@@ -334,7 +335,7 @@ function drawList(list) {
     const remarks = item.remarks?.length ? `${item.remarks.length} not` : '';
     const average = list.average ? averageScore(people) : null;
     const scores = [average && `Ortalama ${average}`, peopleLine(people), remarks].filter(Boolean).join(' · ');
-    const open = button(item.title, () => openWork({ item, info, people, list }), { className: 'card poster-card' });
+    const open = button(item.title, () => ctx.openItem({ list: list.id, id: item.id }), { className: 'card poster-card' });
     const cover = poster(item);
     const caption = element('span', 'poster-caption');
     caption.append(element('span', 'card-title', plainTitle(item.title)), element('span', 'poster-meta', scores || added || info.name));
@@ -553,14 +554,32 @@ async function putItem(list, kind, title, defs) {
   await sync.refresh();
 }
 
+// Yeni eser sayfasından ekleme: eser, seçildiyse kapağı ve listeye yazılan not.
+export async function addWork(listId, { kind, title, cover, remark }) {
+  await sync.load();
+  try {
+    const { id } = await sync.call('POST', `/lists/${listId}/items`, { kind, title, ...customFor(kind) });
+    // Cihazdan yüklenen görsel paylaşılmaz; listede otomatik kapak kalır.
+    const shared = cover && !cover.startsWith('data:');
+    if (shared || remark) await sync.call('POST', `/lists/${listId}/items/${id}`, { ...(shared && { cover }), ...(remark && { remark }) });
+    showFirst(id);
+    if (filters.kind !== kind) filters.kind = 'all';
+    filters.status = null;
+    await sync.refresh().catch(() => {});
+  } catch (error) {
+    throw failed(error, 'Listeye eklenemedi. Yeniden dene.');
+  }
+}
+
 function addItem(list) {
   const works = mine.works.map(work => ({ ...work, info: kindInfo(work.kind) }));
   const add = (kind, title, message) => act(async () => { await putItem(list, kind, title);
     // Eklenen eser açık süzgeçte ya da aramada gizli kalmasın.
     if (filters.kind !== kind) filters.kind = 'all';
+    filters.status = null;
     if (query) { query = ''; ctx.clearSearch(); }
     dialog.close(); draw(0); told(`Eklendi: ${title}`); }, message);
-  chooseWork('Eser ekle', works, (work, message) => add(work.kind, work.title, message), {
+  chooseWork('Kütüphanemden seç', works, (work, message) => add(work.kind, work.title, message), {
     // Kütüphanemde olmayan eser yazılarak eklenir; türü yanındaki düğmeden seçilir.
     typed: (title, message) => {
       const select = element('select');
@@ -582,56 +601,14 @@ function matchPerson(person, context) {
   const { item } = context;
   const library = libraryOf(person.id);
   const key = itemKey(item.kind, item.title);
-  const save = async k => { await sync.setMatch(person.id, key, k); reopen(context); };
+  const save = async k => {
+    await sync.setMatch(person.id, key, k);
+    dialog.close();
+    context.reload();
+  };
   chooseWork(person.id === 'me' ? 'Kütüphanende hangisi?' : `${person.name} kütüphanesinde hangisi?`,
     library.works.map(work => ({ ...work, info: kindInfo(work.kind, library.kinds) })), work => save(work.k),
     { first: row('Hiçbiri', 'Bu eser orada yok', () => save('')) });
-}
-
-// Eşleme değişince pencere güncel puanlarla yeniden açılır.
-function reopen({ item, info, people, list, friend }) {
-  openWork({ item, info, list, friend, people: people.map(person => person.work === item.work && item.work ? person : { ...person, work: workOf(person.id, item) }) });
-}
-
-// Listedeki eser değişince pencere sunucudan gelen hâliyle yeniden çizilir.
-async function editItem(context, change) {
-  await sync.call('POST', `/lists/${context.list.id}/items/${context.item.id}`, change);
-  await sync.refresh();
-  const list = listOf(context.list.id);
-  const item = list && listItems(list).find(row => row.id === context.item.id);
-  if (item) openWork({ ...context, list, item });
-  else dialog.close();
-}
-
-async function changeCover(context, opener, message) {
-  const covers = await import('./covers-dialog.js?v=48');
-  covers.open(opener, context.item.title, context.item.kind, context.item.cover ?? null,
-    cover => act(() => editItem(context, { cover }), message), { upload: false });
-}
-
-// Ad ve tür düzeltme; notlar ve kapak yerinde kalır.
-function renameItem(context) {
-  const { item, list } = context;
-  const form = element('form');
-  form.innerHTML = `<div class="field"><label for="friends-title-input">Ad</label><input id="friends-title-input" type="text" maxlength="300" autocomplete="off" required></div>
-    <div class="field"><label for="friends-kind-input">Tür</label><select id="friends-kind-input" class="pick-kind"></select></div>
-    <div class="dialog-actions friends-top"><button type="submit" class="accent">Kaydet</button></div>`;
-  const input = form.querySelector('input');
-  const select = form.querySelector('select');
-  const options = [...new Set([item.kind, ...libraryKinds()])];
-  select.append(...options.map(kind => {
-    const option = element('option', '', kindInfo(kind, kind === item.kind ? item.defs : undefined).name);
-    option.value = kind;
-    return option;
-  }));
-  input.value = item.title;
-  select.value = item.kind;
-  const message = show('Eseri düzenle', form);
-  form.onsubmit = event => {
-    event.preventDefault();
-    const kind = select.value;
-    act(() => editItem({ ...context, list }, { title: input.value.trim(), kind, ...customFor(kind, kind === item.kind ? item.defs : undefined) }), message);
-  };
 }
 
 // Kendi durumum ve puanım. Eser kütüphanemde yoksa eklenir; ikisi de her zaman benim kütüphanemde durur.
@@ -656,71 +633,10 @@ function statusToggle(info, own, change) {
   return node;
 }
 
-function myView(context, own, message) {
-  const { item, info } = context;
-  const save = fields => act(async () => {
-    await saveMine(item, info, own, fields);
-    const list = context.list && listOf(context.list.id);
-    const fresh = list ? listItems(list).find(row => row.id === item.id) ?? item : item;
-    const members = context.people.map(({ id, name }) => ({ id, name }));
-    openWork({ ...context, item: fresh, people: peopleFor(fresh, members).map(person => person.id === 'me' ? person
-      : context.people.find(old => old.id === person.id && old.work === item.work && item.work) ?? person) });
-  }, message);
-  const box = element('div', 'friends-mine');
-  const score = element('input');
-  score.type = 'number';
-  score.min = 1;
-  score.max = 100;
-  score.inputMode = 'numeric';
-  score.placeholder = 'Puan';
-  score.setAttribute('aria-label', 'Puanın, 100 üzerinden');
-  score.value = own?.score ?? '';
-  score.onchange = () => {
-    const value = parseScore(score.value);
-    if (value === (own?.score ?? null)) return;
-    save({ score: value, status: value === null ? own?.status ?? 'todo' : 'done' });
-  };
-  if (own) box.append(statusToggle(info, own, save));
-  box.append(score);
-  return box;
-}
-
-// Kişi başına bir not; herkes hepsini okur, yalnız kendininkini yazar.
-function remarksOf(context, message) {
-  const { item, list } = context;
-  const box = element('section', 'friends-remarks');
-  const mineId = state().me.id;
-  for (const { id, text } of item.remarks ?? []) {
-    if (id === mineId) continue;
-    const quote = element('div', 'friends-remark');
-    quote.append(element('strong', '', list.members.find(member => member.id === id)?.name ?? 'Eski üye'), element('p', '', text));
-    box.append(quote);
-  }
-  const form = element('form', 'field');
-  const label = element('label', '', 'Notun');
-  label.htmlFor = 'friends-remark';
-  const input = element('textarea');
-  input.id = 'friends-remark';
-  input.rows = 2;
-  input.maxLength = 1000;
-  input.placeholder = 'Listedeki herkes görür';
-  const saved = input.value = item.remarks?.find(remark => remark.id === mineId)?.text ?? '';
-  const save = element('button', 'friends-button accent', 'Notu kaydet');
-  save.type = 'submit';
-  save.hidden = true;
-  input.oninput = () => { save.hidden = input.value.trim() === saved; };
-  form.onsubmit = event => {
-    event.preventDefault();
-    act(() => editItem(context, { remark: input.value }), message);
-  };
-  form.append(label, input, save);
-  box.append(form);
-  return box;
-}
-
 // Puan yoksa Kütüphane'deki durum simgesi.
 function personMark(work, info) {
-  const node = element('strong', '', work ? work.score ?? '' : 'yok');
+  const node = element('strong', '', work ? work.score ?? '' : '–');
+  if (!work) node.setAttribute('aria-label', 'kütüphanesinde yok');
   if (work && !work.score) {
     node.append(cloneIcon(work.status === 'done' ? 'done' : 'todo'));
     node.setAttribute('role', 'img');
@@ -730,59 +646,113 @@ function personMark(work, info) {
   return node;
 }
 
-function openWork(context) {
+// Kim ne puan vermiş; yanlış eşleşme buradan düzeltilir.
+function peopleLines(context) {
   const { item, info, people, list } = context;
-  const box = element('div', 'friends-work');
-  const cover = poster(item);
-  const left = element('div');
-  left.append(cover);
   const lines = element('ul', 'friends-people-lines');
+  const average = list?.average ? averageScore(people) : null;
+  if (average) {
+    const line = element('li', 'friends-average');
+    line.append(element('span', '', 'Ortalama'), element('strong', '', String(average)));
+    lines.append(line);
+  }
   for (const person of people) {
     const line = element('li');
     line.append(element('span', '', person.name), personMark(person.work, info));
     // Kendi eserinin sahibi yanlış eşlenmiş olamaz.
     if (person.work !== item.work || !item.work) {
-      line.append(button(person.work ? 'Değiştir' : 'Eşle', () => matchPerson(person, context), { className: 'friends-link' }));
+      line.append(button(person.work ? 'Başka eser' : 'Eşleştir', () => matchPerson(person, context), { className: 'friends-link' }));
     }
     lines.append(line);
-    if (person.work?.review) lines.append(element('li', 'friends-review', person.work.review));
+    if (person.work?.review && person.id !== 'me') lines.append(element('li', 'friends-review', person.work.review));
   }
-  const average = list?.average ? averageScore(people) : null;
-  if (average) {
-    const line = element('li', 'friends-average');
-    line.append(element('span', '', 'Ortalama'), element('strong', '', String(average)));
-    lines.prepend(line);
-  }
-  box.append(left, lines);
-  coverBlob(coverNote(item)).then(blob => {
-    if (!blob || !cover.isConnected) return;
-    const image = new Image();
-    image.alt = '';
-    image.src = URL.createObjectURL(blob);
-    image.onload = image.onerror = () => URL.revokeObjectURL(image.src);
-    cover.append(image);
-  }).catch(() => {});
-  const actions = element('div', 'friends-actions');
-  const own = people.find(person => person.id === 'me')?.work;
-  const mineBox = myView(context, own, text => message(text));
-  if (own) actions.append(button('Kütüphanemde aç', () => { dialog.close(); ctx.openWork(own.note.id); }));
-  else actions.append(button('Kütüphaneme ekle', () => addToLibrary(item, info, message), { symbol: 'plus' }));
-  const lists = state().lists.filter(other => other.id !== list?.id);
-  if (lists.length) actions.append(button('Ortak listeye ekle', () => chooseList(item, lists), { symbol: 'plus' }));
-  if (list) {
-    actions.append(button('Düzenle', () => renameItem(context), { symbol: 'edit' }));
-    const others = item.remarks?.some(remark => remark.id !== state().me.id);
-    actions.append(button('Listeden çıkar', () => (others
-      ? confirm('Listeden çıkarılsın mı?', 'Arkadaşlarının bu esere yazdığı notlar da silinir.', 'Çıkar', () => sync.call('DELETE', `/lists/${list.id}/items/${item.id}`).then(sync.refresh))
-      : removeItem(list, item, message)), { className: 'friends-button danger' }));
-  }
-  const tell = text => message(text);
-  if (list) left.append(button('Kapağı değiştir', event => changeCover(context, event.currentTarget, tell).catch(() => tell('Kapak seçimi açılamadı.')), { className: 'friends-link' }));
-  const message = show(item.title, element('p', 'friends-note', info.name), box, mineBox, ...(list ? [remarksOf(context, tell)] : []), actions);
+  return lines;
 }
 
-function chooseList(item, lists) {
-  const put = target => act(async () => { await putItem(target, item.kind, item.title, item.defs); dialog.close(); told(`${target.name}: eklendi`); }, message);
+// Ortak listedeki eser Kütüphane'deki düzenleme sayfasında açılır (editor.js openItem).
+// Ad, tür, kapak ve liste notu listeye; durum, puan ve eleştiri kendi kütüphaneme yazılır.
+// Arkadaşın kütüphanesindeki eser de aynı sayfadadır; adı, türü ve kapağı onundur, değiştirilemez (fixed).
+export async function itemContext({ list: listId, friend: friendId, id }) {
+  await Promise.all([sync.load(), readMine()]);
+  if (friendId) return friendContext(friendId, id);
+  const list = state() && listOf(listId);
+  const item = list && listItems(list).find(row => row.id === id);
+  if (!item) return null;
+  const info = kindInfo(item.kind, item.defs);
+  const people = peopleFor(item, everyone(list.members));
+  const own = people.find(person => person.id === 'me')?.work ?? null;
+  const context = { item, info, list, people, own, coverNote: coverNote(item), reload: () => ctx.reloadItem(),
+    base: own?.note ?? { ...createNote('', item.kind), id: 'liste|' + id, kind: item.kind, status: null, updatedAt: item.addedAt },
+    remark: item.remarks?.find(remark => remark.id === state().me.id)?.text ?? '' };
+  return Object.assign(context, { draw: message => itemBox(context, message),
+    save: (shared, mine) => saveItem(context, shared, mine), remove: message => dropItem(context, message) });
+}
+
+function friendContext(friendId, k) {
+  const friend = state() && friendOf(friendId);
+  const library = friend && sync.libraryOf(friendId);
+  const work = library?.works.find(row => row.k === k);
+  if (!work) return null;
+  const item = { ...work, id: k, cover: null, defs: library.kinds, work };
+  const own = workOf('me', item);
+  const context = { item, info: kindInfo(item.kind, item.defs), list: null, friend, own, fixed: true, remark: '', coverNote: coverNote(item), reload: () => ctx.reloadItem(),
+    people: [{ id: friend.id, name: friend.name, work }, { id: 'me', name: 'Sen', work: own }],
+    base: own?.note ?? { ...createNote('', item.kind), id: 'arkadas|' + k, kind: item.kind, status: null, updatedAt: '' } };
+  return Object.assign(context, { draw: message => itemBox(context, message), save: (shared, mine) => saveItem(context, shared, mine) });
+}
+
+function itemBox(context, message) {
+  const { item, info, list, own } = context;
+  const box = element('section', 'friends-item');
+  box.append(element('h2', 'eyebrow', list?.name ?? 'Puanlar'), peopleLines(context));
+  for (const { id, text } of item.remarks ?? []) {
+    if (id === state().me.id) continue;
+    const quote = element('div', 'friends-remark');
+    quote.append(element('strong', '', list.members.find(member => member.id === id)?.name ?? 'Eski üye'), element('p', '', text));
+    box.append(quote);
+  }
+  if (!own) box.append(element('p', 'friends-note', 'Kütüphanende yok. Durum ya da puan verince eklenir.'));
+  const actions = element('div', 'friends-actions');
+  actions.append(own ? button('Kütüphanemde aç', () => ctx.openWork(own.note.id))
+    : button('Kütüphaneme ekle', () => addToLibrary(item, info, message, context.reload), { symbol: 'plus' }));
+  const lists = state().lists.filter(other => other.id !== list?.id);
+  if (lists.length) actions.append(button(list ? 'Başka listeye ekle' : 'Ortak listeye ekle', () => chooseList(item, lists, message), { symbol: 'plus' }));
+  box.append(actions);
+  return box;
+}
+
+const failed = (error, fallback) => Object.assign(error, { shown: error.shown
+  ?? (error.code === 'offline' ? 'Bağlantı yok. Listeye yazılamadı.' : errors[error.code] ?? fallback) });
+
+async function saveItem({ item, info, list, own }, shared, mine) {
+  try {
+    if (Object.keys(shared).length) {
+      await sync.call('POST', `/lists/${list.id}/items/${item.id}`, { ...shared,
+        ...(shared.kind && customFor(shared.kind, shared.kind === item.kind ? item.defs : undefined)) });
+    }
+    if (mine && own) {
+      const saved = await db.getNote(own.note.id);
+      if (!saved || !await db.updateNote(saved, { ...saved, ...mine, updatedAt: nextUpdatedAt(saved.updatedAt) })) {
+        throw Object.assign(new Error(), { shown: 'Kayıt değişti. Tekrar dene.' });
+      }
+      ctx.scheduleSync();
+      await ctx.refreshNote(saved.id);
+    } else if (mine) {
+      const { title = item.title, kind = item.kind, cover = item.cover } = shared;
+      await createOwn({ ...item, title, cover }, kind === item.kind ? info : kindInfo(kind), { ...mine, status: mine.status ?? 'todo' });
+    }
+    await sync.refresh().catch(() => {});
+  } catch (error) { throw failed(error, 'Kaydedilemedi. Yeniden dene.'); }
+}
+
+function dropItem({ item, list }, message) {
+  const drop = () => removeItem(list, item, message).then(done => { if (done) ctx.closeDetail(); });
+  if (!item.remarks?.some(remark => remark.id !== state().me.id)) return drop();
+  confirm('Listeden çıkarılsın mı?', 'Arkadaşlarının bu esere yazdığı notlar da silinir.', 'Çıkar', drop);
+}
+
+function chooseList(item, lists, done) {
+  const put = target => act(async () => { await putItem(target, item.kind, item.title, item.defs); dialog.close(); done(`Eklendi: ${target.name}`); }, message);
   const message = show('Hangi listeye?', rows(lists.map(target => row(target.name, others(target), () => put(target)))));
 }
 
@@ -829,17 +799,18 @@ async function createOwn(item, info, fields = {}) {
   await ctx.refreshNote(note.id);
 }
 
-const addToLibrary = (item, info, message) => act(async () => {
+const addToLibrary = (item, info, message, done) => act(async () => {
   await createOwn(item, info);
   dialog.close();
   told(`Kütüphanene eklendi: ${plainTitle(item.title)}`);
+  done?.();
 }, message);
 
 function pick(list) {
   const members = everyone(list.members);
   const items = listItems(list).map(item => ({ ...item, info: kindInfo(item.kind, item.defs), people: peopleFor(item, members) }));
   openPick({
-    title: list.name, kind: filters.kind, empty: 'Hepinizin bitirmediği eser kalmadı.',
+    title: list.name, kind: filters.kind, onOpen: row => ctx.openItem({ list: list.id, id: row.id }), empty: 'Hepinizin bitirmediği eser kalmadı.',
     rows: unfinished(items).map(item => ({ id: item.id, title: item.title, info: item.info, cover: coverNote(item), line: peopleLine(item.people) })),
   });
 }

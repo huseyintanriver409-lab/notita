@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archivesEqual, createNote, noteProgress } from '../js/model.js?v=48';
-import { makeExport, validateImport } from '../js/backup.js?v=48';
-import { saveDraft, readDraft, forgetDraft } from '../js/drafts.js?v=48';
+import { archivesEqual, createNote, noteProgress } from '../js/model.js?v=49';
+import { makeExport, validateImport } from '../js/backup.js?v=49';
+import { saveDraft, readDraft, forgetDraft } from '../js/drafts.js?v=49';
 
 test('ilerleme yalnız bölüm ve sayfa için geçerli, eski yedek değişmiş sayılmaz', () => {
   for (const kind of ['anime', 'dizi', 'manga', 'kitap']) {
