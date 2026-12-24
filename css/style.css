@@ -758,7 +758,7 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .kind-entry span { overflow-wrap: anywhere; white-space: normal; }
 #kinds-dialog [data-feedback]:empty { display: none; }
 
-#change-cover { min-height: 44px; margin-top: 16px; }
+#change-cover { min-height: 44px; }
 #covers-dialog { width: min(430px, calc(100% - 24px)); max-height: 88dvh; overflow-y: auto; }
 .cover-search-row { display: flex; gap: 8px; }
 .cover-search-row input { min-width: 0; }

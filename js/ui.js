@@ -1,7 +1,7 @@
-import { icon } from './icons.js?v=44';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=44';
+import { icon } from './icons.js?v=45';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=45';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=44';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=45';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -197,7 +197,7 @@ function posterCard(note) {
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=44').then(({ observeCover }) => {
+  import('./covers.js?v=45').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});

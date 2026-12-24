@@ -1,12 +1,12 @@
-import { validId, normalizeKind } from './kinds.js?v=44';
-import { normalizeAlarms } from './alarms.js?v=44';
-import * as db from './db.js?v=44';
-import { saveFile } from './files.js?v=44';
+import { validId, normalizeKind } from './kinds.js?v=45';
+import { normalizeAlarms } from './alarms.js?v=45';
+import * as db from './db.js?v=45';
+import { saveFile } from './files.js?v=45';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteProgress, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=44';
-import { showMessage } from './ui.js?v=44';
+} from './model.js?v=45';
+import { showMessage } from './ui.js?v=45';
 
 let ctx;
 

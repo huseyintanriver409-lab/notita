@@ -1,7 +1,7 @@
-import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=44';
-import { symbolNames, symbolLabels } from './icons.js?v=44';
-import { cloneIcon, element } from './ui.js?v=44';
-import * as db from './db.js?v=44';
+import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=45';
+import { symbolNames, symbolLabels } from './icons.js?v=45';
+import { cloneIcon, element } from './ui.js?v=45';
+import * as db from './db.js?v=45';
 
 // kindArea: 'library' (Kütüphane türleri) ya da 'notes' (Notlar'daki gruplar).
 export function open(opener, changed, kindArea = 'library') {

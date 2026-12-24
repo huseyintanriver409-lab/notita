@@ -17,23 +17,23 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=44">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=45">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=44">
+  <link rel="stylesheet" href="./css/covers.css?v=45">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=44">
-  <link rel="modulepreload" href="./js/db.js?v=44">
-  <link rel="modulepreload" href="./js/model.js?v=44">
-  <link rel="modulepreload" href="./js/ui.js?v=44">
-  <link rel="modulepreload" href="./js/icons.js?v=44">
-  <script type="module" src="./js/intro.js?v=44"></script>
-  <script type="module" src="./js/app.js?v=44"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=44">
+  <link rel="modulepreload" href="./js/app.js?v=45">
+  <link rel="modulepreload" href="./js/db.js?v=45">
+  <link rel="modulepreload" href="./js/model.js?v=45">
+  <link rel="modulepreload" href="./js/ui.js?v=45">
+  <link rel="modulepreload" href="./js/icons.js?v=45">
+  <script type="module" src="./js/intro.js?v=45"></script>
+  <script type="module" src="./js/app.js?v=45"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=45">
 </head>
 <body>
   <div id="intro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -174,12 +174,16 @@
             <summary id="note-group-value" aria-label="Takvim"></summary>
             <div id="note-groups" class="group-options" role="group" aria-label="Takvim"></div>
           </details>
-          <div id="kind-row" class="field kind-row">
-            <span id="kinds-title" class="field-title">Grup</span>
-            <div id="kinds" class="chips" role="group" aria-labelledby="kinds-title"></div>
-          </div>
-          <div class="editor-options">
-            <button id="note-status" class="icon-button status-button" type="button" hidden></button>
+          <div class="work-head">
+            <button id="work-cover" class="work-cover" type="button" aria-label="Kapağı değiştir" aria-haspopup="dialog" hidden></button>
+            <div id="kind-row" class="field kind-row">
+              <span id="kinds-title" class="field-title">Grup</span>
+              <div id="kinds" class="chips" role="group" aria-labelledby="kinds-title"></div>
+            </div>
+            <div class="editor-options">
+              <button id="note-status" class="icon-button status-button" type="button" hidden></button>
+              <button id="change-cover" type="button" class="chip" aria-haspopup="dialog" hidden>Kapağı değiştir</button>
+            </div>
           </div>
           <div class="field">
             <label for="text">Metin</label>
@@ -221,7 +225,6 @@
             </div>
           </div>
           <div id="media" class="media" hidden>
-            <button id="change-cover" type="button" class="chip" aria-haspopup="dialog">Kapağı değiştir</button>
             <div class="field" id="progress-field" hidden>
               <label for="progress">Kaldığın bölüm</label>
               <input id="progress" type="number" min="1" max="9999" step="1" inputmode="numeric">

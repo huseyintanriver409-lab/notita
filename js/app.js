@@ -1,18 +1,18 @@
-import { drawToday, syncTodayClock } from './today.js?v=44';
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=44';
-import { kindManagerButton } from './ui.js?v=44';
-import * as db from './db.js?v=44';
+import { drawToday, syncTodayClock } from './today.js?v=45';
+import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=45';
+import { kindManagerButton } from './ui.js?v=45';
+import * as db from './db.js?v=45';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=44';
+} from './model.js?v=45';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=44';
+} from './ui.js?v=45';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -102,16 +102,16 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=44'),
-  routines: () => import('./routines.js?v=44'),
-  backup: () => import('./backup.js?v=44'),
-  editor: () => import('./editor.js?v=44'),
-  sync: () => import('./sync.js?v=44'),
-  inbox: () => import('./inbox.js?v=44'),
-  alarms: () => import('./alarms-dialog.js?v=44'),
-  friends: () => import('./friends.js?v=44'),
+  calendar: () => import('./calendar.js?v=45'),
+  routines: () => import('./routines.js?v=45'),
+  backup: () => import('./backup.js?v=45'),
+  editor: () => import('./editor.js?v=45'),
+  sync: () => import('./sync.js?v=45'),
+  inbox: () => import('./inbox.js?v=45'),
+  alarms: () => import('./alarms-dialog.js?v=45'),
+  friends: () => import('./friends.js?v=45'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=44', routines: './css/routines.css?v=44', inbox: './css/inbox.css?v=44', alarms: './css/alarms.css?v=44', friends: './css/friends.css?v=44' };
+const styleFiles = { calendar: './css/calendar.css?v=45', routines: './css/routines.css?v=45', inbox: './css/inbox.css?v=45', alarms: './css/alarms.css?v=45', friends: './css/friends.css?v=45' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -253,7 +253,7 @@ function skipIntro() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=44');
+  const mod = await import('./native.js?v=45');
   native = mod;
   await mod.init({
     notes: () => notes,
@@ -383,7 +383,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=44').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=45').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -418,7 +418,7 @@ function friendsJoined() {
 function libraryChanged(delay) {
   void mods.friends?.changed();
   if (!ready || !friendsJoined()) return;
-  friendsSync ??= import('./friends-sync.js?v=44').then(mod => {
+  friendsSync ??= import('./friends-sync.js?v=45').then(mod => {
     mod.init(lazyContext);
     mod.subscribe(() => markRequests(mod));
     return mod;
@@ -438,7 +438,7 @@ function markRequests(mod) {
 async function openPick() {
   try {
     await loadStyle('friends');
-    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=44'), import('./friends-core.js?v=44')]);
+    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=45'), import('./friends-core.js?v=45')]);
     const kinds = new Set(libraryKinds());
     open({
       kind: filter, empty: 'Bitirmediğin eser yok.', onOpen: (row) => lazyContext.openWork(row.id),
@@ -553,7 +553,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=44').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=45').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -694,7 +694,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=44');
+    const manager = await import('./kinds-dialog.js?v=45');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -843,6 +843,34 @@ function routeTab(state) {
   if (!state?.notitaNoteId) return 'today';
   const kind = notes.find((item) => item.id === state.notitaNoteId)?.kind;
   return isMedia(kind) ? 'library' : 'archive';
+}
+
+// Kütüphane'de eser açılırken kapak karttan sayfadaki yerine süzülür, geri dönerken kartına iner.
+function syncRouteWithMotion(id, opening) {
+  if (!document.startViewTransition || !mods.editor || matchMedia('(prefers-reduced-motion: reduce)').matches) return syncRoute();
+  const box = byId('work-cover');
+  const poster = () => findCard(list, '.card', id)?.querySelector('.poster');
+  const mark = (element) => {
+    const area = element?.getBoundingClientRect();
+    if (area?.width && area.bottom > 0 && area.top < innerHeight) element.style.viewTransitionName = 'work-cover';
+  };
+  const clear = () => { for (const element of [box, ...list.querySelectorAll('.poster')]) element?.style.removeProperty('view-transition-name'); };
+  clear();
+  mark(opening ? poster() : box);
+  const root = document.documentElement;
+  const direction = opening ? 'open' : 'close';
+  root.dataset.motion = direction;
+  const motion = document.startViewTransition(() => {
+    clear();
+    syncRoute();
+    mark(opening ? box : poster());
+  });
+  motion.ready.catch(() => {});
+  motion.finished.catch(() => {}).finally(() => {
+    if (document.activeViewTransition && document.activeViewTransition !== motion) return;
+    clear();
+    delete root.dataset.motion;
+  });
 }
 
 function syncRoute() {
@@ -1008,7 +1036,7 @@ async function tickTask(button) {
   const index = same().indexOf(button);
   showMessage(homeMessage, '');
   try {
-    const { toggleTask } = await import('./change.js?v=44');
+    const { toggleTask } = await import('./change.js?v=45');
     const saved = await toggleTask(lazyContext, note, date);
     if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
       const ticks = same();
@@ -1435,12 +1463,15 @@ function attachEvents() {
     previousCard = { id: note.id, list: card.closest('ul') };
     writePlace();
     history.pushState({ notitaTab: home.dataset.tab, notitaNoteId: note.id, notitaOccurrence: card.dataset.occurrence }, '');
-    syncRoute();
+    if (card.classList.contains('poster-card')) syncRouteWithMotion(note.id, true);
+    else syncRoute();
   });
   window.addEventListener('popstate', () => {
     clearTimeout(placeTimer);
     pendingPlace = null;
-    syncRoute();
+    const work = !detail.hidden && home.dataset.tab === 'library' && mods.editor?.session?.original;
+    if (work && isMedia(work.kind) && routeTab(history.state) === 'library' && !history.state?.notitaNoteId) syncRouteWithMotion(work.id, false);
+    else syncRoute();
   });
   window.addEventListener('online', () => { if (ready) warmCovers(); });
   document.addEventListener('visibilitychange', () => {

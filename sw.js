@@ -1,16 +1,16 @@
-const CACHE = 'notita-v52';
+const CACHE = 'notita-v53';
 const FONTS = 'notita-fonts';
 const SHELL = [
-  './js/intro.js?v=44', './js/now.js?v=44', './js/today.js?v=44', './js/drafts.js?v=44',
-  './js/dates.js?v=44', './js/task.js?v=44', './js/recurrence.js?v=44', './js/quickdate.js?v=44', './js/ics.js?v=44',
-  './js/holidays.js?v=44', './js/calendar-data.js?v=44', './js/week.js?v=44', './js/agenda.js?v=44', './js/drag.js?v=44', './js/day-drag.js?v=44', './js/change.js?v=44',
-  './js/calendar-options.js?v=44', './js/ics-files.js?v=44', './js/event-fields.js?v=44',
-  './js/files.js?v=44', './js/alarms.js?v=44', './js/alarms-dialog.js?v=44', './css/alarms.css?v=44',
-  './js/friends.js?v=44', './js/friends-core.js?v=44', './js/friends-db.js?v=44', './js/friends-sync.js?v=44', './js/pick-dialog.js?v=44', './css/friends.css?v=44',
-  './js/covers.js?v=44', './js/covers-dialog.js?v=44', './css/covers.css?v=44',
-  './', './index.html', './css/style.css?v=44',
-  './js/kinds.js?v=44', './js/kinds-dialog.js?v=44', './js/app.js?v=44', './js/db.js?v=44', './js/model.js?v=44', './js/ui.js?v=44', './js/icons.js?v=44', './js/calendar.js?v=44', './js/routines.js?v=44', './js/backup.js?v=44', './js/editor.js?v=44', './js/sync.js?v=44', './js/drive.js?v=44',
-  './css/calendar.css?v=44', './css/routines.css?v=44', './js/inbox.js?v=44', './css/inbox.css?v=44',
+  './js/intro.js?v=45', './js/now.js?v=45', './js/today.js?v=45', './js/drafts.js?v=45',
+  './js/dates.js?v=45', './js/task.js?v=45', './js/recurrence.js?v=45', './js/quickdate.js?v=45', './js/ics.js?v=45',
+  './js/holidays.js?v=45', './js/calendar-data.js?v=45', './js/week.js?v=45', './js/agenda.js?v=45', './js/drag.js?v=45', './js/day-drag.js?v=45', './js/change.js?v=45',
+  './js/calendar-options.js?v=45', './js/ics-files.js?v=45', './js/event-fields.js?v=45',
+  './js/files.js?v=45', './js/alarms.js?v=45', './js/alarms-dialog.js?v=45', './css/alarms.css?v=45',
+  './js/friends.js?v=45', './js/friends-core.js?v=45', './js/friends-db.js?v=45', './js/friends-sync.js?v=45', './js/pick-dialog.js?v=45', './css/friends.css?v=45',
+  './js/covers.js?v=45', './js/covers-dialog.js?v=45', './css/covers.css?v=45',
+  './', './index.html', './css/style.css?v=45',
+  './js/kinds.js?v=45', './js/kinds-dialog.js?v=45', './js/app.js?v=45', './js/db.js?v=45', './js/model.js?v=45', './js/ui.js?v=45', './js/icons.js?v=45', './js/calendar.js?v=45', './js/routines.js?v=45', './js/backup.js?v=45', './js/editor.js?v=45', './js/sync.js?v=45', './js/drive.js?v=45',
+  './css/calendar.css?v=45', './css/routines.css?v=45', './js/inbox.js?v=45', './css/inbox.css?v=45',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-maskable.svg',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];

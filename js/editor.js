@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=44';
-import { builtins, libraryKinds, noteKinds } from './kinds.js?v=44';
-import { kindManagerButton } from './ui.js?v=44';
-import * as db from './db.js?v=44';
-import { icon } from './icons.js?v=44';
-import * as schedule from './event-fields.js?v=44';
-import { change } from './change.js?v=44';
-import { addDays } from './dates.js?v=44';
-import { nextOccurrence } from './recurrence.js?v=44';
-import { daysBetween } from './calendar-data.js?v=44';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=45';
+import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=45';
+import { kindManagerButton } from './ui.js?v=45';
+import * as db from './db.js?v=45';
+import { icon } from './icons.js?v=45';
+import * as schedule from './event-fields.js?v=45';
+import { change } from './change.js?v=45';
+import { addDays } from './dates.js?v=45';
+import { nextOccurrence } from './recurrence.js?v=45';
+import { daysBetween } from './calendar-data.js?v=45';
 import {
   detectNote, isTask, isTaskDone, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=44';
+} from './model.js?v=45';
 import {
-  dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=44';
+  cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
+} from './ui.js?v=45';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -112,6 +112,7 @@ function drawEditor() {
   updateTask();
   const media = isMedia(session.kind);
   byId('media').hidden = !media;
+  for (const id of ['work-cover', 'change-cover']) if (byId(id)) byId(id).hidden = !media;
   const progress = byId('progress');
   if (progress) {
     const unit = progressUnit(session.kind);
@@ -168,9 +169,33 @@ export function refreshKinds() {
   if (session) drawEditor();
 }
 
-function drawCover() {
-  const button = byId('change-cover');
-  button.textContent = session.cover === (session.original.cover ?? null) ? 'Kapağı değiştir' : 'Kapak seçildi, kaydedince görünür';
+// Eserin kapağı sayfanın başında durur; bulunamayan kapağın yerinde türünün simgesi kalır.
+let coverUrl;
+
+async function drawCover() {
+  const box = byId('work-cover');
+  if (!box) return;
+  const draft = session;
+  const { original, cover } = draft;
+  if (coverUrl) URL.revokeObjectURL(coverUrl);
+  coverUrl = undefined;
+  // Karttaki kapak hazırsa beklemeden kullanılır.
+  const card = cover === (original.cover ?? null)
+    && document.querySelector(`.poster-card[data-id="${CSS.escape(original.id)}"] .poster img`);
+  box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(original.kind)));
+  if (!isMedia(original.kind)) return;
+  try {
+    const { previewCover } = await import('./covers.js?v=45');
+    const blob = await previewCover(original, cover);
+    if (!blob || session !== draft || draft.cover !== cover) return;
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = coverUrl = URL.createObjectURL(blob);
+    await image.decode();
+    if (session === draft && draft.cover === cover) box.replaceChildren(image);
+  } catch {
+    // Çevrimdışıyken simge durur; kapak sonraki açılışta gelir.
+  }
 }
 
 const inputs = ['title', 'text', 'url', 'review', 'progress', 'note-date', 'event-start', 'event-end',
@@ -516,11 +541,11 @@ export function init(context) {
   });
   refreshKinds();
   byId('back').addEventListener('click', ctx.closeDetail);
-  byId('change-cover')?.addEventListener('click', async ({ currentTarget }) => {
+  const changeCover = async ({ currentTarget }) => {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=44');
+      const dialog = await import('./covers-dialog.js?v=45');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -528,7 +553,8 @@ export function init(context) {
         });
       }
     } catch { showMessage(detailMessage, 'Kapak seçimi açılamadı.'); }
-  });
+  };
+  for (const id of ['work-cover', 'change-cover']) byId(id)?.addEventListener('click', changeCover);
   byId('editor').addEventListener('submit', submit);
   kinds.addEventListener('click', (event) => {
     const manager = event.target.closest('[data-manage-kinds]');

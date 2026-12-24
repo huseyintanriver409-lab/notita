@@ -1,6 +1,6 @@
 // Arkadaşlar sunucusuyla konuşma. Paylaşım kapalıyken (hesap yokken) buradan hiç istek çıkmaz.
-import * as cache from './friends-db.js?v=44';
-import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=44';
+import * as cache from './friends-db.js?v=45';
+import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=45';
 
 const accountKey = 'notita.friends';
 const serverKey = 'notita.friends.server';

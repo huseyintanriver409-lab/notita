@@ -1,12 +1,12 @@
 // Arkadaşlar ekranı: arkadaşlar, onların kütüphaneleri ve ortak listeler.
-import * as db from './db.js?v=44';
-import * as sync from './friends-sync.js?v=44';
-import { coverBlob, observeCover } from './covers.js?v=44';
-import { itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=44';
-import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=44';
-import { createNote } from './model.js?v=44';
-import { open as openPick } from './pick-dialog.js?v=44';
-import { cloneIcon, element, setupIcons, showMessage } from './ui.js?v=44';
+import * as db from './db.js?v=45';
+import * as sync from './friends-sync.js?v=45';
+import { coverBlob, observeCover } from './covers.js?v=45';
+import { itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=45';
+import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=45';
+import { createNote } from './model.js?v=45';
+import { open as openPick } from './pick-dialog.js?v=45';
+import { cloneIcon, element, setupIcons, showMessage } from './ui.js?v=45';
 
 const byId = id => document.getElementById(id);
 const markup = `
@@ -139,7 +139,7 @@ function drawJoin() {
       <input id="friends-name" type="text" maxlength="40" autocomplete="off" required></div>
     <div class="field"><label for="friends-code">Kod</label>
       <input id="friends-code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div>
-    <p class="friends-note" data-hint>Kodu arkadaşın verir: Arkadaşlar → Arkadaş ekle → Kod göster.</p>
+    <p class="friends-note" data-hint>Kodu arkadaşın verir: Arkadaşlar → Arkadaş ekle → Kod göster. Sunucuyu sen kurduysan kurulum kodunu gir.</p>
     <button type="submit" class="save accent">Bağlan</button>`;
   let device = false;
   const change = button('Bu benim ikinci cihazım', () => {
@@ -147,7 +147,7 @@ function drawJoin() {
     form.querySelector('[data-name]').hidden = device;
     form.querySelector('#friends-name').required = !device;
     form.querySelector('[data-hint]').textContent = device
-      ? 'Kodu ilk cihazında bul: Arkadaşlar → Paylaşımım → Cihaz ekle.' : 'Kodu arkadaşın verir: Arkadaşlar → Arkadaş ekle → Kod göster.';
+      ? 'Kodu ilk cihazında bul: Arkadaşlar → Paylaşımım → Cihaz ekle.' : 'Kodu arkadaşın verir: Arkadaşlar → Arkadaş ekle → Kod göster. Sunucuyu sen kurduysan kurulum kodunu gir.';
     change.firstElementChild.textContent = device ? 'İlk kez bağlanıyorum' : 'Bu benim ikinci cihazım';
   }, { className: 'friends-link' });
   form.onsubmit = event => {

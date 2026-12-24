@@ -215,6 +215,8 @@ class Tab {
   }
   async settle(ms = 60) {
     await this.ev(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, ${ms}))))`);
+    // Eser sayfasının açılış hareketi bitmeden sıradaki dokunuşa geçilmez.
+    await this.until(`!document.documentElement.dataset.motion`, 3000, 'geçiş hareketi');
   }
   async tap(selector) {
     if (useClick) {
@@ -1448,6 +1450,8 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
 
     const choose = async (id, selector) => {
       await tab.tap(`#notes .card[data-id="${id}"]`);
+      await tab.until(`!document.querySelector('#detail').hidden && !document.documentElement.dataset.motion`);
+      t.ok(await tab.ev(`!!document.querySelector('#work-cover img') === !!document.querySelector('.poster-card[data-id="${id}"] img')`), id + ': karttaki kapak sayfada da görünür');
       await tab.tap('#change-cover');
       await tab.until(`document.querySelector('#covers-dialog').open`);
       await tab.until(`!!document.querySelector('.cover-option')`);
@@ -1479,7 +1483,8 @@ await scenario(12, 'Defter kapakları: afiş, bez kapak, elle seçim, çevrimdı
     await tab.until(`document.querySelector('#covers-dialog [data-feedback]').textContent.startsWith('Bu görsel')`);
     await setFile(path.join(repo, 'icons', 'icon-512.png'));
     await tab.until(`!document.querySelector('#covers-dialog').open`);
-    t.ok((await tab.q('#change-cover')).startsWith('Kapak seçildi'), 'seçim düzenleyicide görünür');
+    await tab.until(`document.querySelector('#work-cover img')?.complete`);
+    t.ok(await tab.ev(`document.querySelector('#work-cover img').naturalWidth > 0`), 'seçilen kapak kaydetmeden sayfada görünür');
     await tab.tap('#save');
     await tab.until(`document.querySelector('${book('kTiyatro')} img')?.naturalWidth === 480`);
     const own = (await tab.dump()).stores.notes.rows.find(n => n.id === 'kTiyatro').cover;
@@ -2656,17 +2661,17 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
         await press(c, 'Paylaşımım'); await shows(c, 'ilk cihazından yayınlanıyor');
         // Bayat eşitleme yetmez; bu açılışta eşitlenmiş olmalı
         const can = sync => c.ev(`(async () => { localStorage.setItem('notita.sync', JSON.stringify(${sync}));
-          const ok = (await import('/js/friends-sync.js?v=44')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
+          const ok = (await import('/js/friends-sync.js?v=45')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
         t.eq([await can(`{ enabled: true, lastSync: '2020-01-01T00:00:00.000Z' }`), await can(`{ enabled: true, lastSync: '2099-01-01T00:00:00.000Z' }`)], [false, true], 'yayın izni bu açılıştaki eşitlemeye bağlı');
         // İkinci cihazdan gizleyip açılan eser, asıl cihaz yeniden yayınlayınca geri gelir
         const puts = () => sent.filter(r => r.method === 'PUT' && r.body.includes('Solaris (1972)')).length;
-        const key = await c.ev(`import('/js/friends-core.js?v=44').then(m => m.workKey('a1'))`);
-        await c.ev(`import('/js/friends-sync.js?v=44').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
+        const key = await c.ev(`import('/js/friends-core.js?v=45').then(m => m.workKey('a1'))`);
+        await c.ev(`import('/js/friends-sync.js?v=45').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
         const putsBefore = puts();
         await refresh(a);
         for (let i = 0; i < 50 && puts() === putsBefore; i++) await delay(100);
         await delay(300);
-        t.eq(await a.ev(`import('/js/friends-sync.js?v=44').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
+        t.eq(await a.ev(`import('/js/friends-sync.js?v=45').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
         await refresh(a); await press(a, 'Diğer cihazları çıkar (1)'); await press(a, 'Çıkar', '#friends-dialog');
         await a.until(`!document.querySelector('#friends-dialog')?.open`);
         await refresh(c); await c.until(`document.getElementById('friends-name')`);

@@ -1,6 +1,6 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=44';
-import * as shared from './friends-db.js?v=44';
-import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=44';
+import { getCover, putCoverIfCurrent } from './db.js?v=45';
+import * as shared from './friends-db.js?v=45';
+import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=45';
 
 const month = 30 * 86400000;
 
@@ -358,6 +358,15 @@ async function retrieve(note, key, active, background = false) {
 
 // Tek eserin afişi (pencerelerde).
 export const coverBlob = note => load(note, () => true).then(row => row?.blob ?? null);
+
+// Düzenleyicide seçilmiş ama kaydedilmemiş kapak; cihaza yazılmaz.
+export async function previewCover(note, cover) {
+  if (normalizeCover(cover) === normalizeCover(note.cover)) return coverBlob(note);
+  if (cover?.startsWith('data:')) return (await fetch(cover)).blob();
+  if (cover === 'none' || (!cover && !automatic[note.kind])) return null;
+  const url = cover ?? (await findCover({ ...note, cover: null }))?.url;
+  return url ? shrink(await fetchCoverImage(url)) : null;
+}
 
 // Önceden indirme: Kütüphane'nin afişleri arka planda, sırayla cihaza alınır; ekrana gelince hazırdır.
 // Görünen kart aynı eseri isterse süren iş paylaşılır. Her hat bir sunucu grubudur.
