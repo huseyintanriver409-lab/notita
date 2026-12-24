@@ -1,7 +1,7 @@
 // Rastgele seçme penceresi: kendi kütüphanem ve ortak listeler. Sunucu gerekmez.
-import { coverBlob } from './covers.js?v=49';
-import { pickRandom } from './friends-core.js?v=49';
-import { cloneIcon, element } from './ui.js?v=49';
+import { coverBlob } from './covers.js?v=50';
+import { pickRandom } from './friends-core.js?v=50';
+import { cloneIcon, element } from './ui.js?v=50';
 
 let dialog;
 

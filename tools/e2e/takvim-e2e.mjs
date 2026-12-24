@@ -1066,11 +1066,12 @@ await scenario(8, 'Etkinlikler: Bugünün planı, saatlik şerit, dokunarak ekle
 
 // 10 --------------------------------------------------------------- İki bağımsız cihaz, ortak appDataFolder.
 await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevrimdışı kullanım', async t => {
-  let remote, version = 0, offline = false;
+  let remote, version = 0, offline = false, profileFile = null, profileVersion = 0;
+  const profileMeta = () => ({ id: 'profil', version: String(profileVersion), modifiedTime: new Date(epoch + profileVersion).toISOString() });
   let beforeMediaResponse;
   const traffic = [];
   const gis = `window.google = { accounts: { oauth2: {
-    initTokenClient: config => ({requestAccessToken: () => config.callback({access_token:'fake-token', expires_in:3600})}),
+    initTokenClient: config => ({requestAccessToken: () => { window.__google = (window.__google ?? 0) + 1; config.callback({access_token:'fake-token', expires_in:3600}); }}),
     hasGrantedAllScopes: () => true, revoke: () => {}
   }}};`;
   const opts = { origin, fetchPatterns: [
@@ -1091,6 +1092,15 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
     if (request.method === 'OPTIONS') return respond('');
     if (url.pathname.endsWith('/about')) return respond({ user: { emailAddress: 'test@example.com' } });
     if (request.headers.Authorization !== 'Bearer fake-token' && request.headers.authorization !== 'Bearer fake-token') return respond({}, 'application/json', 401);
+    // Profil ayrı dosyadadır
+    const forProfile = url.searchParams.get('q')?.includes('notita-profil.json');
+    if (forProfile) return respond({ files: profileVersion ? [profileMeta()] : [] });
+    if (request.method === 'POST' && !url.pathname.includes('/upload/')) { profileVersion++; return respond(profileMeta()); }
+    if (url.pathname.endsWith('/profil')) {
+      if (request.method === 'GET') return respond(profileFile);
+      profileFile = JSON.parse(request.postData); profileVersion++;
+      return respond(profileMeta());
+    }
     if (request.method === 'GET' && url.pathname.endsWith('/files')) return respond({ files: remote ? [meta()] : [] });
     if (request.method === 'GET' && url.searchParams.get('alt') === 'media' && remote) {
       const snapshot = structuredClone(remote);
@@ -1209,6 +1219,21 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
         t.ok(await row(a, fromRemote.id), 'değişen Drive sürümü yeniden okunur');
         await sync(a); await sync(b);
         t.ok(await row(b, concurrent.id) && await row(b, fromRemote.id), 'iki eşzamanlı yazım B’ye ulaşır');
+        // Ad ve fotoğraf öteki cihaza geçer; silinen fotoğraf orada da kalkar
+        const photo = 'data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==';
+        const face = (tab, change) => tab.ev(`(async () => { const m = await import(performance.getEntriesByType('resource').find(e => /\\/js\\/profile\\.js/.test(e.name)).name); ${change ? `m.saveProfile(${JSON.stringify(change)});` : ''} return [m.profile().name, m.profile().photo]; })()`);
+        await face(a, { name: 'Arch', photo }); await sync(a); await a.settle(200); await sync(b);
+        await b.until(`JSON.parse(localStorage.getItem('notita-profile') ?? '{}').name === 'Arch'`, 5000, 'profil geldi');
+        t.eq(await face(b), ['Arch', photo], 'ad ve fotoğraf ikinci cihazda');
+        t.ok(await b.ev(`!!document.querySelector('#profile-open img') && !document.getElementById('profile-open').hidden`), 'fotoğraf ekranda');
+        await delay(5); await face(b, { photo: null }); await sync(b); await b.settle(200); await sync(a);
+        await a.until(`JSON.parse(localStorage.getItem('notita-profile')).photo === null`, 5000, 'silinen fotoğraf');
+        t.eq(await face(a), ['Arch', null], 'silinen fotoğraf birinci cihazda da kalktı');
+        // Sayfa yenilenince Google penceresi yeniden açılmadan eşitlenir
+        await a.openApp(); await a.settings(); await synced(a);
+        await sync(a);
+        t.eq(await a.ev('window.__google ?? 0'), 0, 'yenilemeden sonra yeni izin penceresi yok');
+        await a.tap('#settings-back');
         offline = true;
         expectedErrors.push(/ERR_INTERNET_DISCONNECTED.*www\.googleapis\.com/);
         try {
@@ -2654,7 +2679,7 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       await refresh(b); await shows(b, '1 not'); await openItem(b, 'Stalker'); await shows(b, 'Yavaş ama çok güzel', '#item-box');
       t.eq(await b.ev(`document.getElementById('new-remark').value`), '', 'arkadaşın notu benim kutuma gelmez');
       await b.type('#new-remark', 'Katılıyorum'); await b.shot('arkadas-13-iki-not.png'); await saveItem(b);
-      t.eq(await b.ev(`import('/js/friends-sync.js?v=49').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
+      t.eq(await b.ev(`import('/js/friends-sync.js?v=50').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
       // Puan ve durum: eser kütüphanemde yoksa eklenir
       await refresh(a); await openItem(a, 'Stalker'); await a.setValue('#score', '77'); await a.shot('arkadas-14-puan.png'); await saveItem(a);
       t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.kind, n.status, n.score]), [['film', 'done', 77]], 'puan kütüphanemde durur');
@@ -2743,17 +2768,17 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
         await press(c, 'Paylaşımım'); await shows(c, 'ilk cihazından yayınlanıyor');
         // Bayat eşitleme yetmez; bu açılışta eşitlenmiş olmalı
         const can = sync => c.ev(`(async () => { localStorage.setItem('notita.sync', JSON.stringify(${sync}));
-          const ok = (await import('/js/friends-sync.js?v=49')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
+          const ok = (await import('/js/friends-sync.js?v=50')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
         t.eq([await can(`{ enabled: true, lastSync: '2020-01-01T00:00:00.000Z' }`), await can(`{ enabled: true, lastSync: '2099-01-01T00:00:00.000Z' }`)], [false, true], 'yayın izni bu açılıştaki eşitlemeye bağlı');
         // İkinci cihazdan gizleyip açılan eser, asıl cihaz yeniden yayınlayınca geri gelir
         const puts = () => sent.filter(r => r.method === 'PUT' && r.body.includes('Solaris (1972)')).length;
-        const key = await c.ev(`import('/js/friends-core.js?v=49').then(m => m.workKey('a1'))`);
-        await c.ev(`import('/js/friends-sync.js?v=49').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
+        const key = await c.ev(`import('/js/friends-core.js?v=50').then(m => m.workKey('a1'))`);
+        await c.ev(`import('/js/friends-sync.js?v=50').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
         const putsBefore = puts();
         await refresh(a);
         for (let i = 0; i < 50 && puts() === putsBefore; i++) await delay(100);
         await delay(300);
-        t.eq(await a.ev(`import('/js/friends-sync.js?v=49').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
+        t.eq(await a.ev(`import('/js/friends-sync.js?v=50').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
         await refresh(a); await press(a, 'Diğer cihazları çıkar (1)'); await press(a, 'Çıkar', '#friends-dialog');
         await a.until(`!document.querySelector('#friends-dialog')?.open`);
         await refresh(c); await c.until(`document.getElementById('friends-name')`);
@@ -2848,7 +2873,7 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     t.eq(await chips(), ['all', 'dizi', 'anime', 'kitap'], 'kaldırılan tür geri gelir');
     await tab.tap('#kinds-dialog [data-close]');
     // Başka cihazdan gelen kayıt türünü geri gösterir
-    await tab.ev(`import('/js/db.js?v=49').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
+    await tab.ev(`import('/js/db.js?v=50').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
     await tab.openApp();
     await tab.tap('#library-tab');
     t.eq(await chips(), ['all', 'film', 'dizi', 'anime', 'kitap'], 'kaydı olan tür gizli kalmaz');
@@ -2982,10 +3007,10 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       t.eq(await onView('#feed', 'Yeni iki'), 'görünür', 'izlenenler süzülüyken eklenen eser');
       t.eq((await tab.dump()).stores.notes.rows.filter(n => n.title.startsWith('Yeni')).length, 2, 'ikisi de kayıtlı');
 
-      await tab.ev(`import('/js/friends-sync.js?v=49').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
-      const code = await tab.ev(`import('/js/friends-sync.js?v=49').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
+      await tab.ev(`import('/js/friends-sync.js?v=50').then(m => m.join({ code: '${setup}', name: 'Arda' }))`);
+      const code = await tab.ev(`import('/js/friends-sync.js?v=50').then(m => m.call('POST', '/code', { kind: 'friend' })).then(r => r.code)`);
       const { token, me } = await deniz('POST', '/join', { code, as: 'new', name: 'Deniz' });
-      await tab.ev(`import('/js/friends-sync.js?v=49').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
+      await tab.ev(`import('/js/friends-sync.js?v=50').then(async m => { await m.call('POST', '/requests/${me.id}', { accept: true }); await m.refresh(); })`);
       await deniz('PUT', '/library', { works: [{ k: 'a'.repeat(16), title: 'Eser 0', kind: 'film', status: 'done', score: 81 }], kinds: [] }, token);
       await tab.openApp(); await tab.tap('#library-tab');
       const press = (label, scope = '#friends-dialog') => tab.ev(`(() => { const b = [...document.querySelectorAll('${scope} button')].find(b => b.getClientRects().length && (b.getAttribute('aria-label') ?? b.textContent).trim().startsWith(${JSON.stringify(label)})); if (!b) throw Error('düğme yok: ' + ${JSON.stringify(label)}); b.click(); })()`);
@@ -3026,7 +3051,7 @@ await scenario(29, 'Eklenen eser her sıralama ve süzgeçte görünür; ortak l
       // Ekleme, süren bir yenilemeye denk gelirse de eser hemen görünür
       await tab.ev(`(() => { const real = window.fetch; let slow = true; window.fetch = async (...args) => {
         const answer = await real(...args); if (slow && String(args[0]).endsWith('/state')) { slow = false; await new Promise(r => setTimeout(r, 2500)); } return answer; }; })()`);
-      await tab.ev(`void import('/js/friends-sync.js?v=49').then(m => m.refresh())`); await delay(400);
+      await tab.ev(`void import('/js/friends-sync.js?v=50').then(m => m.refresh())`); await delay(400);
       await pickPanel(); await tab.type('#friends-dialog input[type=search]', 'Yarışan eser'); await enter();
       await closed();
       t.eq(await onView('#shared-feed', 'Yarışan eser'), 'görünür', 'yenileme sürerken eklenen eser');

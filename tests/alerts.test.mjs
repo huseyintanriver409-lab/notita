@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planAlerts } from '../js/alerts.js?v=49';
+import { planAlerts } from '../js/alerts.js?v=50';
 
 const now = new Date('2026-12-22T12:00');
 const note = over => ({ id: 'a', title: 'Ders', date: null, event: null, repeat: null, location: '',

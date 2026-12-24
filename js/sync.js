@@ -1,7 +1,8 @@
-import * as db from './db.js?v=49';
-import { mergeArchives, archivesEqual } from './model.js?v=49';
-import { makeExport, downloadArchive } from './backup.js?v=49';
-import { driveStore } from './drive.js?v=49';
+import * as db from './db.js?v=50';
+import { mergeArchives, archivesEqual } from './model.js?v=50';
+import { makeExport, downloadArchive } from './backup.js?v=50';
+import { driveStore } from './drive.js?v=50';
+import { cleanRecord, mergeProfile, profileRecord } from './profile.js?v=50';
 
 export const GOOGLE_CLIENT_ID = '680474357315-qjif7jto7eak1843vna1k165j4ojqr81.apps.googleusercontent.com';
 const scope = 'https://www.googleapis.com/auth/drive.appdata';
@@ -29,9 +30,24 @@ let loadingGIS;
 let token;
 let expiresAt = 0;
 let generation = 0;
+// Sayfa yenilenince Google penceresi yeniden açılmasın (tarayıcı onu çoğu zaman engeller): bir saatlik anahtar yalnız bu sekmede durur.
+const tokenKey = 'notita.sync.token';
+function keepToken() {
+  try {
+    if (token && expiresAt > Date.now()) sessionStorage.setItem(tokenKey, JSON.stringify({ token, expiresAt }));
+    else sessionStorage.removeItem(tokenKey);
+  } catch { /* Depolama yoksa anahtar bellekte kalır. */ }
+}
+function savedToken() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(tokenKey));
+    if (typeof saved?.token === 'string' && saved.expiresAt > Date.now()) ({ token, expiresAt } = saved);
+  } catch { /* Bozuk kayıt yok sayılır. */ }
+}
 const webAuth = {
   available: () => Boolean(clientId()),
   getToken({ interactive, hint }) {
+    if (!token) savedToken();
     if (!interactive && token && Date.now() < expiresAt) return Promise.resolve(token);
     const session = generation;
     return new Promise((resolve, reject) => {
@@ -53,6 +69,7 @@ const webAuth = {
             settled = true;
             token = response.access_token;
             expiresAt = Date.now() + (Number(response.expires_in || 3600) - 60) * 1000;
+            keepToken();
             resolve(token);
           },
           error_callback: fail,
@@ -64,6 +81,7 @@ const webAuth = {
   signOut() {
     token = null;
     expiresAt = 0;
+    keepToken();
     // İzin Google'da iptal edilmez: aynı projedeki Claude bağlayıcısı, telefon uygulaması ve Spor Defteri de düşerdi.
   },
 };
@@ -250,7 +268,26 @@ async function exchange(access, session) {
   for (const extra of meta?.extras ?? []) await store.remove(extra).catch(() => {});
   if (!active()) return;
   save({ lastSync: new Date().toISOString() });
-  update('synced');
+  // Profil eşitlenemezse kayıtların eşitlemesi başarısız sayılmaz; sonraki eşitlemede yeniden denenir.
+  await exchangeProfile(store, active).catch(() => {});
+  if (active()) update('synced');
+}
+
+const profileMark = row => [row.name, row.nameAt, row.photoAt, row.photo?.length ?? 0].join('|');
+async function exchangeProfile(store, active) {
+  const saved = settings().profile;
+  const meta = await store.findProfile();
+  if (!active()) return;
+  const local = profileRecord();
+  if (meta && meta.id === saved?.id && meta.version === saved.version && profileMark(local) === saved.mark) return;
+  if (!meta && !local.name && !local.photo) return;
+  const remote = meta ? cleanRecord(await store.readProfile(meta)) : null;
+  if (!active()) return;
+  // Okurken yapılan değişiklik de hesaba katılır.
+  const merged = mergeProfile(profileRecord(), remote);
+  if (JSON.stringify(merged) !== JSON.stringify(profileRecord())) ctx.applyProfile(merged);
+  const written = JSON.stringify(merged) === JSON.stringify(remote) ? meta : await store.writeProfile(meta, merged);
+  if (active()) save({ profile: { id: written.id, version: written.version, mark: profileMark(merged) } });
 }
 
 export function syncNow() {
@@ -276,7 +313,11 @@ function enqueueSync(access) {
           continue;
         }
         if (session === generation) {
-          if (error.code === 'auth') expiresAt = 0;
+          if (error.code === 'auth') {
+            token = null;
+            expiresAt = 0;
+            if (provider === webAuth) keepToken();
+          }
           update(['auth', 'setup', 'offline'].includes(error.code) ? error.code : 'error');
         }
       }

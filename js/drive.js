@@ -1,6 +1,6 @@
-import { validateImport } from './backup.js?v=49';
-import { normalizeAlarms } from './alarms.js?v=49';
-import { checkKey, isValidDateKey } from './model.js?v=49';
+import { validateImport } from './backup.js?v=50';
+import { normalizeAlarms } from './alarms.js?v=50';
+import { checkKey, isValidDateKey } from './model.js?v=50';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -118,7 +118,23 @@ export function driveStore(token, fetchImpl = fetch) {
     return response;
   }
 
+  const profileName = 'notita-profil.json';
   return {
+    // Profil ayrı küçük dosyadadır: eski sürümler ve Claude bağlayıcısı ona dokunmaz, her eşitlemede fotoğraf taşınmaz.
+    async findProfile() {
+      const query = new URLSearchParams({ spaces: 'appDataFolder', q: `name = '${profileName}' and trashed = false`,
+        fields: `files(${fields})`, orderBy: 'createdTime', pageSize: '1' });
+      const { files } = await (await request(`${api}?${query}`)).json();
+      return files?.[0] ? metadata(files[0]) : null;
+    },
+    readProfile: async meta => (await request(`${api}/${encodeURIComponent(meta.id)}?alt=media`)).json(),
+    async writeProfile(meta, value) {
+      const id = meta?.id ?? metadata(await (await request(`${api}?fields=${fields}`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: JSON.stringify({ name: profileName, mimeType: 'application/json', parents: ['appDataFolder'] }) })).json()).id;
+      return metadata(await (await request(`${upload}/${encodeURIComponent(id)}?uploadType=media&fields=${fields}`, { method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(value) })).json());
+    },
     async find() {
       const query = new URLSearchParams({
         spaces: 'appDataFolder', q: "name = 'notita.json' and trashed = false",

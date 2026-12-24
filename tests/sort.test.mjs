@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { finishedAt, localDayKey } from '../js/model.js?v=49';
-import { readSort, settle, showFirst, sortWorks } from '../js/sort.js?v=49';
+import { finishedAt, localDayKey } from '../js/model.js?v=50';
+import { readSort, settle, showFirst, sortWorks } from '../js/sort.js?v=50';
 
 const rows = [
   { title: 'Zodiac', score: 70, added: '2026-01-01', finished: '2026-03-01' },

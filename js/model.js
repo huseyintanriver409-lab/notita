@@ -1,7 +1,7 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=49';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=49';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=49';
-import { isTask, isTaskDone, normalizeTask } from './task.js?v=49';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=50';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=50';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=50';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=50';
 export { addDays, isMedia, isTask, isTaskDone, isValidDateKey, todayKey };
 export const kinds = builtins;
 

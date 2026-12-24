@@ -267,7 +267,10 @@ h1 {
 .feed {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  /* auto olunca çubuk yer kaplayan tarayıcıda (bilgisayar) her kapakta bütün ızgara baştan yerleşir ve kaydırma takılır. */
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   padding: 16px var(--right) 12px var(--left);
   overscroll-behavior-y: contain;
 }
@@ -515,7 +518,9 @@ h1 {
 .editor-body {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   padding: 18px var(--right) 12px var(--left);
   overscroll-behavior-y: contain;
 }

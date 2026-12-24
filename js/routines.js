@@ -1,8 +1,8 @@
-import * as db from './db.js?v=49';
+import * as db from './db.js?v=50';
 import {
   addDays, createRoutine, isValidDateKey, localDayKey, nextUpdatedAt, routineStreak,
-} from './model.js?v=49';
-import { cloneIcon, dayDate, element, setupIcons, showMessage } from './ui.js?v=49';
+} from './model.js?v=50';
+import { cloneIcon, dayDate, element, setupIcons, showMessage } from './ui.js?v=50';
 
 const routineDays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'long', timeZone: 'UTC' });
