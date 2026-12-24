@@ -1,10 +1,11 @@
-import { catalog, customKinds, makeKind, verbs } from './kinds.js?v=45';
-import { symbolNames, symbolLabels } from './icons.js?v=45';
-import { cloneIcon, element } from './ui.js?v=45';
-import * as db from './db.js?v=45';
+import { catalog, customKinds, kindIcon, kindLabel, libraryKinds, makeKind, noteKinds, removable, removedKinds, verbs } from './kinds.js?v=46';
+import { symbolNames, symbolLabels } from './icons.js?v=46';
+import { cloneIcon, element } from './ui.js?v=46';
+import * as db from './db.js?v=46';
 
 // kindArea: 'library' (Kütüphane türleri) ya da 'notes' (Notlar'daki gruplar).
-export function open(opener, changed, kindArea = 'library') {
+// setRemoved(id, on): hazır türü bu cihazda kaldırır ya da geri getirir.
+export function open(opener, changed, kindArea = 'library', setRemoved = () => {}) {
   const dialog = document.querySelector('#kinds-dialog');
   if (dialog.open) return;
   const find = selector => dialog.querySelector(selector);
@@ -21,7 +22,6 @@ export function open(opener, changed, kindArea = 'library') {
   input.placeholder = words.name;
   input.setAttribute('aria-label', words.name);
   find('[data-verbs]').hidden = notes;
-  find('[data-presets]').hidden = notes;
   let editing;
   let busy = false;
   let pendingRemove = null; // Not grubu silinmeden önce bir kez uyarılır.
@@ -90,6 +90,7 @@ export function open(opener, changed, kindArea = 'library') {
       feedback.textContent = words.open;
       return;
     }
+
     if (notes && pendingRemove !== row.id) {
       pendingRemove = row.id;
       find('[data-added]').after(feedback);
@@ -100,9 +101,11 @@ export function open(opener, changed, kindArea = 'library') {
     pendingRemove = null;
     busy = true;
     try {
+      if (row.builtin && notes) await db.moveKind(row.id, 'not');
       const count = await db.deleteKind(row.id);
       find('[data-added]').after(feedback);
-      if (count) { feedback.textContent = count + ' kayıt bu türde.'; feedback.scrollIntoView({block:'nearest'}); return; }
+      if (count) { offerMove(row, count); return; }
+      if (row.builtin) setRemoved(row.id, true);
       await changed().catch(() => {});
       fill(null);
       draw();
@@ -110,15 +113,52 @@ export function open(opener, changed, kindArea = 'library') {
     } catch { feedback.textContent = words.removeFail; }
     finally { busy = false; }
   }
+  // Kaydı olan Kütüphane türü, kayıtları başka türe geçirilerek kaldırılır.
+  function offerMove(row, count) {
+    const others = libraryKinds().filter(id => id !== row.id);
+    feedback.textContent = `${row.name} türünde ${count} kayıt var.`;
+    if (others.length) {
+      const select = element('select');
+      select.setAttribute('aria-label', 'Taşınacak tür');
+      select.append(...others.map(id => {
+        const option = element('option', '', kindLabel(id));
+        option.value = id;
+        return option;
+      }));
+      const line = element('span', 'kind-move');
+      line.append(element('span', '', 'Şuraya taşı:'), select, button('Taşı ve kaldır', 'trash', async () => {
+        if (busy) return;
+        busy = true;
+        try { await db.moveKind(row.id, select.value); }
+        catch { feedback.textContent = words.removeFail; return; }
+        finally { busy = false; }
+        await remove(row);
+      }));
+      feedback.append(line);
+    }
+    feedback.scrollIntoView({ block: 'nearest' });
+  }
   function draw() {
     const all = customKinds();
     const rows = all.filter(row => (row.area === 'notes') === notes);
-    find('[data-presets]').replaceChildren(...catalog.filter(p => !all.some(row => row.id === p.id))
-      .map(p => button(p.name,p.icon,() => save(p, undefined, true))));
+    const back = removedKinds(notes);
+    find('[data-presets]').hidden = notes && !back.length;
+    find('[data-presets]').replaceChildren(...back.map(id => button(kindLabel(id), kindIcon(id), async () => {
+      setRemoved(id, false);
+      await changed().catch(() => {});
+      draw();
+    })), ...(notes ? [] : catalog.filter(p => !all.some(row => row.id === p.id))
+      .map(p => button(p.name,p.icon,() => save(p, undefined, true)))));
     find('[data-added]').replaceChildren(...rows.map(row => {
       const line = element('div','kind-entry');
       line.append(button(row.name,row.icon,() => { fill(row); input.focus(); }),
         button(row.name + words.remove,'trash',() => remove(row),true));
+      return line;
+    }), ...(notes ? noteKinds() : libraryKinds()).filter(removable).map(id => {
+      const line = element('div', 'kind-entry');
+      const label = element('span', 'kind-name');
+      label.append(cloneIcon(kindIcon(id)), element('span', '', kindLabel(id)));
+      line.append(label, button(kindLabel(id) + words.remove, 'trash', () => remove({ id, name: kindLabel(id), builtin: true }), true));
       return line;
     }));
   }

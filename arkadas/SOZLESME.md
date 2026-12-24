@@ -37,7 +37,8 @@ Ayrı Cloudflare Worker + D1. Küçük (birkaç kişi), ama internete açık. Ba
 | POST /lists/:id/members | `{id}` yalnız kuran, yalnız kendi arkadaşını |
 | DELETE /lists/:id/members/:userId | üye kendini, kuran başkasını çıkarır; kuran kendini çıkaramaz (400) |
 | POST /lists/:id/items | `{title, kind, custom?:{name,icon,verb}}` → `{id}`. Aynı listede aynı tür + aynı katlanmış ad bir kez durur (UNIQUE); ikinci ekleyen var olanın kimliğini alır. Katlama: NFKD, küçük harf, ı→i, birleşen işaretler ve kesme silinir, noktalama→boşluk, boşluklar tek. Katlanınca boş kalan ad için kırpılmış özgün ad kullanılır. |
-| DELETE /lists/:id/items/:itemId | her üye |
+| POST /lists/:id/items/:itemId | `{title+kind, custom?, cover?, remark?}` (en az biri) → `{ok:true}`; her üye. `title` ve `kind` birlikte gelir, eserin adını ve türünü düzeltir; listede aynısı varsa 409 `var`. `cover`: `null` otomatik, `'none'` kapaksız ya da tanınan dört görsel sunucusundan birinin https adresi. `remark`: kişinin KENDİ notu, kırpılmış en çok 1000 karakter, boşsa silinir; kişi başına en çok 2000 not (409 `dolu`). `GET /state` içinde eser `cover` ve `remarks:[{id,text,at}]` taşır. Listeden çıkanın, çıkarılanın ve arkadaşlığı bitip listeden düşenin o listedeki notları silinir. |
+| DELETE /lists/:id/items/:itemId | her üye; esere yazılmış bütün notlar da gider |
 | POST /signout | bu cihazın anahtarını siler; son cihazsa 409 `son` (hesap sahipsiz kalmasın, `DELETE /me` kullanılır) |
 | POST /devices/clear | bu cihaz dışındaki bütün anahtarları ve bekleyen cihaz kodunu siler |
 | DELETE /me | kişinin sunucudaki HER ŞEYİ: kişi, cihazlar, kodlar, arkadaşlıklar, yayın, gizliler, kurduğu listeler (herkesten), başka listelere eklediği eserler, üyelikler, deneme sayaçları |

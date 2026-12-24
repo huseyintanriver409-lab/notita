@@ -24,5 +24,23 @@ export function custom(value) {
   return { name: name(value.name, 24), icon: value.icon, verb: value.verb };
 }
 
+const coverHosts = ['s4.anilist.co', 'static.tvmaze.com', 'upload.wikimedia.org', 'covers.openlibrary.org'];
+// null: otomatik, 'none': kapaksız, yoksa tanınan bir görsel adresi.
+export function cover(value) {
+  if (value === null || value === 'none') return value;
+  check(typeof value === 'string' && value.length <= 1000);
+  let url;
+  try { url = new URL(value); } catch { check(false); }
+  check(url.protocol === 'https:' && coverHosts.includes(url.host) && !url.username && !url.password);
+  return url.href;
+}
+// Boş metin notu siler.
+export function remark(value) {
+  check(typeof value === 'string');
+  const text = value.replace(/\r\n?/g, '\n').trim();
+  check([...text].length <= 1000 && !/[^\P{Cc}\n\t]/u.test(text));
+  return text;
+}
+
 export const current = '(SELECT id FROM sessions WHERE hash=?1)';
 export const trusted = '(SELECT id FROM sessions WHERE hash=?1 AND trusted=1)';

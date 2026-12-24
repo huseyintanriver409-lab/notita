@@ -1,6 +1,6 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=45';
-import * as shared from './friends-db.js?v=45';
-import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=45';
+import { getCover, putCoverIfCurrent } from './db.js?v=46';
+import * as shared from './friends-db.js?v=46';
+import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=46';
 
 const month = 30 * 86400000;
 
@@ -117,23 +117,24 @@ async function aniListBudget(count, background, active) {
   for (;;) {
     const now = Date.now();
     while (spent.length && spent[0] <= now - 61000) spent.shift();
-    if (spent.length + count <= (background ? 26 : 30)) break;
+    if (spent.length + count <= (background ? 22 : 30)) break;
     if (!active()) throw new Error('İstek durdu');
     await delay(Math.min(1000, spent[0] + 61000 - now));
   }
   for (let i = 0; i < count; i++) spent.push(Date.now());
 }
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-function request(url, options, format, active) {
+// urgent: kullanıcının beklediği arama. Kendi sırasından gider, arka planda inenleri beklemez.
+function request(url, options, format, active, urgent = false) {
   const host = new URL(url).hostname;
-  const line = format === 'blob' ? `${host}#${imageCount++ % imageLines}` : host;
+  const line = (format === 'blob' ? `${host}#${imageCount++ % imageLines}` : host) + (urgent ? '!' : '');
   const job = (pending.get(line) ?? Promise.resolve()).then(async () => {
     const limited = () => {
       const retryAt = backoff.get(host);
       if (retryAt > Date.now()) throw Object.assign(new Error('İstek sınırı'), { retryAt });
     };
     limited();
-    if (nextAt.get(host) > Date.now()) await delay(nextAt.get(host) - Date.now());
+    if (!urgent && nextAt.get(host) > Date.now()) await delay(nextAt.get(host) - Date.now());
     limited();
     if (!active() || !navigator.onLine) throw new Error('İstek durdu');
     if (gaps[host]) nextAt.set(host, Date.now() + gaps[host]);
@@ -184,7 +185,7 @@ const aniList = batched(10, async (items, active) => {
       variables: Object.fromEntries(items.flatMap(({ name, type }, i) => [
         ['s' + i, name.normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC')], ['t' + i, type]])),
     }),
-  }, 'json', active);
+  }, 'json', active, items.some(item => item.urgent));
   if (!data.data || data.errors?.length) throw new Error('Arama yapılamadı');
   return items.map((_, i) => parseAniList({ data: { Page: data.data['q' + i] } }));
 });
@@ -229,18 +230,27 @@ const sources = {
 };
 const automatic = { anime: ['anime'], manga: ['manga'], dizi: ['dizi', 'diziWiki'], film: ['film'], belgesel: ['film'], kitap: ['kitap'] };
 
-async function searchSource(source, name, active, background = false) {
-  if (source === 'anime' || source === 'manga') return aniList({ name, type: source.toUpperCase(), background }, active);
+async function searchSource(source, name, active, background = false, urgent = false) {
+  if (source === 'anime' || source === 'manga') return aniList({ name, type: source.toUpperCase(), background, urgent }, active);
   const [url, options, parse] = sources[source](name);
-  const data = await request(url, options, 'json', active);
+  const data = await request(url, options, 'json', active, urgent);
   if (data.error || data.errors?.length) throw new Error('Arama yapılamadı');
   return parse(data).slice(0, 6);
 }
 
 // Pencere: kitaplarda mangalar da gösterilir. Bir kaynak düşerse ötekinin sonucu kalır.
-export async function searchCovers(kind, name, active = () => true) {
+// Aynı arama bu açılışta yinelenmez. onRows: bir kaynağın sonucu gelir gelmez çağrılır.
+const searched = new Map();
+export async function searchCovers(kind, name, active = () => true, onRows = () => {}) {
   const list = kind === 'kitap' ? ['kitap', 'manga'] : automatic[kind] ?? ['film'];
-  const answers = await Promise.allSettled(list.map(source => searchSource(source, name, active)));
+  const answers = await Promise.allSettled(list.map(async source => {
+    const key = source + '|' + name.toLocaleLowerCase('tr');
+    const rows = searched.get(key) ?? await searchSource(source, name, active, false, true);
+    searched.set(key, rows);
+    if (searched.size > 60) searched.delete(searched.keys().next().value);
+    onRows(rows);
+    return rows;
+  }));
   if (answers.every(answer => answer.status === 'rejected')) throw answers[0].reason;
   return answers.flatMap(answer => answer.value ?? []);
 }
@@ -322,10 +332,10 @@ export async function coverFromFile(file) {
   throw new Error('Görsel küçültülemedi');
 }
 
-export function fetchCoverImage(url, active = () => true) {
+export function fetchCoverImage(url, active = () => true, urgent = false) {
   const source = normalizeCover(url);
   if (!source || !source.startsWith('https:')) return Promise.reject(new Error('Geçersiz kapak'));
-  return request(source, {}, 'blob', active);
+  return request(source, {}, 'blob', active, urgent);
 }
 
 // Arama gelişince artar: önceki aramanın bulamadığı eserler bir ay beklemeden yeniden aranır.

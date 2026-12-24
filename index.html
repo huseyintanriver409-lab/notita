@@ -17,23 +17,23 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=45">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=46">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=45">
+  <link rel="stylesheet" href="./css/covers.css?v=46">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=45">
-  <link rel="modulepreload" href="./js/db.js?v=45">
-  <link rel="modulepreload" href="./js/model.js?v=45">
-  <link rel="modulepreload" href="./js/ui.js?v=45">
-  <link rel="modulepreload" href="./js/icons.js?v=45">
-  <script type="module" src="./js/intro.js?v=45"></script>
-  <script type="module" src="./js/app.js?v=45"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=45">
+  <link rel="modulepreload" href="./js/app.js?v=46">
+  <link rel="modulepreload" href="./js/db.js?v=46">
+  <link rel="modulepreload" href="./js/model.js?v=46">
+  <link rel="modulepreload" href="./js/ui.js?v=46">
+  <link rel="modulepreload" href="./js/icons.js?v=46">
+  <script type="module" src="./js/intro.js?v=46"></script>
+  <script type="module" src="./js/app.js?v=46"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=46">
 </head>
 <body>
   <div id="intro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -66,6 +66,7 @@
           <input id="search" type="search" placeholder="Ara" aria-label="Notlarda ara" autocomplete="off">
         </div>
         <nav id="filters" class="chips filter-row archive-only" aria-label="Liste filtreleri"></nav>
+        <nav id="shared-lists" class="library-only" aria-label="Ortak listeler" hidden></nav>
         <input id="import-file" type="file" accept=".json,application/json" hidden>
       </header>
       <main id="today" class="feed today" aria-label="Bugün" tabindex="0" aria-busy="true">
@@ -129,6 +130,7 @@
         <ul id="notes" class="notes"></ul>
         <div id="empty" class="empty" role="status" aria-label="Kayıt yok" hidden></div>
       </main>
+      <main id="shared-feed" class="feed" aria-label="Ortak liste" tabindex="0" hidden></main>
       <footer id="home-footer" class="footer home-footer">
         <div id="undo-bar" class="undo-bar" hidden>
           <span>Silindi</span>

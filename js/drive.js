@@ -1,6 +1,6 @@
-import { validateImport } from './backup.js?v=45';
-import { normalizeAlarms } from './alarms.js?v=45';
-import { checkKey, isValidDateKey } from './model.js?v=45';
+import { validateImport } from './backup.js?v=46';
+import { normalizeAlarms } from './alarms.js?v=46';
+import { checkKey, isValidDateKey } from './model.js?v=46';
 
 const api = 'https://www.googleapis.com/drive/v3/files';
 const upload = 'https://www.googleapis.com/upload/drive/v3/files';

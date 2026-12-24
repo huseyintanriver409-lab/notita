@@ -1,6 +1,6 @@
 # Arkadaşlar ve ortak listeler: plan
 
-**Durum (2026-12-24):** yayında (v52); sunucu Cloudflare'de kurulu, gerçek telefonda henüz denenmedi. Sunucu `arkadas/` (sözleşme `SOZLESME.md`, kurulum `KURULUM.md`), arayüz `js/friends*.js`. İkinci cihaz tek kullanımlık cihaz koduyla bağlanır; hesap yalnız kodla açılır. İstek arch'tan ve arkadaşından; yakın gelecekte 2 kişi kullanacak.
+**Durum (2026-12-24):** yayında (v54: ortak liste Kütüphane'nin içinde, kapak ve kişi başına not); sunucu Cloudflare'de kurulu, gerçek telefonda henüz denenmedi. Sunucu `arkadas/` (sözleşme `SOZLESME.md`, kurulum `KURULUM.md`), arayüz `js/friends*.js`. İkinci cihaz tek kullanımlık cihaz koduyla bağlanır; hesap yalnız kodla açılır. İstek arch'tan ve arkadaşından; yakın gelecekte 2 kişi kullanacak.
 
 ## İstenen (arch'ın anlatımı)
 

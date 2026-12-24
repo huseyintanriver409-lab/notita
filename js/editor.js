@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=45';
-import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=45';
-import { kindManagerButton } from './ui.js?v=45';
-import * as db from './db.js?v=45';
-import { icon } from './icons.js?v=45';
-import * as schedule from './event-fields.js?v=45';
-import { change } from './change.js?v=45';
-import { addDays } from './dates.js?v=45';
-import { nextOccurrence } from './recurrence.js?v=45';
-import { daysBetween } from './calendar-data.js?v=45';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=46';
+import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=46';
+import { kindManagerButton } from './ui.js?v=46';
+import * as db from './db.js?v=46';
+import { icon } from './icons.js?v=46';
+import * as schedule from './event-fields.js?v=46';
+import { change } from './change.js?v=46';
+import { addDays } from './dates.js?v=46';
+import { nextOccurrence } from './recurrence.js?v=46';
+import { daysBetween } from './calendar-data.js?v=46';
 import {
   detectNote, isTask, isTaskDone, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=45';
+} from './model.js?v=46';
 import {
   cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=45';
+} from './ui.js?v=46';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -162,7 +162,7 @@ function suggestEnd() {
 export function refreshKinds() {
   // Kütüphane kaydı Kütüphane türlerini, diğer kayıtlar Notlar'daki grupları gösterir.
   const library = !session || isMedia(session.original.kind);
-  const options = library ? [...builtins.slice(0,3), ...libraryKinds()] : noteKinds();
+  const options = library ? [...noteKinds().filter(id => builtins.includes(id)), ...libraryKinds()] : noteKinds();
   if (session && !options.includes(session.kind)) options.push(session.kind);
   renderChips(kinds, false, options);
   if (library) kinds.append(kindManagerButton(true));
@@ -185,7 +185,7 @@ async function drawCover() {
   box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(original.kind)));
   if (!isMedia(original.kind)) return;
   try {
-    const { previewCover } = await import('./covers.js?v=45');
+    const { previewCover } = await import('./covers.js?v=46');
     const blob = await previewCover(original, cover);
     if (!blob || session !== draft || draft.cover !== cover) return;
     const image = document.createElement('img');
@@ -545,7 +545,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=45');
+      const dialog = await import('./covers-dialog.js?v=46');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

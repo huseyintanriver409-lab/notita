@@ -1,18 +1,18 @@
-import { drawToday, syncTodayClock } from './today.js?v=45';
-import { setKinds, libraryKinds, noteKinds } from './kinds.js?v=45';
-import { kindManagerButton } from './ui.js?v=45';
-import * as db from './db.js?v=45';
+import { drawToday, syncTodayClock } from './today.js?v=46';
+import { setKinds, setRemoved, libraryKinds, noteKinds } from './kinds.js?v=46';
+import { kindManagerButton } from './ui.js?v=46';
+import * as db from './db.js?v=46';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=45';
+} from './model.js?v=46';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=45';
+} from './ui.js?v=46';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -102,16 +102,16 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=45'),
-  routines: () => import('./routines.js?v=45'),
-  backup: () => import('./backup.js?v=45'),
-  editor: () => import('./editor.js?v=45'),
-  sync: () => import('./sync.js?v=45'),
-  inbox: () => import('./inbox.js?v=45'),
-  alarms: () => import('./alarms-dialog.js?v=45'),
-  friends: () => import('./friends.js?v=45'),
+  calendar: () => import('./calendar.js?v=46'),
+  routines: () => import('./routines.js?v=46'),
+  backup: () => import('./backup.js?v=46'),
+  editor: () => import('./editor.js?v=46'),
+  sync: () => import('./sync.js?v=46'),
+  inbox: () => import('./inbox.js?v=46'),
+  alarms: () => import('./alarms-dialog.js?v=46'),
+  friends: () => import('./friends.js?v=46'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=45', routines: './css/routines.css?v=45', inbox: './css/inbox.css?v=45', alarms: './css/alarms.css?v=45', friends: './css/friends.css?v=45' };
+const styleFiles = { calendar: './css/calendar.css?v=46', routines: './css/routines.css?v=46', inbox: './css/inbox.css?v=46', alarms: './css/alarms.css?v=46', friends: './css/friends.css?v=46' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -154,7 +154,35 @@ const lazyContext = {
     await Promise.all([refresh(true), refreshRoutines(), refreshAlarms()]);
   },
   saveScroll() {
-    if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
+    if (!home.hidden && !sharedOpen) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
+  },
+  // Ortak liste Kütüphane'nin içinde, kendi kitaplığımın yerinde açılır.
+  enterList(id) {
+    if (!sharedOpen) {
+      if (!home.hidden && !feed.hidden) scrollPositions.library = feed.scrollTop;
+      closeSearch();
+    }
+    sharedOpen = id;
+    mods.editor?.reset();
+    detail.hidden = true;
+    home.hidden = false;
+    home.dataset.shared = '';
+    feed.hidden = true;
+    byId('shared-feed').hidden = false;
+    selectChip(filters, null);
+    markSharedList();
+    resizeCapture();
+  },
+  leaveList() {
+    if (!sharedOpen) return;
+    sharedOpen = null;
+    closeSearch();
+    delete home.dataset.shared;
+    byId('shared-feed').hidden = true;
+    feed.hidden = !isListTab(home.dataset.tab);
+    selectChip(filters, filter);
+    markSharedList();
+    restoreScroll();
   },
   hideHome() {
     lazyContext.saveScroll();
@@ -253,7 +281,7 @@ function skipIntro() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=45');
+  const mod = await import('./native.js?v=46');
   native = mod;
   await mod.init({
     notes: () => notes,
@@ -366,6 +394,7 @@ async function refreshGroups() {
 
 async function refresh(showNewest = false) {
   notes = await db.listNotes();
+  if (hiddenKinds().join() !== removedNow) await refreshKinds();
   noteVersion++;
   reminderNotes.clear();
   for (const note of notes) {
@@ -383,7 +412,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=45').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=46').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -400,6 +429,7 @@ async function refreshNote(id, showNewest = false) {
   }
   if (note?.remindAt && !note.remindDone) reminderNotes.set(id, note);
   else reminderNotes.delete(id);
+  if (hiddenKinds().join() !== removedNow) await refreshKinds();
   syncDay();
   mods.calendar?.invalidate();
   drawNotes(showNewest);
@@ -415,18 +445,70 @@ function friendsJoined() {
   catch { return false; }
 }
 
+function loadFriendsSync() {
+  friendsSync ??= import('./friends-sync.js?v=46').then(async mod => {
+    mod.init(lazyContext);
+    mod.subscribe(() => markRequests(mod));
+    // Son görülen listeler çevrimdışıyken de Kütüphane'de durur.
+    await mod.load();
+    markRequests(mod);
+    return mod;
+  });
+  friendsSync.catch(() => { friendsSync = undefined; });
+  return friendsSync;
+}
+
 function libraryChanged(delay) {
   void mods.friends?.changed();
   if (!ready || !friendsJoined()) return;
-  friendsSync ??= import('./friends-sync.js?v=45').then(mod => {
-    mod.init(lazyContext);
-    mod.subscribe(() => markRequests(mod));
-    return mod;
-  });
-  friendsSync.then(mod => mod.schedulePublish(delay)).catch(() => { friendsSync = undefined; });
+  loadFriendsSync().then(mod => mod.schedulePublish(delay)).catch(() => {});
+}
+
+// Kütüphane'ye girince ortak listeler tazelenir; en sık iki dakikada bir.
+let friendsAt = -Infinity;
+function refreshFriends() {
+  if (!ready || !friendsJoined() || performance.now() - friendsAt < 120000) return;
+  friendsAt = performance.now();
+  loadFriendsSync().then(mod => mod.refresh()).catch(() => {});
+}
+
+// Ortak listeler Kütüphane'de türlerin altında durur; dokununca listenin kendisi açılır.
+let sharedLists = [];
+function drawSharedLists() {
+  const box = byId('shared-lists');
+  if (!box) return;
+  box.hidden = !sharedLists.length;
+  box.replaceChildren(...sharedLists.map(({ id, name }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.list = id;
+    const label = document.createElement('span');
+    label.textContent = name;
+    button.append(cloneIcon('people'), label);
+    return button;
+  }));
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.title = 'Yeni ortak liste';
+  add.setAttribute('aria-label', 'Yeni ortak liste');
+  add.append(cloneIcon('plus'));
+  box.append(add);
+  markSharedList();
+}
+
+function markSharedList() {
+  for (const button of byId('shared-lists')?.querySelectorAll('[data-list]') ?? []) {
+    if (button.dataset.list === sharedOpen) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
 }
 
 function markRequests(mod) {
+  const lists = (mod.current().state?.lists ?? []).map(({ id, name }) => ({ id, name }));
+  if (JSON.stringify(lists) !== JSON.stringify(sharedLists)) {
+    sharedLists = lists;
+    drawSharedLists();
+  }
   const waiting = mod.current().state?.requests.length ?? 0;
   const button = byId('friends-open');
   if (!button) return;
@@ -438,7 +520,7 @@ function markRequests(mod) {
 async function openPick() {
   try {
     await loadStyle('friends');
-    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=45'), import('./friends-core.js?v=45')]);
+    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=46'), import('./friends-core.js?v=46')]);
     const kinds = new Set(libraryKinds());
     open({
       kind: filter, empty: 'Bitirmediğin eser yok.', onOpen: (row) => lazyContext.openWork(row.id),
@@ -553,7 +635,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=45').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=46').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -592,10 +674,12 @@ function attachViewport() {
 function toggleSearch(open) {
   byId('search-row').hidden = !open;
   searchToggle.setAttribute('aria-expanded', String(open));
+  search.setAttribute('aria-label', sharedOpen ? 'Listede ara' : listViews[listTab].search);
   if (open) {
     search.focus();
   } else {
     search.value = '';
+    if (sharedOpen) mods.friends.search('');
     drawNotes(true);
     searchToggle.focus();
   }
@@ -666,7 +750,24 @@ function applyTheme(dark) {
   } catch {}
 }
 
+// Kütüphane'de açık duran ortak listenin kimliği.
+let sharedOpen = null;
+const openShared = (view) => {
+  history.pushState({ notitaTab: 'library', notitaFriends: view }, '');
+  syncRoute();
+};
+
+function closeSearch() {
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+  if (search.value) resetArchive = archiveDirty = true;
+  search.value = '';
+  byId('search-row').hidden = true;
+  searchToggle.setAttribute('aria-expanded', 'false');
+}
+
 function activeFeed() {
+  if (sharedOpen) return byId('shared-feed');
   if (home.dataset.tab === 'calendar') return calendarFeed;
   return isListTab(home.dataset.tab) ? feed : todayFeed;
 }
@@ -677,8 +778,26 @@ function syncStatusChip() {
 }
 
 // Listeyi Notlar ya da Kütüphane kipine geçirir: başlık, tür düğmeleri, durum filtresi.
+// Kaldırılan hazır türler bu cihazda saklanır. O türde kayıt varsa (ör. başka cihazdan geldiyse) tür yine görünür.
+const removedKey = 'notita-removed-kinds';
+let removedNow = '';
+function savedRemoved() {
+  try {
+    const list = JSON.parse(localStorage.getItem(removedKey));
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+const hiddenKinds = () => savedRemoved().filter((id) => !notes.some((note) => note.kind === id));
+function setKindRemoved(id, on) {
+  const list = savedRemoved().filter((item) => item !== id);
+  localStorage.setItem(removedKey, JSON.stringify(on ? [...list, id] : list));
+}
+
 async function refreshKinds() {
   setKinds(await db.listKinds());
+  const hidden = hiddenKinds();
+  removedNow = hidden.join();
+  setRemoved(hidden);
   for (const [tab, kinds] of [['library', libraryKinds()], ['archive', noteKinds()]]) {
     const view = listViews[tab];
     view.kinds = kinds;
@@ -694,13 +813,13 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=45');
+    const manager = await import('./kinds-dialog.js?v=46');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
       await refresh();
       if (id) onSelect?.(id);
-    }, area);
+    }, area, setKindRemoved);
   } catch { showMessage(homeMessage, 'Türler açılamadı.'); }
 }
 
@@ -723,12 +842,13 @@ function drawFilters() {
     renderChips(filters, true, view.kinds);
     filters.append(kindManagerButton(false, 'notes'));
   }
-  selectChip(filters, filter);
+  selectChip(filters, sharedOpen ? null : filter);
   syncStatusChip();
 }
 
 function setTab(tab) {
   if (home.dataset.tab === tab) return;
+  if (sharedOpen) mods.friends.close();
   if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
   home.dataset.tab = tab;
   if (isListTab(tab) && tab !== listTab) {
@@ -750,6 +870,7 @@ function setTab(tab) {
   toggleMenu(false);
   toggleCapture(false);
   restoreScroll();
+  if (tab === 'library') refreshFriends();
   if (tab === 'calendar' && !calReady) {
     loadView('calendar').then(() => {
       calReady = true;
@@ -776,13 +897,14 @@ function restoreScroll() {
   syncTodayClock(lazyContext);
   const pane = activeFeed();
   const position = scrollPositions[home.dataset.tab];
-  pane.scrollTop = position;
+  if (!sharedOpen) pane.scrollTop = position;
 }
 
 function navigateTab(tab) {
-  if (home.dataset.tab === tab) return;
+  if (home.dataset.tab === tab && !sharedOpen) return;
   writePlace();
   history.pushState({ notitaTab: tab }, '');
+  if (sharedOpen) mods.friends.close();
   setTab(tab);
 }
 
@@ -995,7 +1117,7 @@ async function submitCapture(event) {
     if (day !== todayKey()) syncDay();
     const archive = isListTab(home.dataset.tab);
     // Kütüphane'de "Tümü" seçiliyken yakalanan kayıt film olur; tür düzenleyicide değiştirilebilir.
-    const kind = !archive ? 'all' : listTab === 'library' && filter === 'all' ? 'film' : filter;
+    const kind = !archive ? 'all' : listTab === 'library' && filter === 'all' ? libraryKinds()[0] ?? 'film' : filter;
     const planned = quick?.on ? quick : null;
     const note = createNote(planned?.title || draft, kind);
     const timeRange = captureEvent;
@@ -1036,7 +1158,7 @@ async function tickTask(button) {
   const index = same().indexOf(button);
   showMessage(homeMessage, '');
   try {
-    const { toggleTask } = await import('./change.js?v=45');
+    const { toggleTask } = await import('./change.js?v=46');
     const saved = await toggleTask(lazyContext, note, date);
     if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
       const ticks = same();
@@ -1328,7 +1450,8 @@ function attachEvents() {
     drawCaptureKind();
     capture.focus({ preventScroll: true });
   });
-  captureToggle.addEventListener('click', () => toggleCapture(captureForm.hidden, calendarFeed.hidden ? null : mods.calendar?.currentDay()));
+  // Ortak listede + düğmesi listeye eser ekler.
+  captureToggle.addEventListener('click', () => sharedOpen ? mods.friends.addToList() : toggleCapture(captureForm.hidden, calendarFeed.hidden ? null : mods.calendar?.currentDay()));
   captureForm.addEventListener('submit', submitCapture);
   capture.addEventListener('input', () => { resizeCapture(); suggestQuick(); });
   quickButton?.addEventListener('click', () => {
@@ -1344,11 +1467,12 @@ function attachEvents() {
   searchToggle.addEventListener('click', () => toggleSearch(byId('search-row').hidden));
   search.addEventListener('input', () => {
     clearTimeout(searchTimer);
+    if (sharedOpen) return mods.friends.search(search.value);
     if (!search.value) drawNotes(true);
     else searchTimer = setTimeout(() => { searchTimer = undefined; drawNotes(true); }, 135);
   });
   search.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.isComposing) drawNotes(true);
+    if (event.key === 'Enter' && !event.isComposing && !sharedOpen) drawNotes(true);
   });
   groupForm.addEventListener('submit', submitGroup);
   groupName.addEventListener('input', () => groupName.setCustomValidity(''));
@@ -1377,11 +1501,24 @@ function attachEvents() {
     drawNotes(true);
     step('notitaList', from, { filter, status: statusFilter });
   });
+  byId('shared-lists')?.addEventListener('click', (event) => {
+    const shared = event.target.closest('button');
+    if (!shared || !ready || shared.dataset.list === sharedOpen) return;
+    showMessage(homeMessage, '');
+    writePlace();
+    if (shared.dataset.list) openShared({ view: 'list', id: shared.dataset.list });
+    else loadView('friends').then((mod) => mod.newList()).catch(() => showMessage(homeMessage, 'Açılamadı.'));
+  });
   filters.addEventListener('click', (event) => {
     const manager = event.target.closest('[data-manage-kinds]');
     if (manager) return openKinds(manager, undefined, listTab === 'archive' ? 'notes' : 'library');
     const button = event.target.closest('button');
     if (!button?.dataset.kind || !ready) return;
+    if (sharedOpen) {
+      // Türe dokunmak listeden kendi kitaplığıma döndürür.
+      history.replaceState({ notitaTab: 'library' }, '');
+      mods.friends.close();
+    }
     const from = { filter, status: statusFilter };
     filter = button.dataset.kind;
     selectChip(filters, filter);
@@ -1410,7 +1547,7 @@ function attachEvents() {
     history.pushState({ notitaTab: 'library', notitaFriends: { view: 'home' } }, '');
     syncRoute();
   });
-  byId('pick-open')?.addEventListener('click', () => { if (ready) void openPick(); });
+  byId('pick-open')?.addEventListener('click', () => { if (sharedOpen) mods.friends.pickFromList(); else if (ready) void openPick(); });
   byId('routines-menu').addEventListener('click', openRoutines);
   byId('manage-routines').addEventListener('click', openRoutines);
   byId('sort-inbox')?.addEventListener('click', () => {
@@ -1519,7 +1656,7 @@ async function init() {
     syncRoute();
     forgetGoogle();
     if (isNative) startNative().catch((error) => console.warn('Uygulama özellikleri açılamadı.', error));
-    if (friendsJoined()) whenIdle(() => libraryChanged(0));
+    if (friendsJoined()) whenIdle(() => { libraryChanged(0); refreshFriends(); });
     if (syncEnabled()) whenIdle(() => loadModule('sync').then(mod => mod.syncNow()).then(() => libraryChanged(0)).catch(() => {}));
     // Düzenleyici sık açılır: yükleme tamamlandıktan sonra boşta önceden getirilir.
     const warm = () => setTimeout(() => whenIdle(() => loadModule('editor').catch(() => {})), 1500);

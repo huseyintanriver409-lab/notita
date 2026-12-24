@@ -1,5 +1,5 @@
-import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteProgress, noteScore } from './model.js?v=45';
-import { completeReminder, reminderAt } from './recurrence.js?v=45';
+import { archivesEqual, calendarFields, checkKey, isMedia, nextUpdatedAt, normalizeCover, noteProgress, noteScore } from './model.js?v=46';
+import { completeReminder, reminderAt } from './recurrence.js?v=46';
 
 let connection;
 
@@ -442,6 +442,22 @@ export async function putKind(row) {
     };
   });
   if (conflict) throw new Error('Bu tür zaten var.');
+}
+
+// Türün bütün kayıtlarını başka türe geçirir; kaç kayıt taşındığını döner.
+export function moveKind(from, to) {
+  return transaction('notes','readwrite',(tx,finish) => {
+    const store = tx.objectStore('notes');
+    const rows = store.getAll();
+    rows.onsuccess = () => {
+      const used = rows.result.filter(note => note.kind === from);
+      const now = new Date().toISOString();
+      for (const note of used) {
+        store.put({ ...note, kind: to, progress: noteProgress({ kind: to, progress: note.progress }), updatedAt: nextUpdatedAt(note.updatedAt ?? now) });
+      }
+      finish(used.length);
+    };
+  });
 }
 
 export function deleteKind(id) {

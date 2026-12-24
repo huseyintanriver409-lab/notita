@@ -72,7 +72,7 @@ async function route(request, env) {
   found(id && !extra.length);
   if (resource === 'lists' && ['POST', 'DELETE'].includes(method)) {
     found(section === undefined || (['items', 'members'].includes(section)
-      && (method === 'POST' ? target === undefined : target)));
+      && (method === 'POST' ? target === undefined || (section === 'items' && target) : target)));
     return listAction(ctx, id, section, target);
   }
   found(section === undefined);

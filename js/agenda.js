@@ -1,7 +1,7 @@
-import { addDays, isTaskDone } from './model.js?v=45';
-import { weekOffset } from './calendar-data.js?v=45';
-import { repeatText } from './recurrence.js?v=45';
-import { addTick, cloneIcon, dayDate, element, groupColor, showsTask } from './ui.js?v=45';
+import { addDays, isTaskDone } from './model.js?v=46';
+import { weekOffset } from './calendar-data.js?v=46';
+import { repeatText } from './recurrence.js?v=46';
+import { addTick, cloneIcon, dayDate, element, groupColor, showsTask } from './ui.js?v=46';
 
 const CHUNK = 45;
 const LIMIT = 731;                      // en çok iki yıl ileri aranır

@@ -1,7 +1,7 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=45';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=45';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=45';
-import { isTask, isTaskDone, normalizeTask } from './task.js?v=45';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=46';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=46';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=46';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=46';
 export { addDays, isMedia, isTask, isTaskDone, isValidDateKey, todayKey };
 export const kinds = builtins;
 
@@ -431,7 +431,7 @@ export function detectNote(text, filter = 'all') {
     ? titleText.replace(/^[ \t()\[\]{}.,!?;:…|—-]+$/gmu, '').replace(/[ \t]{2,}/gu, ' ')
     : text);
   return {
-    kind: (filter === 'tarif' || isMedia(filter) || (noteKinds().includes(filter) && filter !== 'not' && filter !== 'link')) ? filter : (url ? 'link' : 'not'),
+    kind: (filter === 'tarif' || isMedia(filter) || (noteKinds().includes(filter) && filter !== 'not' && filter !== 'link')) ? filter : (url && noteKinds().includes('link') ? 'link' : 'not'),
     title: Array.from(title || urlDomain(url)).slice(0, 80).join(''),
     url,
     source: sourceFor(url),

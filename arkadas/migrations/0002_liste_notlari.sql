@@ -1,0 +1,9 @@
+ALTER TABLE items ADD COLUMN cover TEXT;
+CREATE TABLE remarks (
+  item TEXT NOT NULL REFERENCES items ON DELETE CASCADE,
+  person TEXT NOT NULL REFERENCES people ON DELETE CASCADE,
+  text TEXT NOT NULL CHECK(length(text) BETWEEN 1 AND 1000),
+  at TEXT NOT NULL,
+  PRIMARY KEY(item,person)
+);
+CREATE INDEX remarks_person ON remarks(person);

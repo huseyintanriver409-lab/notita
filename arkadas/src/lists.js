@@ -1,4 +1,4 @@
-import { check, custom, found, kind, name, now, ok, room, trusted, uuid } from './common.js';
+import { check, cover, custom, found, kind, name, now, ok, remark, room, trusted, uuid } from './common.js';
 
 const member = `EXISTS(SELECT 1 FROM members WHERE list=?2 AND person=${trusted})`;
 const owner = `EXISTS(SELECT 1 FROM lists WHERE id=?2 AND owner=${trusted})`;
@@ -31,6 +31,38 @@ export async function createList({ db, sql, body }) {
   found(access.results[0].allowed);
   room(inserted.results.length);
   return Response.json({ id }, { status: 201 });
+}
+
+// Kapağı her üye seçer; not kişiseldir, herkes yalnız kendininkini yazar.
+async function editItem({ db, sql, body }, id, target) {
+  const item = `EXISTS(SELECT 1 FROM items WHERE id=?3 AND list=?2) AND ${member}`;
+  const work = [sql(`SELECT ${item} AS allowed`, id, target)];
+  const at = {};
+  if (body.title !== undefined || body.kind !== undefined) {
+    const title = name(body.title, 300), type = kind(body.kind);
+    const detail = body.custom === undefined ? null : JSON.stringify(custom(body.custom));
+    at.title = work.length;
+    // Listede aynı eser zaten varsa iki kayıt tek ada düşmez.
+    work.push(sql(`UPDATE items SET title=?4,kind=?5,folded=?6,custom=?7 WHERE id=?3 AND ${item}
+      AND NOT EXISTS(SELECT 1 FROM items WHERE list=?2 AND kind=?5 AND folded=?6 AND id<>?3) RETURNING id`,
+      id, target, title, type, fold(title), detail));
+  }
+  if (body.cover !== undefined) work.push(sql(`UPDATE items SET cover=?4 WHERE id=?3 AND ${item}`, id, target, cover(body.cover)));
+  if (body.remark !== undefined) {
+    const text = remark(body.remark);
+    if (text) {
+      at.remark = work.length;
+      work.push(sql(`INSERT INTO remarks(item,person,text,at) SELECT ?3,${trusted},?4,?5 WHERE ${item}
+        AND ((SELECT count(*) FROM remarks WHERE person=${trusted})<2000
+          OR EXISTS(SELECT 1 FROM remarks WHERE item=?3 AND person=${trusted}))
+        ON CONFLICT(item,person) DO UPDATE SET text=excluded.text,at=excluded.at RETURNING item`, id, target, text, now()));
+    } else work.push(sql(`DELETE FROM remarks WHERE item=?3 AND person=${trusted} AND ${item}`, id, target));
+  }
+  check(work.length > 1);
+  const results = await db.batch(work);
+  found(results[0].results[0].allowed);
+  if (at.title) check(results[at.title].results.length, 409, 'var');
+  if (at.remark) room(results[at.remark].results.length);
 }
 
 export async function listAction({ db, sql, body, method }, id, section, target) {
@@ -68,12 +100,17 @@ export async function listAction({ db, sql, body, method }, id, section, target)
       sql(`DELETE FROM members WHERE list=?2 AND person=?3 AND ${member}
         AND (${owner} OR person=${trusted}) AND person<>(SELECT owner FROM lists WHERE id=?2)
         RETURNING person`, id, target),
+      // Listeden çıkanın notları da gider; üye olanınkine dokunmaz.
+      sql(`DELETE FROM remarks WHERE person=?3 AND item IN (SELECT id FROM items WHERE list=?2)
+        AND NOT EXISTS(SELECT 1 FROM members WHERE list=?2 AND person=?3)`, id, target),
     ]);
     const row = a.results[0];
     found(row);
     check(row.allowed, 403, 'kuran');
     check(!row.removingOwner);
     found(deleted.results.length);
+  } else if (post && target) {
+    await editItem({ db, sql, body }, id, target);
   } else if (post) {
     const title = name(body.title, 300), type = kind(body.kind);
     const detail = body.custom === undefined ? null : JSON.stringify(custom(body.custom));

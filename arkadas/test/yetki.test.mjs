@@ -17,7 +17,7 @@ const server = new Miniflare(convertV4MiniflareOptions({
 let db;
 before(async () => {
   db = await server.getD1Database('DB');
-  const migration = await readFile('migrations/0001_ilk.sql', 'utf8');
+  const migration = (await Promise.all(['0001_ilk', '0002_liste_notlari'].map(file => readFile(`migrations/${file}.sql`, 'utf8')))).join('\n');
   await db.batch(migration.split(';').filter(s => s.trim()).map(s => db.prepare(s)));
 });
 after(() => server.dispose());
@@ -360,4 +360,63 @@ test('denetim bulguları: aynı yayın, son cihaz, yasak tür, IPv6 ağı', asyn
   assert.equal(network('2001:db8::1'), network('2001:0db8:0:0:ffff::2'));
   assert.notEqual(network('2001:db8::1'), network('2001:db8:0:1::1'));
   assert.equal(network('192.0.2.1'), '192.0.2.1');
+});
+
+test('eserin kapağı ve kişisel notu: yalnız üyeler, yalnız kendi notu, çıkanın izi kalmaz', async () => {
+  const a = await join(), b = await join(), c = await join(), stranger = await join();
+  await connect(a, b); await connect(a, c);
+  const id = await list(a, b, c), other = await list(a);
+  const work = (await add(a, id)).id, path = `POST /lists/${id}/items/${work}`;
+  const poster = 'https://upload.wikimedia.org/a.jpg';
+  const seen = async user => (await state(user)).lists.find(l => l.id === id)?.items[0];
+  assert.deepEqual([(await seen(a)).cover, (await seen(a)).remarks], [null, []]);
+  await call(b, path, { cover: poster, remark: '  Çok iyi\r\nikinci satır ' });
+  await call(a, path, { remark: 'Ben sevmedim' });
+  await call(c, path, { remark: 'c' });
+  const now = await seen(a);
+  assert.equal(now.cover, poster);
+  assert.deepEqual(Object.fromEntries(now.remarks.map(r => [r.id, r.text])), { [a.id]: 'Ben sevmedim', [b.id]: 'Çok iyi\nikinci satır', [c.id]: 'c' });
+  // Ad ve tür düzeltme: not ve kapak kalır, listede olan ada çevrilemez
+  const second = (await add(a, id, { title: 'Yaz', kind: 'film' })).id;
+  await call(b, `POST /lists/${id}/items/${second}`, { title: 'KIŞ', kind: 'film' }, 409);
+  await call(b, path, { title: 'Kış Uykusu', kind: 'k-1', custom: { name: 'Bizim tür', icon: 'tag', verb: 'izle' } });
+  const renamed = (await state(a)).lists.find(l => l.id === id).items.find(i => i.id === work);
+  assert.deepEqual([renamed.title, renamed.kind, renamed.custom.name, renamed.cover, renamed.remarks.length], ['Kış Uykusu', 'k-1', 'Bizim tür', poster, 3]);
+  await call(a, path, { title: 'Kış' }, 400);
+  await call(stranger, path, { title: 'Kış', kind: 'film' }, 404);
+  await call(a, path, { title: 'Kış', kind: 'film' });
+  await call(a, `DELETE /lists/${id}/items/${second}`);
+  // Yabancı, yanlış liste ve olmayan eser
+  await call(stranger, path, { remark: 'x' }, 404);
+  await call(stranger, path, { cover: 'none' }, 404);
+  await call(a, `POST /lists/${other}/items/${work}`, { cover: 'none' }, 404);
+  await call(a, `POST /lists/${id}/items/yok`, { remark: 'x' }, 404);
+  await call(a, `POST /lists/${id}/members/${b.id}`, { id: b.id }, 404);
+  assert.equal((await seen(a)).cover, poster);
+  for (const bad of [{}, { cover: 'http://upload.wikimedia.org/a.jpg' }, { cover: 'https://ornek.com/a.jpg' }, { cover: 'data:image/webp;base64,AA' },
+    { cover: 'https://k@upload.wikimedia.org/a.jpg' }, { cover: 5 }, { remark: 5 }, { remark: 'x'.repeat(1001) }, { remark: 'a\u0000b' }]) await call(a, path, bad, 400);
+  await call(a, path, { remark: 'ş'.repeat(1000) });
+  // Boş metin yalnız kendi notunu siler
+  await call(a, path, { remark: ' ' });
+  assert.deepEqual((await seen(a)).remarks.map(r => r.id).sort(), [b.id, c.id].sort());
+  // Ayrılan, arkadaşlıktan çıkan ve hesabını silen
+  await call(c, `DELETE /lists/${id}/members/${c.id}`);
+  await call(c, path, { remark: 'x' }, 404);
+  assert.deepEqual((await seen(a)).remarks.map(r => r.id), [b.id]);
+  await call(a, `DELETE /friends/${b.id}`);
+  assert.deepEqual((await seen(a)).remarks, []);
+  await connect(a, b);
+  await call(a, `POST /lists/${id}/members`, { id: b.id });
+  assert.deepEqual((await seen(b)).remarks, []);
+  await call(b, path, { remark: 'yine' });
+  await call(b, 'DELETE /me');
+  assert.deepEqual((await seen(a)).remarks, []);
+  // Eser ve liste silinince notlar da gider
+  await call(a, path, { remark: 'son' });
+  await call(a, `DELETE /lists/${id}/items/${work}`);
+  const again = (await add(a, id)).id;
+  assert.deepEqual([(await seen(a)).cover, (await seen(a)).remarks], [null, []]);
+  await call(a, `POST /lists/${id}/items/${again}`, { remark: 'liste' });
+  await call(a, `DELETE /lists/${id}`);
+  assert.equal((await db.prepare('SELECT count(*) AS n FROM remarks WHERE person=?').bind(a.id).first()).n, 0);
 });

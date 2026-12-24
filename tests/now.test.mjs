@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, upcoming, weekDays, workEvent, workReason } from '../js/now.js?v=45';
+import { dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, upcoming, weekDays, workEvent, workReason } from '../js/now.js?v=46';
 
 const day = '2026-12-13';
 const note = (title, date = day, extra = {}) => ({ title, id: title, date, kind: 'not', ...extra });

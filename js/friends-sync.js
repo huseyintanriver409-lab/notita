@@ -1,6 +1,7 @@
 // Arkadaşlar sunucusuyla konuşma. Paylaşım kapalıyken (hesap yokken) buradan hiç istek çıkmaz.
-import * as cache from './friends-db.js?v=45';
-import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=45';
+import * as cache from './friends-db.js?v=46';
+import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=46';
+import { normalizeCover } from './model.js?v=46';
 
 const accountKey = 'notita.friends';
 const serverKey = 'notita.friends.server';
@@ -118,7 +119,7 @@ async function pull() {
   if (same) return;
   // Artık görünmeyen eserlerin afişi de silinir.
   cache.pruneCovers(new Set([...Object.values(libraries).flatMap(library => library.works), ...state.lists.flatMap(item => item.items)]
-    .map(work => itemKey(work.kind, work.title)))).catch(() => {});
+    .flatMap(work => [itemKey(work.kind, work.title), ...(work.cover ? ['liste|' + work.id] : [])]))).catch(() => {});
   notify();
 }
 
@@ -129,6 +130,12 @@ function arrange(state) {
   state.sent.sort((a, b) => a.id.localeCompare(b.id));
   for (const item of state.lists) {
     item.members.sort((a, b) => (b.id === state.me.id) - (a.id === state.me.id) || byName(a, b));
+    // Eski sunucu yanıtında kapak ve not bulunmaz.
+    for (const work of item.items) {
+      work.cover = normalizeCover(work.cover);
+      work.remarks = list(work.remarks).filter(row => typeof row?.id === 'string' && typeof row.text === 'string')
+        .sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.id.localeCompare(b.id));
+    }
     item.items.sort((a, b) => b.addedAt.localeCompare(a.addedAt) || a.id.localeCompare(b.id));
   }
   return state;

@@ -11,7 +11,8 @@ export async function startLocal({ origins, setup }) {
     outboundService: () => { throw Error('Dış bağlantı'); },
   }));
   const db = await server.getD1Database('DB');
-  const migration = await readFile(new URL('migrations/0001_ilk.sql', root), 'utf8');
+  const steps = (await readdir(new URL('migrations/', root))).sort();
+  const migration = (await Promise.all(steps.map(file => readFile(new URL('migrations/' + file, root), 'utf8')))).join('\n');
   await db.batch(migration.split(';').filter(part => part.trim()).map(part => db.prepare(part)));
   const { port } = await server.ready;
   return { url: 'http://localhost:' + port, stop: () => server.dispose() };

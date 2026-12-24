@@ -755,6 +755,11 @@ button.routine-label { align-self: stretch; min-height: 40px; padding-inline: 3p
 .kind-options, .kind-entry { display: flex; flex-wrap: wrap; }
 #kinds-dialog [data-added]:not(:empty) { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); }
 .kind-entry { justify-content: space-between; margin-top: 6px; }
+.kind-name { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 14px; }
+.kind-name svg { width: 16px; height: 16px; }
+.kind-move { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.kind-move select { min-height: 44px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+#kinds-dialog [data-presets][hidden] { display: none; }
 .kind-entry span { overflow-wrap: anywhere; white-space: normal; }
 #kinds-dialog [data-feedback]:empty { display: none; }
 

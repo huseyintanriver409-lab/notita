@@ -1,7 +1,7 @@
 // Telefon bildirimlerinin planı: hangi hatırlatma ne zaman çalacak (saf mantık).
-import { addDays, todayKey } from './dates.js?v=45';
-import { reminderAt } from './recurrence.js?v=45';
-import { isTask, isTaskDone } from './task.js?v=45';
+import { addDays, todayKey } from './dates.js?v=46';
+import { reminderAt } from './recurrence.js?v=46';
+import { isTask, isTaskDone } from './task.js?v=46';
 
 const perNote = 30;
 const dayOnly = 'T09:00'; // Saatsiz hatırlatma sabah 9'da bildirilir.

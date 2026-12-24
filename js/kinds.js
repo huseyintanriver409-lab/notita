@@ -1,4 +1,4 @@
-import { symbolNames } from './icons.js?v=45';
+import { symbolNames } from './icons.js?v=46';
 
 export const builtins = ['not', 'link', 'tarif', 'film', 'dizi', 'anime', 'kitap'];
 const names = ['Not', 'Link', 'Tarif', 'Film', 'Dizi', 'Anime', 'Kitap'];
@@ -19,9 +19,16 @@ let registry = new Map();
 export function validId(id) { return typeof id === 'string' && /^[a-z0-9-]{1,64}$/.test(id) && id !== 'all'; }
 export function isMedia(id) { return validId(id) && !['not','link','tarif'].includes(id) && registry.get(id)?.area !== 'notes'; }
 export function setKinds(list) { registry = new Map(list.map(row => [row.id,row])); }
+// Kullanıcının kaldırdığı hazır türler. Kaydı olan tür uygulama tarafından yine gösterilir (app.js).
+let removed = new Set();
+const noteBuiltins = ['not', 'link', 'tarif'];
+export const removable = id => builtins.includes(id) && id !== 'not';
+export function setRemoved(list) { removed = new Set(list.filter(removable)); }
+const kept = notes => builtins.filter(id => noteBuiltins.includes(id) === notes && !removed.has(id));
+export const removedKinds = notes => builtins.filter(id => noteBuiltins.includes(id) === notes && removed.has(id));
 export function customKinds() { return [...registry.values()].sort((a,b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id)); }
-export function libraryKinds() { return [...builtins.filter(isMedia), ...customKinds().filter(row => row.area !== 'notes').map(row => row.id)]; }
-export function noteKinds() { return ['not','link','tarif', ...customKinds().filter(row => row.area === 'notes').map(row => row.id)]; }
+export function libraryKinds() { return [...kept(false), ...customKinds().filter(row => row.area !== 'notes').map(row => row.id)]; }
+export function noteKinds() { return [...kept(true), ...customKinds().filter(row => row.area === 'notes').map(row => row.id)]; }
 export const normalizeArea = area => area === 'notes' ? 'notes' : 'library';
 function lookup(id) { return registry.get(id) ?? defaults.get(id); }
 export function kindLabel(id) { return id === 'all' ? 'Tümü' : lookup(id)?.name ?? 'Diğer'; }

@@ -1,7 +1,7 @@
-import { coverFromFile, coverQueries, fetchCoverImage, searchCovers } from './covers.js?v=45';
-import { element } from './ui.js?v=45';
+import { coverFromFile, coverQueries, fetchCoverImage, searchCovers } from './covers.js?v=46';
+import { element } from './ui.js?v=46';
 
-export function open(opener, title, kind, current, choose) {
+export function open(opener, title, kind, current, choose, { upload = true } = {}) {
   const dialog = document.querySelector('#covers-dialog');
   if (dialog.open) return;
   const find = selector => dialog.querySelector(selector);
@@ -27,12 +27,14 @@ export function open(opener, title, kind, current, choose) {
     if (!name) return;
     const request = generation;
     const active = () => dialog.open && request === generation;
-    feedback.textContent = 'Yükleniyor…';
-    try {
-      const matches = await searchCovers(kind, name, active);
+    feedback.textContent = 'Aranıyor…';
+    const shown = new Set();
+    // Her kaynağın sonucu geldiği anda çizilir; yavaş olan ötekileri bekletmez.
+    const add = matches => {
       if (!active()) return;
-      feedback.textContent = matches.length ? '' : 'Sonuç yok.';
       for (const match of matches) {
+        if (shown.has(match.url)) continue;
+        shown.add(match.url);
         const button = element('button', 'cover-option');
         button.type = 'button';
         button.setAttribute('aria-pressed', String(match.url === current));
@@ -41,12 +43,17 @@ export function open(opener, title, kind, current, choose) {
         button.append(image, element('span', '', [match.title, match.year].filter(Boolean).join(' · ')));
         button.onclick = () => select(match.url);
         results.append(button);
-        fetchCoverImage(match.url, active).then(blob => {
+        // Küçük önizleme yeter; seçilince asıl boyu iner.
+        fetchCoverImage(match.url.replace(/^(https:\/\/covers\.openlibrary\.org\/.+)-L\.jpg$/, '$1-M.jpg'), active, true).then(blob => {
           if (!active()) return;
           image.src = URL.createObjectURL(blob);
           urls.push(image.src);
         }).catch(() => { if (active()) image.hidden = true; });
       }
+    };
+    try {
+      await searchCovers(kind, name, active, add);
+      if (active()) feedback.textContent = shown.size ? '' : 'Sonuç yok.';
     } catch { if (active()) feedback.textContent = 'Bağlantı kurulamadı.'; }
   }
   find('form').onsubmit = event => { event.preventDefault(); search(); };
@@ -57,6 +64,7 @@ export function open(opener, title, kind, current, choose) {
     button.onclick = () => select(value);
   }
   const file = find('[data-cover-file]');
+  find('[data-cover-upload]').hidden = !upload;
   find('[data-cover-upload]').onclick = () => file.click();
   file.onchange = async () => {
     const [picked] = file.files;
