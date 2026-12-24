@@ -22,15 +22,24 @@ export function currentSort() {
 }
 function choose(by) {
   const { by: old, down } = currentSort();
+  settle();
   current = { by, down: by === old ? !down : sorts[by].down };
   try { localStorage.setItem(storeKey, `${by}:${current.down ? 'down' : 'up'}`); } catch { /* Depolama yoksa yalnız bu açılışta geçerlidir. */ }
 }
+
+// Az önce eklenenler sıralama ne olursa olsun başta durur; sıralama ya da sekme değişince yerine geçer.
+const fresh = new Map();
+let turn = 0;
+export const showFirst = id => fresh.set(id, ++turn);
+export const settle = () => fresh.clear();
 
 const compare = (by, a, b) => by === 'title' ? collator.compare(a, b) : a < b ? -1 : a > b ? 1 : 0;
 
 // read(satır): { title, score, added, finished }. Değeri olmayan (puansız, bitmemiş) iki yönde de sonda kalır.
 export function sortWorks(rows, { by, down }, read) {
   return rows.map(row => ({ row, value: read(row) })).sort((a, b) => {
+    const latest = (fresh.get(b.row.id) ?? 0) - (fresh.get(a.row.id) ?? 0);
+    if (latest) return latest;
     const [x, y] = [a.value[by] ?? null, b.value[by] ?? null];
     if ((x === null) !== (y === null)) return x === null ? 1 : -1;
     const order = x === null ? 0 : compare(by, x, y);

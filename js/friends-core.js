@@ -1,7 +1,7 @@
 // Arkadaşlar: neyin paylaşıldığı, eser eşleştirme ve rastgele seçme havuzu (saf mantık).
-import { coverQueries, fold } from './covers.js?v=47';
-import { builtins, customKinds, kindIcon, kindLabel, libraryKinds, normalizeKind, statusLabels, verbs } from './kinds.js?v=47';
-import { noteScore } from './model.js?v=47';
+import { coverQueries, fold } from './covers.js?v=48';
+import { builtins, customKinds, kindIcon, kindLabel, libraryKinds, normalizeKind, statusLabels, verbs } from './kinds.js?v=48';
+import { noteScore } from './model.js?v=48';
 
 const keys = new Map();
 
@@ -106,6 +106,12 @@ export function makeIndex(works, defs = []) {
 
 // Ortak listede hiçbirimizin bitirmediği eserler. people: eşleşen eserler (yoksa null).
 export const unfinished = rows => rows.filter(row => !row.people.some(person => person.work?.status === 'done'));
+
+// Üyelerin puan ortalaması, en çok bir ondalıkla (77.75 → 77.8). En az iki puan yoksa ortalama da yoktur.
+export function averageScore(people) {
+  const scores = people.flatMap(person => person.work?.score ?? []);
+  return scores.length > 1 ? Math.round(scores.reduce((sum, score) => sum + score, 0) * 10 / scores.length) / 10 : null;
+}
 
 // Aynı turda aynı eser iki kez çıkmaz; hepsi çıkınca null döner.
 export function pickRandom(rows, seen, random = Math.random) {

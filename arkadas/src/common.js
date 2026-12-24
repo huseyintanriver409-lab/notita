@@ -13,6 +13,10 @@ export function name(value, max = 40) {
   check(trimmed && [...trimmed].length <= max);
   return trimmed;
 }
+export function flag(value) {
+  check(typeof value === 'boolean');
+  return Number(value);
+}
 export function kind(value) {
   check(typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value)
     && !['not', 'link', 'tarif', 'all'].includes(value));

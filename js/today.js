@@ -1,8 +1,8 @@
-import { greet, profile } from './profile.js?v=47';
-import { addDays, dayEvents, isMedia, isTaskDone, overdueTasks, progressUnit, recentNotes } from './model.js?v=47';
-import { kindLabel, statusLabels } from './kinds.js?v=47';
-import { addTick, dayDate, dot, element, groupColor, renderCards, showsTask } from './ui.js?v=47';
-import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=47';
+import { greet, profile } from './profile.js?v=48';
+import { addDays, dayEvents, isMedia, isTaskDone, overdueTasks, progressUnit, recentNotes } from './model.js?v=48';
+import { kindLabel, statusLabels } from './kinds.js?v=48';
+import { addTick, dayDate, dot, element, groupColor, renderCards, showsTask } from './ui.js?v=48';
+import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=48';
 
 const byId = id => document.getElementById(id);
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
@@ -101,7 +101,7 @@ const cleared = { date: null, endDate: null, groupId: null, event: null, remindB
 
 async function save(ctx, note, date, fields, label) {
   try {
-    const { change } = await import('./change.js?v=47');
+    const { change } = await import('./change.js?v=48');
     const result = await change(ctx, note, date, fields, { label });
     if (result === false) ctx.showMessage('Kayıt değişti. Tekrar deneyin.');
   } catch { ctx.showMessage('Kayıt güncellenemedi.'); }
@@ -162,7 +162,7 @@ function eveningView(ctx, note, slot, day) {
   body.append(element('span', 'day-name', name(note)), element('small', '', kindLabel(note.kind) + ' · ' + workReason(note, day)),
     element('small', 'free-time'));
   button.append(cover, body);
-  import('./covers.js?v=47').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
+  import('./covers.js?v=48').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
   const actions = element('div', 'day-actions');
   if (slot) actions.append(action('Akşama koy', () => {
     const now = minute();

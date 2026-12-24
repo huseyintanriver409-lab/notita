@@ -1,14 +1,14 @@
 // Arkadaşlar ekranı: arkadaşlar, onların kütüphaneleri ve ortak listeler.
-import * as db from './db.js?v=47';
-import * as sync from './friends-sync.js?v=47';
-import { coverBlob, observeCover } from './covers.js?v=47';
-import { itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=47';
-import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=47';
-import { createNote, nextUpdatedAt, parseScore, statusFields } from './model.js?v=47';
-import { profile } from './profile.js?v=47';
-import { currentSort, sortWorks } from './sort.js?v=47';
-import { open as openPick } from './pick-dialog.js?v=47';
-import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=47';
+import * as db from './db.js?v=48';
+import * as sync from './friends-sync.js?v=48';
+import { coverBlob, observeCover } from './covers.js?v=48';
+import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=48';
+import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=48';
+import { createNote, nextUpdatedAt, parseScore, statusFields } from './model.js?v=48';
+import { profile } from './profile.js?v=48';
+import { currentSort, showFirst, sortWorks } from './sort.js?v=48';
+import { open as openPick } from './pick-dialog.js?v=48';
+import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=48';
 
 const byId = id => document.getElementById(id);
 const markup = `
@@ -332,13 +332,14 @@ function drawList(list) {
     const line = element('li', 'poster-row');
     const added = adder && (adder.id === 'me' ? 'Sen ekledin' : adder.name + ' ekledi');
     const remarks = item.remarks?.length ? `${item.remarks.length} not` : '';
-    const scores = [peopleLine(people), remarks].filter(Boolean).join(' · ');
+    const average = list.average ? averageScore(people) : null;
+    const scores = [average && `Ortalama ${average}`, peopleLine(people), remarks].filter(Boolean).join(' · ');
     const open = button(item.title, () => openWork({ item, info, people, list }), { className: 'card poster-card' });
     const cover = poster(item);
     const caption = element('span', 'poster-caption');
     caption.append(element('span', 'card-title', plainTitle(item.title)), element('span', 'poster-meta', scores || added || info.name));
     open.replaceChildren(cover, caption);
-    open.setAttribute('aria-label', [item.title, info.name, added, spokenLine(people, info), remarks].filter(Boolean).join(', '));
+    open.setAttribute('aria-label', [item.title, info.name, added, average && `ortalama ${average}`, spokenLine(people, info), remarks].filter(Boolean).join(', '));
     line.append(open);
     const own = people.find(person => person.id === 'me')?.work;
     if (own) {
@@ -462,8 +463,11 @@ function editList(list) {
   form.innerHTML = `<div class="field"><label for="friends-list-name">Liste adı</label>
     <input id="friends-list-name" type="text" maxlength="60" autocomplete="off" placeholder="Birlikte izlenecekler" required></div>
     <fieldset class="friends-people"><legend>Kiminle?</legend></fieldset>
+    <label class="friends-person friends-option"><input id="friends-average" type="checkbox"><span>Ortalama puanı göster <small>En az iki kişi puan verince eserin yanında çıkar</small></span></label>
     <div class="dialog-actions friends-top"><button type="submit" class="accent">Kaydet</button></div>`;
   form.querySelector('input').value = list?.name ?? '';
+  const average = form.querySelector('#friends-average');
+  average.checked = list?.average ?? false;
   form.querySelector('fieldset').append(...people.map(person => {
     const label = element('label', 'friends-person');
     const input = element('input');
@@ -489,9 +493,9 @@ function editList(list) {
     const chosen = [...form.querySelectorAll('fieldset input:checked')].map(input => input.value);
     let created;
     act(async () => {
-      if (!list) created = (await sync.call('POST', '/lists', { name, members: chosen })).id;
+      if (!list) created = (await sync.call('POST', '/lists', { name, members: chosen, average: average.checked })).id;
       else {
-        if (name !== list.name) await sync.call('POST', '/lists/' + list.id, { name });
+        if (name !== list.name || average.checked !== list.average) await sync.call('POST', '/lists/' + list.id, { name, average: average.checked });
         if (owner) {
           for (const id of chosen) if (!inside.has(id)) await sync.call('POST', `/lists/${list.id}/members`, { id });
           for (const id of inside) if (id !== me.id && !chosen.includes(id)) await sync.call('DELETE', `/lists/${list.id}/members/${id}`);
@@ -523,6 +527,17 @@ function chooseWork(title, works, choose, { typed, first } = {}) {
     list.replaceChildren(...(first && !query ? [first] : []), ...(typed && query ? [typed(search.value.trim(), message)] : []), ...found);
   };
   search.oninput = drawChoices;
+  // Klavyenin gönder tuşu: adı birebir tutan eser, yoksa yazılan ad.
+  search.enterKeyHint = typed ? 'send' : 'search';
+  search.onkeydown = event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    const query = fold(search.value.trim());
+    if (!query) return;
+    const same = works.filter(work => fold(work.title) === query);
+    if (same.length === 1) choose(same[0], message);
+    else if (typed) list.querySelector('[data-typed]')?.click();
+  };
   const message = show(title, field, list);
   drawChoices();
 }
@@ -533,13 +548,18 @@ const customFor = (kind, defs) => {
 };
 
 async function putItem(list, kind, title, defs) {
-  await sync.call('POST', `/lists/${list.id}/items`, { kind, title, ...customFor(kind, defs) });
+  const { id } = await sync.call('POST', `/lists/${list.id}/items`, { kind, title, ...customFor(kind, defs) });
+  showFirst(id);
   await sync.refresh();
 }
 
 function addItem(list) {
   const works = mine.works.map(work => ({ ...work, info: kindInfo(work.kind) }));
-  const add = (kind, title, message) => act(async () => { await putItem(list, kind, title); dialog.close(); told(`Eklendi: ${title}`); }, message);
+  const add = (kind, title, message) => act(async () => { await putItem(list, kind, title);
+    // Eklenen eser açık süzgeçte ya da aramada gizli kalmasın.
+    if (filters.kind !== kind) filters.kind = 'all';
+    if (query) { query = ''; ctx.clearSearch(); }
+    dialog.close(); draw(0); told(`Eklendi: ${title}`); }, message);
   chooseWork('Eser ekle', works, (work, message) => add(work.kind, work.title, message), {
     // Kütüphanemde olmayan eser yazılarak eklenir; türü yanındaki düğmeden seçilir.
     typed: (title, message) => {
@@ -551,7 +571,9 @@ function addItem(list) {
         return option;
       }));
       if (filters.kind !== 'all' && libraryKinds().includes(filters.kind)) select.value = filters.kind;
-      return row(`“${title}”`, 'Yazdığını ekle', null, select, button('Ekle', () => add(select.value, title, message), { className: 'friends-button accent' }));
+      const put = button('Ekle', () => add(select.value, title, message), { className: 'friends-button accent' });
+      put.dataset.typed = '';
+      return row(`“${title}”`, 'Yazdığını ekle', null, select, put);
     },
   });
 }
@@ -582,7 +604,7 @@ async function editItem(context, change) {
 }
 
 async function changeCover(context, opener, message) {
-  const covers = await import('./covers-dialog.js?v=47');
+  const covers = await import('./covers-dialog.js?v=48');
   covers.open(opener, context.item.title, context.item.kind, context.item.cover ?? null,
     cover => act(() => editItem(context, { cover }), message), { upload: false });
 }
@@ -724,6 +746,12 @@ function openWork(context) {
     }
     lines.append(line);
     if (person.work?.review) lines.append(element('li', 'friends-review', person.work.review));
+  }
+  const average = list?.average ? averageScore(people) : null;
+  if (average) {
+    const line = element('li', 'friends-average');
+    line.append(element('span', '', 'Ortalama'), element('strong', '', String(average)));
+    lines.prepend(line);
   }
   box.append(left, lines);
   coverBlob(coverNote(item)).then(blob => {

@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=47';
-import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=47';
-import { kindManagerButton } from './ui.js?v=47';
-import * as db from './db.js?v=47';
-import { icon } from './icons.js?v=47';
-import * as schedule from './event-fields.js?v=47';
-import { change } from './change.js?v=47';
-import { addDays } from './dates.js?v=47';
-import { nextOccurrence } from './recurrence.js?v=47';
-import { daysBetween } from './calendar-data.js?v=47';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=48';
+import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=48';
+import { kindManagerButton } from './ui.js?v=48';
+import * as db from './db.js?v=48';
+import { icon } from './icons.js?v=48';
+import * as schedule from './event-fields.js?v=48';
+import { change } from './change.js?v=48';
+import { addDays } from './dates.js?v=48';
+import { nextOccurrence } from './recurrence.js?v=48';
+import { daysBetween } from './calendar-data.js?v=48';
 import {
   detectNote, finishedAt, isTask, isTaskDone, localDayKey, todayKey, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=47';
+} from './model.js?v=48';
 import {
   cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=47';
+} from './ui.js?v=48';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -201,7 +201,7 @@ async function drawCover() {
   box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(original.kind)));
   if (!isMedia(original.kind)) return;
   try {
-    const { previewCover } = await import('./covers.js?v=47');
+    const { previewCover } = await import('./covers.js?v=48');
     const blob = await previewCover(original, cover);
     if (!blob || session !== draft || draft.cover !== cover) return;
     const image = document.createElement('img');
@@ -570,7 +570,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=47');
+      const dialog = await import('./covers-dialog.js?v=48');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;

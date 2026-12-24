@@ -1,20 +1,20 @@
-import { drawToday, syncTodayClock } from './today.js?v=47';
-import { cleanName, photoFromFile, profile, saveProfile } from './profile.js?v=47';
-import { currentSort, openSort, sorts } from './sort.js?v=47';
-import { setKinds, setRemoved, libraryKinds, noteKinds } from './kinds.js?v=47';
-import { kindManagerButton } from './ui.js?v=47';
-import * as db from './db.js?v=47';
+import { drawToday, syncTodayClock } from './today.js?v=48';
+import { cleanName, photoFromFile, profile, saveProfile } from './profile.js?v=48';
+import { currentSort, openSort, sorts, settle, showFirst } from './sort.js?v=48';
+import { setKinds, setRemoved, libraryKinds, noteKinds } from './kinds.js?v=48';
+import { kindManagerButton } from './ui.js?v=48';
+import * as db from './db.js?v=48';
 import {
   onThisDay, pendingReminders, snoozeTomorrow,
   combineShare, createNote, groupColors, inboxNotes, isMedia, normalizeGroupColor,
   nextStatus, nextUpdatedAt, statusFields, todayKey,
-} from './model.js?v=47';
+} from './model.js?v=48';
 import {
   cloneIcon, dot, element, renderDue, renderAnniversaries, renderInbox,
   renderChips, renderDayHeader, renderGroupColors, renderNotes,
   renderTodayRoutines, selectChip,
   setupIcons, showMessage, updateStatusFilter,
-} from './ui.js?v=47';
+} from './ui.js?v=48';
 
 const byId = (id) => document.getElementById(id);
 const home = byId('home');
@@ -104,16 +104,16 @@ let searchTimer;
 
 // Takvim, rutin ve yedek kodu ilk ihtiyaçta yüklenir; açılış yolunda yer almaz.
 const loaders = {
-  calendar: () => import('./calendar.js?v=47'),
-  routines: () => import('./routines.js?v=47'),
-  backup: () => import('./backup.js?v=47'),
-  editor: () => import('./editor.js?v=47'),
-  sync: () => import('./sync.js?v=47'),
-  inbox: () => import('./inbox.js?v=47'),
-  alarms: () => import('./alarms-dialog.js?v=47'),
-  friends: () => import('./friends.js?v=47'),
+  calendar: () => import('./calendar.js?v=48'),
+  routines: () => import('./routines.js?v=48'),
+  backup: () => import('./backup.js?v=48'),
+  editor: () => import('./editor.js?v=48'),
+  sync: () => import('./sync.js?v=48'),
+  inbox: () => import('./inbox.js?v=48'),
+  alarms: () => import('./alarms-dialog.js?v=48'),
+  friends: () => import('./friends.js?v=48'),
 };
-const styleFiles = { calendar: './css/calendar.css?v=47', routines: './css/routines.css?v=47', inbox: './css/inbox.css?v=47', alarms: './css/alarms.css?v=47', friends: './css/friends.css?v=47' };
+const styleFiles = { calendar: './css/calendar.css?v=48', routines: './css/routines.css?v=48', inbox: './css/inbox.css?v=48', alarms: './css/alarms.css?v=48', friends: './css/friends.css?v=48' };
 const mods = {};
 const loading = new Map();
 const styling = new Map();
@@ -164,6 +164,7 @@ const lazyContext = {
     if (!sharedOpen) {
       if (!home.hidden && !feed.hidden) scrollPositions.library = feed.scrollTop;
       closeSearch();
+      toggleCapture(false);
     }
     sharedOpen = id;
     mods.editor?.reset();
@@ -187,6 +188,7 @@ const lazyContext = {
     markSharedList();
     restoreScroll();
   },
+  clearSearch: () => closeSearch(),
   hideHome() {
     lazyContext.saveScroll();
     mods.editor?.reset();
@@ -285,7 +287,7 @@ function skipIntro() {
 }
 
 async function startNative() {
-  const mod = await import('./native.js?v=47');
+  const mod = await import('./native.js?v=48');
   native = mod;
   await mod.init({
     notes: () => notes,
@@ -416,7 +418,7 @@ async function refresh(showNewest = false) {
 let warmTimer;
 function warmCovers() {
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=47').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
+  warmTimer = setTimeout(() => whenIdle(() => import('./covers.js?v=48').then(mod => mod.warmCovers(notes)).catch(() => {})), 2500);
 }
 
 async function refreshNote(id, showNewest = false) {
@@ -450,7 +452,7 @@ function friendsJoined() {
 }
 
 function loadFriendsSync() {
-  friendsSync ??= import('./friends-sync.js?v=47').then(async mod => {
+  friendsSync ??= import('./friends-sync.js?v=48').then(async mod => {
     mod.init(lazyContext);
     mod.subscribe(() => markRequests(mod));
     // Son görülen listeler çevrimdışıyken de Kütüphane'de durur.
@@ -528,7 +530,7 @@ function markRequests(mod) {
 async function openPick() {
   try {
     await loadStyle('friends');
-    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=47'), import('./friends-core.js?v=47')]);
+    const [{ open }, { kindInfo }] = await Promise.all([import('./pick-dialog.js?v=48'), import('./friends-core.js?v=48')]);
     const kinds = new Set(libraryKinds());
     open({
       kind: filter, empty: 'Bitirmediğin eser yok.', onOpen: (row) => lazyContext.openWork(row.id),
@@ -643,7 +645,7 @@ const quickDay = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'nume
 function suggestQuick() {
   if (!quickButton) return;
   if (!parseQuick) {
-    if (!captureForm.hidden) import('./quickdate.js?v=47').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
+    if (!captureForm.hidden) import('./quickdate.js?v=48').then(mod => { parseQuick = mod.parseQuick; suggestQuick(); }).catch(() => {});
     return;
   }
   const now = new Date();
@@ -865,7 +867,7 @@ async function refreshKinds() {
 
 async function openKinds(button, onSelect, area = 'library') {
   try {
-    const manager = await import('./kinds-dialog.js?v=47');
+    const manager = await import('./kinds-dialog.js?v=48');
     manager.open(button, async id => {
       scheduleSync();
       await refreshKinds();
@@ -913,6 +915,7 @@ function drawFilters() {
 function setTab(tab) {
   if (home.dataset.tab === tab) return;
   if (sharedOpen) mods.friends.close();
+  settle();
   if (!home.hidden) scrollPositions[home.dataset.tab] = activeFeed().scrollTop;
   home.dataset.tab = tab;
   if (isListTab(tab) && tab !== listTab) {
@@ -1212,6 +1215,15 @@ async function submitCapture(event) {
       note.groupId = captureGroup !== null && groups.has(captureGroup) ? captureGroup : null;
     }
     if (await db.addIfMissing(note)) scheduleSync();
+    // Eklenen eser süzgeçte, aramada ya da sıralamanın sonunda kaybolmasın.
+    if (archive && listTab === 'library') {
+      showFirst(note.id);
+      if (statusFilter && statusFilter !== note.status) {
+        statusFilter = null;
+        syncStatusChip();
+      }
+      if (search.value) closeSearch();
+    }
     if (capture.value === draft) capture.value = '';
     if ((timeRange && captureEvent === timeRange) || captureDated) toggleCapture(false);
     quick = null;
@@ -1238,7 +1250,7 @@ async function tickTask(button) {
   const index = same().indexOf(button);
   showMessage(homeMessage, '');
   try {
-    const { toggleTask } = await import('./change.js?v=47');
+    const { toggleTask } = await import('./change.js?v=48');
     const saved = await toggleTask(lazyContext, note, date);
     if (focused && !home.hidden && (document.activeElement === document.body || pane.contains(document.activeElement))) {
       const ticks = same();

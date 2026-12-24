@@ -22,7 +22,7 @@ Ayrı Cloudflare Worker + D1. Küçük (birkaç kişi), ama internete açık. Ba
 | Uç | Gövde → cevap |
 |---|---|
 | POST /join | `{code, as:'new'\|'device', name?}` → 201 `{token, me:{id,name}}`. `new`: kurulum ya da arkadaş kodu + ad; arkadaş koduyla hesap açılır ve kod sahibine bekleyen istek yazılır. `device`: yalnız cihaz kodu; aynı kişiye yeni anahtar. Tür uymazsa 400 `kod` ve kod TÜKENMEZ (ama başarısız deneme sayılır). |
-| GET /state | `{me:{id,name,reviews,trusted,hidden:[k],libraryAt,devices:n}, friends:[{id,name,libraryAt}], requests:[{id,name}], sent:[{id}], lists:[{id,name,owner,members:[{id,name}],items:[{id,kind,title,custom,addedBy,addedAt}]}]}`. `requests` bana gelen bekleyenler; `sent` benim gönderdiklerim, adı AÇIKLAMADAN. Sorgu sayısı liste sayısından bağımsız olsun. |
+| GET /state | `{me:{id,name,reviews,trusted,hidden:[k],libraryAt,devices:n}, friends:[{id,name,libraryAt}], requests:[{id,name}], sent:[{id}], lists:[{id,name,owner,average,members:[{id,name}],items:[{id,kind,title,custom,addedBy,addedAt}]}]}`. `requests` bana gelen bekleyenler; `sent` benim gönderdiklerim, adı AÇIKLAMADAN. Sorgu sayısı liste sayısından bağımsız olsun. |
 | POST /code | `{kind:'friend'\|'device'}` → `{code, expiresAt}` |
 | POST /request | `{code}` arkadaş kodu → `{ok:true}`. Kendi kodum: 400 `kendi` (tükenmez). Zaten arkadaş ya da benim bekleyen isteğim varsa ok, çiftlenmez. Karşı taraf bana zaten istek göndermişse doğrudan arkadaş olunur. |
 | POST /requests/:id | `{accept:boolean}`; yalnız isteğin gönderildiği kişi |
@@ -31,8 +31,8 @@ Ayrı Cloudflare Worker + D1. Küçük (birkaç kişi), ama internete açık. Ba
 | GET /library/:id | arkadaşın (ya da kendimin) yayını, saklanan JSON metni AYRIŞTIRILMADAN döner: `{works,kinds}`; yayın yoksa `{"works":[],"kinds":[]}` |
 | PUT /library | `{works:[{k,title,kind,status,score,review?}], kinds:[{id,name,icon,verb}]}` → `{libraryAt}` (içerik aynıysa değişmez). k: `^[a-f0-9]{16}$`, tekil; title 1–300; kind `^[a-z0-9-]{1,64}$` ama `not`,`link`,`tarif`,`all` yasak; status `todo`/`done`/null; score 1–100 tam sayı/null; review ≤ 5000, YALNIZ kişinin `reviews` ayarı açıksa saklanır. En çok 5000 eser, 100 tür; tür: id aynı desen, name 1–24, icon `^[a-z]{1,20}$`, verb izle/oku/dinle/oyna/gez. Geçersiz satır tüm isteği 400 yapar. `hidden` içindeki k'lar sunucuda da elenir. |
 | POST /settings | `{name?, reviews?, hide?:[k], show?:[k]}` → `{ok:true}`. `reviews:false` ve `hide` saklanan yayından eleştirileri / eseri HEMEN siler (aynı batch; eşzamanlı PUT ile yarışta gizli olan geri gelmemeli — ör. sürüm sütunuyla koşullu yazma ve yeniden deneme). En çok 5000 gizli. |
-| POST /lists | `{name, members:[id]}` → 201 `{id}`; üyeler arkadaşım olmalı, değilse 404 ve liste oluşmaz |
-| POST /lists/:id | `{name}` yeniden adlandır (üye) |
+| POST /lists | `{name, members:[id], average?}` → 201 `{id}`; üyeler arkadaşım olmalı, değilse 404 ve liste oluşmaz |
+| POST /lists/:id | `{name?, average?}` (en az biri) adı ve ortalama puan ayarını değiştirir; her üye. `average` doğru/yanlış, varsayılan yanlış; yalnız gösterim ayarıdır, ortalamayı istemci hesaplar |
 | DELETE /lists/:id | yalnız kuran; kuran olmayan üye 403 `kuran`, üye olmayan 404 |
 | POST /lists/:id/members | `{id}` yalnız kuran, yalnız kendi arkadaşını |
 | DELETE /lists/:id/members/:userId | üye kendini, kuran başkasını çıkarır; kuran kendini çıkaramaz (400) |

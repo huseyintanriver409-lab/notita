@@ -1,6 +1,6 @@
 /* Android uygulaması (Capacitor): bildirim, paylaşım, geri tuşu, sistem çubukları ve yazdırma.
    Tarayıcıda hiç yüklenmez; app.js yalnız uygulamanın içinde çağırır. */
-import { planAlarms, planAlerts } from './alerts.js?v=47';
+import { planAlarms, planAlerts } from './alerts.js?v=48';
 
 const plugins = () => globalThis.Capacitor.Plugins;
 const storeKey = 'notita.alerts';

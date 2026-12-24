@@ -9,7 +9,7 @@ export async function state({ db, sql }) {
     sql(`SELECT id,name,libraryAt FROM people JOIN contacts ON other=id WHERE person=${current} AND accepted=1`),
     sql(`SELECT id,name FROM people JOIN relations ON sender=id WHERE recipient=${current} AND accepted=0`),
     sql(`SELECT recipient AS id FROM relations WHERE sender=${current} AND accepted=0`),
-    sql(`SELECT id,name,owner FROM lists WHERE id IN ${mine}`),
+    sql(`SELECT id,name,owner,average FROM lists WHERE id IN ${mine}`),
     sql(`SELECT list,id,name FROM members JOIN people ON person=id WHERE list IN ${mine}`),
     sql(`SELECT list,id,kind,title,custom,cover,addedBy,addedAt FROM items WHERE list IN ${mine}`),
     sql(`SELECT item,person AS id,text,at FROM remarks WHERE item IN (SELECT id FROM items WHERE list IN ${mine})`),
@@ -20,7 +20,7 @@ export async function state({ db, sql }) {
   me.reviews = Boolean(me.reviews);
   me.trusted = Boolean(me.trusted);
   me.hidden = JSON.parse(me.hidden);
-  const index = new Map(lists.map(list => [list.id, Object.assign(list, { members: [], items: [] })]));
+  const index = new Map(lists.map(list => [list.id, Object.assign(list, { average: Boolean(list.average), members: [], items: [] })]));
   for (const { list, ...member } of members) index.get(list).members.push(member);
   const byId = new Map();
   for (const { list, ...item } of items) {

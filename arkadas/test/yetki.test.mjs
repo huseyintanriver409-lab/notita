@@ -17,7 +17,7 @@ const server = new Miniflare(convertV4MiniflareOptions({
 let db;
 before(async () => {
   db = await server.getD1Database('DB');
-  const migration = (await Promise.all(['0001_ilk', '0002_liste_notlari'].map(file => readFile(`migrations/${file}.sql`, 'utf8')))).join('\n');
+  const migration = (await Promise.all(['0001_ilk', '0002_liste_notlari', '0003_ortalama'].map(file => readFile(`migrations/${file}.sql`, 'utf8')))).join('\n');
   await db.batch(migration.split(';').filter(s => s.trim()).map(s => db.prepare(s)));
 });
 after(() => server.dispose());
@@ -419,4 +419,21 @@ test('eserin kapağı ve kişisel notu: yalnız üyeler, yalnız kendi notu, ç�
   await call(a, `POST /lists/${id}/items/${again}`, { remark: 'liste' });
   await call(a, `DELETE /lists/${id}`);
   assert.equal((await db.prepare('SELECT count(*) AS n FROM remarks WHERE person=?').bind(a.id).first()).n, 0);
+});
+
+test('ortalama ayarı: kurarken ve sonra, her üye; yabancı değiştiremez', async () => {
+  const a = await join(), b = await join(), stranger = await join();
+  await connect(a, b);
+  const id = (await call(a, 'POST /lists', { name: 'Ortalama', members: [b.id], average: true }, 201)).id;
+  const plain = (await call(a, 'POST /lists', { name: 'Düz', members: [] }, 201)).id;
+  const seen = async (user, list = id) => (({ name, average }) => [name, average])((await state(user)).lists.find(l => l.id === list));
+  assert.deepEqual([await seen(b), await seen(a, plain)], [['Ortalama', true], ['Düz', false]]);
+  await call(b, 'POST /lists/' + id, { average: false });
+  assert.deepEqual(await seen(a), ['Ortalama', false]);
+  await call(a, 'POST /lists/' + id, { name: 'Yeni', average: true });
+  await call(a, 'POST /lists/' + id, { name: 'Yeni ad' });
+  assert.deepEqual(await seen(b), ['Yeni ad', true]);
+  await call(stranger, 'POST /lists/' + id, { average: false }, 404);
+  for (const bad of [{}, { average: 1 }, { average: null }]) await call(a, 'POST /lists/' + id, bad, 400);
+  await call(a, 'POST /lists', { name: 'X', members: [], average: 'evet' }, 400);
 });

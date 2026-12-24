@@ -1,4 +1,4 @@
-import { check, cover, custom, found, kind, name, now, ok, remark, room, trusted, uuid } from './common.js';
+import { check, cover, custom, flag, found, kind, name, now, ok, remark, room, trusted, uuid } from './common.js';
 
 const member = `EXISTS(SELECT 1 FROM members WHERE list=?2 AND person=${trusted})`;
 const owner = `EXISTS(SELECT 1 FROM lists WHERE id=?2 AND owner=${trusted})`;
@@ -10,7 +10,7 @@ function fold(title) {
 }
 
 export async function createList({ db, sql, body }) {
-  const id = uuid(), title = name(body.name, 60);
+  const id = uuid(), title = name(body.name, 60), average = flag(body.average ?? false);
   check(Array.isArray(body.members) && body.members.every(v => typeof v === 'string'));
   const members = [...new Set(body.members)];
   room(members.length < 20);
@@ -20,10 +20,10 @@ export async function createList({ db, sql, body }) {
       SELECT 1 FROM contacts WHERE person=${trusted} AND other=j.value AND accepted=1))`;
   const [access, inserted] = await db.batch([
     sql(`SELECT ${valid} AS allowed`, ids),
-    sql(`INSERT INTO lists(id,owner,name) SELECT ?3,${trusted},?4 WHERE ${valid}
+    sql(`INSERT INTO lists(id,owner,name,average) SELECT ?3,${trusted},?4,?5 WHERE ${valid}
       AND (SELECT count(*) FROM members WHERE person=${trusted})<50
       AND NOT EXISTS(SELECT 1 FROM json_each(?2) j
-        WHERE (SELECT count(*) FROM members WHERE person=j.value)>=50) RETURNING id`, ids, id, title),
+        WHERE (SELECT count(*) FROM members WHERE person=j.value)>=50) RETURNING id`, ids, id, title, average),
     sql(`INSERT INTO members(list,person) SELECT id,owner FROM lists WHERE id=?2 AND owner=${trusted}`, id),
     sql(`INSERT INTO members(list,person) SELECT l.id,j.value FROM lists l,json_each(?3) j
       WHERE l.id=?2 AND l.owner=${trusted}`, id, ids),
@@ -69,8 +69,9 @@ export async function listAction({ db, sql, body, method }, id, section, target)
   const post = method === 'POST';
   const access = sql(`SELECT ${owner} AS creator WHERE ${member}`, id);
   if (!section && post) {
-    found(await sql(`UPDATE lists SET name=?3 WHERE id=?2 AND ${member} RETURNING id`,
-      id, name(body.name, 60)).first());
+    check(body.name !== undefined || body.average !== undefined);
+    found(await sql(`UPDATE lists SET name=coalesce(?3,name),average=coalesce(?4,average) WHERE id=?2 AND ${member} RETURNING id`,
+      id, body.name === undefined ? null : name(body.name, 60), body.average === undefined ? null : flag(body.average)).first());
   } else if (!section) {
     const [result] = await db.batch([access,
       sql(`DELETE FROM items WHERE list=?2 AND ${owner}`, id),

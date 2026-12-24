@@ -50,6 +50,9 @@
 .friends-people legend { color: var(--muted); font-size: .875rem; font-weight: 500; }
 .friends-person { display: flex; gap: 10px; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
 .friends-person input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+.friends-option { margin-top: 8px; }
+.friends-option small { display: block; color: var(--muted); font-size: .8rem; }
+.friends-average strong { font-size: 1.15rem; }
 .friends-choices { max-height: min(50dvh, 420px); margin-top: 8px; overflow-y: auto; }
 .friends-choices select { max-width: 7rem; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .875rem; }
 .friends-work { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }

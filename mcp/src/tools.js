@@ -4,14 +4,14 @@ import {
   addDays, calendarFields, checkKey, createNote, groupChecks, groupColorNames, groupColors, isMedia, isTask, isTaskDone, isValidDateKey,
   nextUpdatedAt, normalizeEvent, normalizeGroupColor, normalizeUrl, noteProgress, noteScore, overdueTasks, parseScore, routinesForDay,
   routineStreak, sourceFor, upcomingNotes, urlDomain, validReminder,
-} from '../../js/model.js?v=47';
-import { createAlarm, listAlarms, maxName, maxTimes } from '../../js/alarms.js?v=47';
-import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=47';
+} from '../../js/model.js?v=48';
+import { createAlarm, listAlarms, maxName, maxTimes } from '../../js/alarms.js?v=48';
+import { builtins, catalog, normalizeKind, verbs } from '../../js/kinds.js?v=48';
 import {
   completeReminder, nextOccurrence, normalizeEndDate, normalizeRepeat, occurrences, reminderAt, repeatText, splitOccurrence,
   tickFields,
-} from '../../js/recurrence.js?v=47';
-import { normalizeTask } from '../../js/task.js?v=47';
+} from '../../js/recurrence.js?v=48';
+import { normalizeTask } from '../../js/task.js?v=48';
 
 export class ToolError extends Error {}
 const fail = message => { throw new ToolError(message); };

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { itemKey, kindInfo, makeIndex, ownWorks, pickRandom, sameWork, snapshot, unfinished, workKey } from '../js/friends-core.js?v=47';
-import { setKinds } from '../js/kinds.js?v=47';
-import { createNote } from '../js/model.js?v=47';
+import { averageScore, itemKey, kindInfo, makeIndex, ownWorks, pickRandom, sameWork, snapshot, unfinished, workKey } from '../js/friends-core.js?v=48';
+import { setKinds } from '../js/kinds.js?v=48';
+import { createNote } from '../js/model.js?v=48';
 
 const at = '2026-12-01T10:00:00.000Z';
 const secret = 'GIZLI-';
@@ -96,4 +96,14 @@ test('rastgele havuzda bitirilen yok, turda aynı eser yinelenmez', () => {
   assert.deepEqual([...picked.slice(0, 3)].sort(), ['b', 'c', 'e']);
   assert.equal(picked[3], undefined);
   assert.equal(pickRandom([], new Set()), null);
+});
+
+test('ortalama: puansız sayılmaz, en az iki puan gerekir, tek ondalığa yuvarlanır', () => {
+  const people = (...scores) => scores.map(score => ({ work: score === undefined ? null : { score } }));
+  assert.equal(averageScore(people(50, 81)), 65.5);
+  assert.equal(averageScore(people(77, 78, 78, 78)), 77.8);
+  assert.equal(averageScore(people(70, 70, 71)), 70.3);
+  assert.equal(averageScore(people(90, null, undefined, 60)), 75);
+  assert.equal(averageScore(people(90, null)), null);
+  assert.equal(averageScore([]), null);
 });

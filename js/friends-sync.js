@@ -1,7 +1,7 @@
 // Arkadaşlar sunucusuyla konuşma. Paylaşım kapalıyken (hesap yokken) buradan hiç istek çıkmaz.
-import * as cache from './friends-db.js?v=47';
-import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=47';
-import { normalizeCover } from './model.js?v=47';
+import * as cache from './friends-db.js?v=48';
+import { itemKey, makeIndex, ownWorks, snapshot } from './friends-core.js?v=48';
+import { normalizeCover } from './model.js?v=48';
 
 const accountKey = 'notita.friends';
 const serverKey = 'notita.friends.server';
@@ -55,6 +55,7 @@ export async function call(method, path, body) {
   } catch { throw failure('offline'); }
   const answer = await response.json().catch(() => null);
   if (session !== generation) throw failure('eski');
+  if (method !== 'GET') writes++;
   if (response.ok && answer) return answer;
   // Anahtar başka cihazdan iptal edildiyse arkadaşların verisi de burada kalmaz.
   if (response.status === 401 && token) await forget();
@@ -77,9 +78,17 @@ export async function forget() {
   notify();
 }
 
+// Yenileme sürerken bir değişiklik yazılırsa gelen yanıt eskidir; kullanılmaz, yeniden sorulur.
+let writes = 0;
 let refreshing;
 export function refresh() {
-  refreshing ??= pull().finally(() => { refreshing = undefined; });
+  refreshing ??= (async () => {
+    let seen;
+    do {
+      seen = writes;
+      await pull();
+    } while (seen !== writes);
+  })().finally(() => { refreshing = undefined; });
   return refreshing;
 }
 
@@ -87,6 +96,7 @@ async function pull() {
   await load();
   if (!account()) return;
   const session = generation;
+  const written = writes;
   const state = arrange(await call('GET', '/state'));
   // Artık arkadaş olmayanın verisi cihazda da kalmaz.
   const libraries = {};
@@ -101,7 +111,7 @@ async function pull() {
       }
     }
   }));
-  if (session !== generation) return;
+  if (session !== generation || written !== writes) return;
   // Değişen yoksa ekran yeniden çizilmez; parmağın altındaki düğme kaybolmasın.
   const same = JSON.stringify(data.state) === JSON.stringify(state)
     && Object.keys(libraries).length === Object.keys(data.libraries).length
