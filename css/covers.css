@@ -10,7 +10,7 @@
 }
 
 /* Kütüphane türleri: tek sıra yazılı sekme, seçili olanın altı çizili. */
-[data-tab="library"] #filters { gap: 15px; padding-bottom: 0; border-bottom: 1px solid var(--border); }
+[data-tab="library"] #filters { gap: 13px; padding-bottom: 0; border-bottom: 1px solid var(--border); }
 [data-tab="library"] #filters .chip {
   width: auto;
   min-height: 40px;
@@ -127,4 +127,15 @@
 #shared-lists svg { flex: none; width: 15px; height: 15px; }
 #shared-lists span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #shared-lists [aria-current] { color: var(--text); box-shadow: inset 0 -2px var(--text); }
-[data-shared] .status-chip, [data-shared] #filters [data-manage-kinds] { visibility: hidden; }
+
+/* Durum, sıralama ve tür simgeleri sağda sık durur. */
+[data-tab="library"] #filters :is(.sort-chip, .status-chip:not([hidden]) + .sort-chip, [data-manage-kinds]) { margin-inline-start: -13px; }
+[data-tab="library"] #filters .status-chip[hidden] + .sort-chip { margin-inline-start: auto; }
+[data-tab="library"][data-shared] #filters :is(.status-chip, [data-manage-kinds]) { display: none; }
+[data-tab="library"][data-shared] #filters .chip.sort-chip { margin-inline-start: auto; }
+#sort-dialog { width: min(300px, calc(100% - 32px)); }
+.sort-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; text-align: start; }
+.sort-option small { color: var(--muted); font-size: .8rem; }
+.sort-option[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+.sort-option[aria-pressed="true"] small { color: inherit; font-weight: 400; }
+#sort-dialog .message { margin: 10px 0 0; font-size: .8rem; }

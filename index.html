@@ -17,23 +17,23 @@
     } catch {}
   </script>
   <title>Notita</title>
-  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=46">
+  <link rel="stylesheet" fetchpriority="high" href="./css/style.css?v=47">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/covers.css?v=46">
+  <link rel="stylesheet" href="./css/covers.css?v=47">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&amp;family=Inter:wght@400;500;600&amp;display=swap"></noscript>
-  <link rel="modulepreload" href="./js/app.js?v=46">
-  <link rel="modulepreload" href="./js/db.js?v=46">
-  <link rel="modulepreload" href="./js/model.js?v=46">
-  <link rel="modulepreload" href="./js/ui.js?v=46">
-  <link rel="modulepreload" href="./js/icons.js?v=46">
-  <script type="module" src="./js/intro.js?v=46"></script>
-  <script type="module" src="./js/app.js?v=46"></script>
-  <link rel="modulepreload" href="./js/kinds.js?v=46">
+  <link rel="modulepreload" href="./js/app.js?v=47">
+  <link rel="modulepreload" href="./js/db.js?v=47">
+  <link rel="modulepreload" href="./js/model.js?v=47">
+  <link rel="modulepreload" href="./js/ui.js?v=47">
+  <link rel="modulepreload" href="./js/icons.js?v=47">
+  <script type="module" src="./js/intro.js?v=47"></script>
+  <script type="module" src="./js/app.js?v=47"></script>
+  <link rel="modulepreload" href="./js/kinds.js?v=47">
 </head>
 <body>
   <div id="intro" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -46,18 +46,13 @@
             <button id="friends-open" type="button" class="icon-button library-only" data-icon="people" aria-label="Arkadaşlar"></button>
             <button id="pick-open" type="button" class="icon-button library-only" data-icon="shuffle" aria-label="Rastgele seç"></button>
             <button id="search-toggle" type="button" class="icon-button archive-only" data-icon="search" aria-label="Ara" aria-expanded="false" aria-controls="search-row"></button>
+            <button id="profile-open" type="button" class="avatar" aria-label="Profil ve ayarlar" hidden></button>
             <div class="menu-anchor">
               <button id="menu-toggle" type="button" class="icon-button" data-icon="more" aria-label="Seçenekler" aria-expanded="false" aria-controls="archive-menu"></button>
               <div id="archive-menu" class="menu" hidden>
-                <button id="theme-toggle" type="button" data-icon="moon" aria-pressed="false">Tema</button>
                 <button id="routines-menu" type="button" data-icon="routine">Rutinler</button>
                 <button id="alarms-menu" type="button" data-icon="bell">Hatırlatıcılar</button>
-                <button id="sync-connect" type="button" data-icon="cloud" disabled><span>Google Drive ile eşitle</span></button>
-                <button id="sync-now" type="button" data-icon="cloud" hidden>Şimdi eşitle</button>
-                <button id="sync-off" type="button" hidden>Eşitlemeyi kapat</button>
-                <button id="export" type="button" data-icon="download">Dışa aktar</button>
-                <button id="import" type="button" data-icon="upload">İçe aktar</button>
-                <p id="sync-status" aria-live="polite"></p>
+                <button id="settings-menu" type="button" data-icon="settings">Ayarlar</button>
               </div>
             </div>
           </div>
@@ -164,6 +159,46 @@
 
     <section id="friends" class="screen" aria-label="Arkadaşlar" hidden></section>
 
+    <section id="settings" class="screen" aria-labelledby="settings-title" hidden>
+      <header class="header detail-header">
+        <button id="settings-back" type="button" class="icon-button" data-icon="back" aria-label="Geri"></button>
+      </header>
+      <main class="feed settings-body" tabindex="0" aria-labelledby="settings-title">
+        <h1 id="settings-title">Ayarlar</h1>
+        <section>
+          <h2 class="eyebrow">Profil</h2>
+          <div class="profile-row">
+            <button id="profile-photo" type="button" class="avatar" aria-label="Profil fotoğrafı seç"></button>
+            <div class="field">
+              <label for="profile-name">Adın</label>
+              <input id="profile-name" type="text" maxlength="40" autocomplete="off" enterkeyhint="done">
+            </div>
+          </div>
+          <button id="profile-clear" type="button" class="settings-link" hidden>Fotoğrafı kaldır</button>
+          <input id="profile-file" type="file" accept="image/*" hidden>
+        </section>
+        <section>
+          <h2 class="eyebrow">Görünüm</h2>
+          <button id="theme-toggle" type="button" class="settings-row settings-switch" aria-pressed="false"><span>Koyu tema</span></button>
+        </section>
+        <section>
+          <h2 class="eyebrow" lang="en">Google Drive</h2>
+          <p class="settings-note">Açınca kayıtların kendi Google Drive'ında saklanır ve cihazların arasında eşitlenir.</p>
+          <p id="sync-status" class="settings-note" aria-live="polite"></p>
+          <button id="sync-connect" type="button" class="settings-row" data-icon="cloud" disabled><span>Google Drive ile eşitle</span></button>
+          <button id="sync-now" type="button" class="settings-row" data-icon="cloud" hidden>Şimdi eşitle</button>
+          <button id="sync-off" type="button" class="settings-row" data-icon="close" hidden>Eşitlemeyi kapat</button>
+        </section>
+        <section>
+          <h2 class="eyebrow">Yedek</h2>
+          <button id="export" type="button" class="settings-row" data-icon="download"><span>Dışa aktar <small>Bütün kayıtların tek dosyada</small></span></button>
+          <button id="import" type="button" class="settings-row" data-icon="upload"><span>İçe aktar <small>Notita yedeğini bu cihazdakilerle birleştirir</small></span></button>
+        </section>
+        <p class="settings-note settings-end">Notita <span id="app-version">1.55</span> · <a href="https://huseyintanriver409-lab.github.io/notita/gizlilik.html" target="_blank" rel="noopener noreferrer">Gizlilik</a></p>
+      </main>
+      <footer class="footer settings-footer"><p id="settings-message" class="message" role="status" hidden></p></footer>
+    </section>
+
     <section id="detail" class="screen" aria-label="Kayıt ayrıntısı" hidden>
       <header class="header detail-header">
         <button id="back" type="button" class="icon-button" data-icon="back" aria-label="Geri"></button>
@@ -236,6 +271,13 @@
               <div class="score-row">
                 <input id="score" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="—">
                 <input id="score-range" type="range" min="0" max="100" step="1" value="0" aria-label="Puan kaydırıcısı">
+              </div>
+            </div>
+            <div class="field" id="done-field" hidden>
+              <label for="done-date">Bitirdiğin tarih</label>
+              <div class="date-row">
+                <input id="done-date" type="date">
+                <button id="clear-done" type="button" class="icon-button" data-icon="close" aria-label="Bitirme tarihini temizle" hidden></button>
               </div>
             </div>
             <div class="field">

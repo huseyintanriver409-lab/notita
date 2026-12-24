@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeKind, normalizeKind, catalog, setKinds, customKinds, libraryKinds, noteKinds, kindLabel, kindIcon, statusLabels, isMedia } from '../js/kinds.js?v=46';
-import { icon, symbolNames } from '../js/icons.js?v=46';
+import { makeKind, normalizeKind, catalog, setKinds, customKinds, libraryKinds, noteKinds, kindLabel, kindIcon, statusLabels, isMedia } from '../js/kinds.js?v=47';
+import { icon, symbolNames } from '../js/icons.js?v=47';
 import { makeExport, validateImport } from '../js/backup.js';
 import { createNote, mergeArchives, archivesEqual } from '../js/model.js';
 import { driveStore } from '../js/drive.js';

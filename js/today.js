@@ -1,7 +1,8 @@
-import { addDays, dayEvents, isMedia, isTaskDone, overdueTasks, progressUnit, recentNotes } from './model.js?v=46';
-import { kindLabel, statusLabels } from './kinds.js?v=46';
-import { addTick, dayDate, dot, element, groupColor, renderCards, showsTask } from './ui.js?v=46';
-import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=46';
+import { greet, profile } from './profile.js?v=47';
+import { addDays, dayEvents, isMedia, isTaskDone, overdueTasks, progressUnit, recentNotes } from './model.js?v=47';
+import { kindLabel, statusLabels } from './kinds.js?v=47';
+import { addTick, dayDate, dot, element, groupColor, renderCards, showsTask } from './ui.js?v=47';
+import { clock, dayLine, freeEvening, mealLine, pastPlans, pickWork, plan, planState, upcoming, weekDays, workEvent, workReason } from './now.js?v=47';
 
 const byId = id => document.getElementById(id);
 const weekday = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' });
@@ -100,7 +101,7 @@ const cleared = { date: null, endDate: null, groupId: null, event: null, remindB
 
 async function save(ctx, note, date, fields, label) {
   try {
-    const { change } = await import('./change.js?v=46');
+    const { change } = await import('./change.js?v=47');
     const result = await change(ctx, note, date, fields, { label });
     if (result === false) ctx.showMessage('Kayıt değişti. Tekrar deneyin.');
   } catch { ctx.showMessage('Kayıt güncellenemedi.'); }
@@ -161,7 +162,7 @@ function eveningView(ctx, note, slot, day) {
   body.append(element('span', 'day-name', name(note)), element('small', '', kindLabel(note.kind) + ' · ' + workReason(note, day)),
     element('small', 'free-time'));
   button.append(cover, body);
-  import('./covers.js?v=46').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
+  import('./covers.js?v=47').then(({ observeCover }) => observeCover(button, note, image => cover.replaceChildren(image))).catch(() => {});
   const actions = element('div', 'day-actions');
   if (slot) actions.append(action('Akşama koy', () => {
     const now = minute();
@@ -228,7 +229,7 @@ export function drawToday(ctx) {
       const first = note.text?.trim().split('\n')[0].trim();
       text(node.querySelector('.plan-detail'), (!row.state && mealLine(note.text, now)) || note.location || (first !== note.title && first) || '');
     });
-    text(byId('day-line'), dayLine(rows, now, tomorrow));
+    text(byId('day-line'), greet(dayLine(rows, now, tomorrow), profile().name));
     const past = pastPlans(dated, day, now);
     if (past?.note !== previousPast?.note || past?.end !== previousPast?.end || previousPast === undefined) {
       fill('past-plan', past ? pastView(ctx, past) : []);

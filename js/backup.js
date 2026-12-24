@@ -1,12 +1,12 @@
-import { validId, normalizeKind } from './kinds.js?v=46';
-import { normalizeAlarms } from './alarms.js?v=46';
-import * as db from './db.js?v=46';
-import { saveFile } from './files.js?v=46';
+import { validId, normalizeKind } from './kinds.js?v=47';
+import { normalizeAlarms } from './alarms.js?v=47';
+import * as db from './db.js?v=47';
+import { saveFile } from './files.js?v=47';
 import {
   calendarFields, detectNote, isValidDateKey, kinds, isMedia, normalizeDays, normalizeGroupColor, normalizeUrl, noteProgress, noteScore,
   normalizeCover, sourceFor, urlDomain, validReminder,
-} from './model.js?v=46';
-import { showMessage } from './ui.js?v=46';
+} from './model.js?v=47';
+import { showMessage } from './ui.js?v=47';
 
 let ctx;
 
@@ -188,7 +188,7 @@ export async function importNotes(file) {
     await db.mergeArchive(archive);
     ctx.scheduleSync();
     await ctx.reloadAll();
-    if (archive.skipped) showMessage(ctx.homeMessage, `${archive.skipped} geçersiz kayıt atlandı.`);
+    showMessage(ctx.homeMessage, archive.skipped ? `İçe aktarıldı, ${archive.skipped} geçersiz kayıt atlandı.` : 'İçe aktarıldı.');
     ctx.announce('İçe aktarma tamamlandı.');
   } catch {
     showMessage(ctx.homeMessage, 'Yedek içe aktarılamadı.');

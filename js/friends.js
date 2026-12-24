@@ -1,12 +1,14 @@
 // Arkadaşlar ekranı: arkadaşlar, onların kütüphaneleri ve ortak listeler.
-import * as db from './db.js?v=46';
-import * as sync from './friends-sync.js?v=46';
-import { coverBlob, observeCover } from './covers.js?v=46';
-import { itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=46';
-import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=46';
-import { createNote, nextUpdatedAt, parseScore, statusFields } from './model.js?v=46';
-import { open as openPick } from './pick-dialog.js?v=46';
-import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=46';
+import * as db from './db.js?v=47';
+import * as sync from './friends-sync.js?v=47';
+import { coverBlob, observeCover } from './covers.js?v=47';
+import { itemKey, kindInfo, makeIndex, ownWorks, unfinished } from './friends-core.js?v=47';
+import { catalog, customKinds, libraryKinds, makeKind } from './kinds.js?v=47';
+import { createNote, nextUpdatedAt, parseScore, statusFields } from './model.js?v=47';
+import { profile } from './profile.js?v=47';
+import { currentSort, sortWorks } from './sort.js?v=47';
+import { open as openPick } from './pick-dialog.js?v=47';
+import { cloneIcon, element, setupIcons, showMessage, updateStatusButton } from './ui.js?v=47';
 
 const byId = id => document.getElementById(id);
 const markup = `
@@ -154,6 +156,7 @@ function drawJoin() {
       <input id="friends-code" type="text" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div>
     <p class="friends-note" data-hint>Kodu arkadaşın verir: Arkadaşlar → Arkadaş ekle → Kod göster. Sunucuyu sen kurduysan kurulum kodunu gir.</p>
     <button type="submit" class="save accent">Bağlan</button>`;
+  form.querySelector('#friends-name').value = profile().name;
   let device = false;
   const change = button('Bu benim ikinci cihazım', () => {
     device = !device;
@@ -168,6 +171,8 @@ function drawJoin() {
     act(async () => {
       const name = form.querySelector('#friends-name').value.trim();
       await sync.join({ code: form.querySelector('#friends-code').value.trim(), name, device });
+      // Burada yazılan ad profilin de adıdır.
+      if (!device) ctx.adoptName(name);
       sync.schedulePublish(0);
       draw();
     });
@@ -301,8 +306,16 @@ function drawList(list) {
   const members = everyone(list.members);
   const fold = text => text.toLocaleLowerCase('tr');
   const wanted = fold(query.trim());
-  const shown = items.filter(item => (filters.kind === 'all' || item.kind === filters.kind)
+  const found = items.filter(item => (filters.kind === 'all' || item.kind === filters.kind)
     && (!wanted || fold(item.title).includes(wanted) || item.remarks?.some(remark => fold(remark.text).includes(wanted))));
+  // Puanda üyelerin ortalaması, bitirmede benim tarihim geçer.
+  const shown = sortWorks(found, currentSort(), item => {
+    const works = peopleFor(item, members).map(person => person.work);
+    const scores = works.flatMap(work => work?.score ?? []);
+    const own = workOf('me', item);
+    return { title: item.title, added: item.addedAt, score: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+      finished: own?.status === 'done' ? own.note.doneAt : null };
+  });
   const node = element('ul', 'poster-grid friends-works');
   const head = element('div', 'friends-list-head');
   head.append(element('p', '', [members.map(member => member.name).join(', '), `${items.length} eser`].join(' · ')),
@@ -569,7 +582,7 @@ async function editItem(context, change) {
 }
 
 async function changeCover(context, opener, message) {
-  const covers = await import('./covers-dialog.js?v=46');
+  const covers = await import('./covers-dialog.js?v=47');
   covers.open(opener, context.item.title, context.item.kind, context.item.cover ?? null,
     cover => act(() => editItem(context, { cover }), message), { upload: false });
 }

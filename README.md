@@ -15,6 +15,8 @@ Not: service worker için dosyayı doğrudan (file://) açma, sunucu gerekir.
 - `css/style.css`: açılış yolundaki stiller; `css/calendar.css` ve `css/routines.css` ilk ihtiyaçta yüklenir
 - `js/app.js`: başlatma, durum, yönlendirme (açılış yolu)
 - `js/intro.js`: açılış animasyonu (yalnız sıfırdan açılışta)
+- `js/profile.js`: ad ve profil fotoğrafı (yalnız bu cihazda)
+- `js/sort.js`: Kütüphane ve ortak liste sıralaması
 - `js/db.js`: IndexedDB katmanı
 - `js/model.js`: veri modeli, tarih ve hatırlatıcı mantığı, link/tür tespiti
 - `js/ui.js`: ortak arayüz parçaları
@@ -44,6 +46,6 @@ Paylaşılan kayıt grupsuz ve `inbox: true` olarak Bugün ekranındaki **Gelen*
 
 ## Güncelleme
 
-`sw.js` içindeki `CACHE` sürümünü (`notita-v54`) her yayında artır.
+`sw.js` içindeki `CACHE` sürümünü (`notita-v55`) her yayında artır; `index.html` içindeki `app-version` de aynı sayıyı taşır.
 
 Kabuk önbellek-önce açılır; yeni sürüm arka planda iner, bir sonraki açılışta görünür.

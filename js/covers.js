@@ -1,6 +1,6 @@
-import { getCover, putCoverIfCurrent } from './db.js?v=46';
-import * as shared from './friends-db.js?v=46';
-import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=46';
+import { getCover, putCoverIfCurrent } from './db.js?v=47';
+import * as shared from './friends-db.js?v=47';
+import { coverDataLimit, isMedia, normalizeCover } from './model.js?v=47';
 
 const month = 30 * 86400000;
 

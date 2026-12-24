@@ -213,6 +213,10 @@ class Tab {
     await this.until(`document.getElementById('today')?.getAttribute('aria-busy') === 'false'`, 15000, 'uygulama hazır');
     await this.settle();
   }
+  async settings() {
+    await this.tap('#menu-toggle'); await this.tap('#settings-menu');
+    await this.until(`!document.getElementById('settings').hidden`);
+  }
   async settle(ms = 60) {
     await this.ev(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, ${ms}))))`);
     // Eser sayfasının açılış hareketi bitmeden sıradaki dokunuşa geçilmez.
@@ -947,8 +951,9 @@ await scenario(7, 'Koyu tema: Bugün ve Takvim', async t => {
   await withTab({ origin }, async tab => {
     await tab.seed(mainSeed({ extras: true }));
     await tab.openApp();
-    await tab.tap('#menu-toggle');
+    await tab.settings();
     await tab.tap('#theme-toggle');
+    await tab.tap('#settings-back');
     t.eq(await tab.ev('document.documentElement.dataset.theme'), 'dark', 'tema koyu');
     t.eq(await tab.ev(`localStorage.getItem('notita-theme')`), 'dark', 'tema kalıcı');
     await tab.ev(`document.getElementById('today').scrollTop = 0`);
@@ -1113,17 +1118,18 @@ await scenario(10, 'Drive eşitlemesi: iki cihaz, silmeler, çatışma ve çevri
     await tab.goto(origin + '/css/style.css');
     await tab.ev("localStorage.setItem('notita.sync.clientId','fake-client-id')");
     await tab.openApp();
-    await tab.tap('#menu-toggle');
+    await tab.settings();
     await tab.until("document.querySelector('#sync-connect') && !document.querySelector('#sync-connect').disabled");
     await click(tab, '#sync-connect');
     await synced(tab);
+    await tab.tap('#settings-back');
   };
   await withTab(opts, async a => {
     await a.openApp();
     // Gerçek istemci kimliği yazılınca bu durum artık oluşmaz; kimlik boşken sınanır.
     const source = await readFile(new URL('../../js/sync.js', import.meta.url), 'utf8');
     if (source.includes("GOOGLE_CLIENT_ID = ''")) {
-      await a.tap('#menu-toggle');
+      await a.settings();
       await click(a, '#sync-connect');
       await a.until(status + "?.includes('Kurulum bekliyor')");
       t.eq(traffic.length, 0, 'istemci kimliği yokken GIS ve Drive isteği yok');
@@ -2209,18 +2215,19 @@ await scenario(20, 'Android kabuğu: bildirim, paylaşım, geri tuşu, dosya, te
     t.eq((await calls('cancel'))[0].notifications, [{ id: planned[0].id }], 'tamamlanan hatırlatma iptal edilir');
     t.eq((await calls('schedule')).length, 0, 'yeni bildirim kurulmaz');
     // Koyu tema ve yedek dosyası
-    await tab.tap('#menu-toggle');
+    await tab.settings();
     await tab.tap('#theme-toggle');
     t.eq((await calls('style')).at(-1), { style: 'DARK' }, 'koyu temada açık renk simgeler');
-    await tab.tap('#menu-toggle');
     await tab.tap('#export');
     await tab.until(`window.__calls.some(c => c[0] === 'file')`);
     const [file] = await calls('file');
     t.eq(file.name, 'notita-2026-12-13.json', 'yedek adı');
     // 11 örnek kayıt + üç paylaşım (yeniden açılışta taklit köprü ilk paylaşımı bir daha verir)
     t.eq(JSON.parse(file.text).notes.length, 14, 'yedekte bütün kayıtlar');
-    await tab.until(`document.getElementById('home-message').textContent.includes('İndirilenler')`);
-    await tab.shot('20-android.png');
+    await tab.until(`document.getElementById('settings-message').textContent.includes('İndirilenler')`);
+    await tab.shot('20-android.png'); await tab.audit('ayarlar');
+    await back(true);
+    await tab.until(`document.getElementById('settings').hidden && !document.getElementById('home').hidden`);
   });
 });
 
@@ -2650,7 +2657,7 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       await b.until(`document.querySelector('.friends-remarks .friends-button')?.hidden && document.getElementById('friends-remark').value === 'Katılıyorum'`);
       await b.shot('arkadas-13-iki-not.png');
       await press(b, 'Kapat', '#friends-dialog');
-      t.eq(await b.ev(`import('/js/friends-sync.js?v=46').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
+      t.eq(await b.ev(`import('/js/friends-sync.js?v=47').then(m => { const w = m.current().state.lists[0].items.find(i => i.title === 'Stalker'); return [w.cover, w.remarks.length]; })`), ['none', 2], 'kapak seçimi ve iki not iki tarafta da var');
       // Listeden puan ve durum: eser kütüphanemde yoksa eklenir
       await press(a, 'Stalker'); await a.setValue('.friends-mine input', '77');
       await a.until(`document.querySelector('.friends-people-lines')?.innerText.includes('77')`);
@@ -2668,11 +2675,23 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
       await a.tap('.friends-works [aria-label^="Stalker"] ~ .card-status');
       await a.until(`document.querySelector('.friends-works [aria-label^="Stalker"] ~ .card-status')?.dataset.status === 'done'`);
       t.eq((await a.dump()).stores.notes.rows.filter(n => n.title === 'Stalker').map(n => [n.status, n.score]), [['done', 77]], 'karttan durum değişir, puan kalır');
+      // Listede sıralama: puan ortalaması yüksek olan önce
+      await a.tap('.sort-chip'); await a.tap('[data-sort="score"]'); await a.settle(100);
+      t.eq((await a.texts('.friends-works .card-title')).slice(0, 2), ['Stalker', 'Solaris'], 'ortak liste puana göre');
+      await a.tap('.sort-chip'); await a.tap('[data-sort="added"]'); await a.settle(100);
       // Listede arama
       await a.tap('#search-toggle'); await a.type('#search', 'nost');
       await a.until(`document.querySelectorAll('.friends-works li').length === 1`);
       await a.tap('#search-toggle'); await a.until(`document.querySelectorAll('.friends-works li').length === 5`);
       await a.shot('arkadas-15-liste-kutuphanede.png'); await a.audit('arkadas-liste-kutuphanede');
+      // Profil adı arkadaşlardaki adla birdir
+      t.eq(await a.ev(`JSON.parse(localStorage.getItem('notita-profile')).name`), 'Arda', 'arkadaşlarda yazılan ad profile geçti');
+      await b.settings(); await b.setValue('#profile-name', 'Deniz K'); await b.tap('#settings-back');
+      await b.until(`JSON.parse(localStorage.getItem('notita-profile')).pending === false`);
+      await refresh(a); await shows(a, 'Deniz K');
+      await b.settings(); await b.setValue('#profile-name', 'Deniz'); await b.tap('#settings-back');
+      await b.until(`JSON.parse(localStorage.getItem('notita-profile')).pending === false`);
+      await refresh(a); await a.until(`!document.querySelector('#shared-feed').innerText.includes('Deniz K')`);
       // Çıkar ve geri al
       await press(a, 'Ayna'); await press(a, 'Listeden çıkar', '#friends-dialog'); await shows(a, 'Listeden çıkarıldı');
       t.eq(await a.count('.friends-works li'), 4, 'çıkarıldı');
@@ -2719,17 +2738,17 @@ await scenario(24, 'Arkadaşlar: ekleme, kütüphane, ortak liste, rastgele seç
         await press(c, 'Paylaşımım'); await shows(c, 'ilk cihazından yayınlanıyor');
         // Bayat eşitleme yetmez; bu açılışta eşitlenmiş olmalı
         const can = sync => c.ev(`(async () => { localStorage.setItem('notita.sync', JSON.stringify(${sync}));
-          const ok = (await import('/js/friends-sync.js?v=46')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
+          const ok = (await import('/js/friends-sync.js?v=47')).canPublish(); localStorage.removeItem('notita.sync'); return ok; })()`);
         t.eq([await can(`{ enabled: true, lastSync: '2020-01-01T00:00:00.000Z' }`), await can(`{ enabled: true, lastSync: '2099-01-01T00:00:00.000Z' }`)], [false, true], 'yayın izni bu açılıştaki eşitlemeye bağlı');
         // İkinci cihazdan gizleyip açılan eser, asıl cihaz yeniden yayınlayınca geri gelir
         const puts = () => sent.filter(r => r.method === 'PUT' && r.body.includes('Solaris (1972)')).length;
-        const key = await c.ev(`import('/js/friends-core.js?v=46').then(m => m.workKey('a1'))`);
-        await c.ev(`import('/js/friends-sync.js?v=46').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
+        const key = await c.ev(`import('/js/friends-core.js?v=47').then(m => m.workKey('a1'))`);
+        await c.ev(`import('/js/friends-sync.js?v=47').then(async m => { await m.call('POST', '/settings', { hide: ['${key}'] }); await m.call('POST', '/settings', { show: ['${key}'] }); })`);
         const putsBefore = puts();
         await refresh(a);
         for (let i = 0; i < 50 && puts() === putsBefore; i++) await delay(100);
         await delay(300);
-        t.eq(await a.ev(`import('/js/friends-sync.js?v=46').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
+        t.eq(await a.ev(`import('/js/friends-sync.js?v=47').then(m => m.call('GET', '/library/' + m.account().id)).then(l => l.works.some(w => w.title === 'Solaris (1972)'))`), true, 'gizlenip açılan eser yeniden yayında');
         await refresh(a); await press(a, 'Diğer cihazları çıkar (1)'); await press(a, 'Çıkar', '#friends-dialog');
         await a.until(`!document.querySelector('#friends-dialog')?.open`);
         await refresh(c); await c.until(`document.getElementById('friends-name')`);
@@ -2824,7 +2843,7 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     t.eq(await chips(), ['all', 'dizi', 'anime', 'kitap'], 'kaldırılan tür geri gelir');
     await tab.tap('#kinds-dialog [data-close]');
     // Başka cihazdan gelen kayıt türünü geri gösterir
-    await tab.ev(`import('/js/db.js?v=46').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
+    await tab.ev(`import('/js/db.js?v=47').then(db => db.mergeArchive({ groups: [], routines: [], checks: [], notes: [${JSON.stringify(N('f2', { createdAt: '2026-12-02T09:00:00.000Z', title: 'Alien', kind: 'film', status: 'todo' }))}] }))`);
     await tab.openApp();
     await tab.tap('#library-tab');
     t.eq(await chips(), ['all', 'film', 'dizi', 'anime', 'kitap'], 'kaydı olan tür gizli kalmaz');
@@ -2842,6 +2861,90 @@ await scenario(26, 'Hazır türleri kaldırma, taşıma ve geri getirme', async 
     await tab.until(`document.querySelectorAll('#feed .card').length === 2`);
     const rows = (await tab.dump()).stores.notes.rows.filter(n => n.url);
     t.eq(rows.map(n => n.kind), ['not', 'not'], 'bağlantılar not olarak durur, adresleri kalır');
+  });
+});
+
+await scenario(27, 'Kütüphane sıralaması', async t => {
+  await withTab({ origin }, async tab => {
+    const W = (id, title, day, score, doneAt) => N(id, { createdAt: `2026-11-0${day}T09:00:00.000Z`, title, kind: 'film', status: score ? 'done' : 'todo', score, doneAt });
+    await tab.seed({ groups: [], routines: [], checks: [], notes: [W('s1', 'Zodiac', 1, 70, '2026-12-01T09:00:00.000Z'), W('s2', 'Çağrı', 2, null, null),
+      W('s3', 'Alien', 3, 90, '2026-11-20T09:00:00.000Z'), W('s4', 'İklimler', 4, 80, null)] });
+    await tab.openApp();
+    await tab.tap('#library-tab');
+    const order = () => tab.texts('#notes .card-title');
+    const by = async key => { await tab.tap('.sort-chip'); await tab.until(`document.getElementById('sort-dialog').open`); await tab.tap(`[data-sort="${key}"]`); await tab.settle(80); };
+    t.eq(await order(), ['İklimler', 'Alien', 'Çağrı', 'Zodiac'], 'başta en yeni önce');
+    t.ok(await tab.ev(`(() => { const f = document.getElementById('filters'); return f.scrollWidth <= f.clientWidth; })()`), 'üç simge satıra sığar');
+    await by('title'); t.eq(await order(), ['Alien', 'Çağrı', 'İklimler', 'Zodiac'], 'ada göre');
+    await by('title'); t.eq(await order(), ['Zodiac', 'İklimler', 'Çağrı', 'Alien'], 'yeniden dokununca ters');
+    await by('score'); t.eq(await order(), ['Alien', 'İklimler', 'Zodiac', 'Çağrı'], 'puana göre, puansız sonda');
+    await by('finished'); t.eq(await order(), ['Zodiac', 'Alien', 'İklimler', 'Çağrı'], 'bitirmeye göre, tarihsiz sonda');
+    // Bitirdiğin tarih: boş kalabilir, elle yazılır, ileri gün olmaz
+    const open = async id => { await tab.tap(`#notes .card[data-id="${id}"]`); await tab.until(`!document.getElementById('detail').hidden`); };
+    const save = async () => { await tab.tap('#save'); await tab.until(`document.getElementById('detail').hidden`); };
+    const done = async id => (await tab.dump()).stores.notes.rows.find(n => n.id === id).doneAt;
+    await open('s4');
+    t.eq(await tab.ev(`document.getElementById('done-date').value`), '', 'tarihi olmayan biten eser boş görünür');
+    await save(); t.eq(await done('s4'), null, 'kaydetmek tarih uydurmaz');
+    await open('s4'); await tab.setValue('#done-date', '2026-12-20'); await tab.tap('#save');
+    await tab.until(`document.getElementById('detail-message').textContent.includes('ileride olamaz')`);
+    await tab.setValue('#done-date', '2025-07-03'); await tab.shot('27-bitirme-tarihi.png'); await save();
+    t.ok((await done('s4')).startsWith('2025-07-03'), 'elle yazılan tarih saklanır');
+    t.eq(await order(), ['Zodiac', 'Alien', 'İklimler', 'Çağrı'], 'sıralama yeni tarihe bakar');
+    await open('s1'); await save(); t.eq(await done('s1'), '2026-12-01T09:00:00.000Z', 'dokunulmayan tarihin saati korunur');
+    await open('s2'); t.ok(!await tab.visible('#done-field'), 'bitmemiş eserde alan yok');
+    await tab.tap('#note-status'); t.eq(await tab.ev(`document.getElementById('done-date').value`), today, 'bitirince bugün gelir');
+    await tab.tap('#note-status'); t.ok(!await tab.visible('#done-field'), 'geri alınca alan gider');
+    await save(); t.eq(await done('s2'), null, 'bitmemişte tarih yok');
+    await tab.openApp(); await tab.tap('#library-tab');
+    t.eq(await order(), ['Zodiac', 'Alien', 'İklimler', 'Çağrı'], 'seçim hatırlanır');
+    await tab.shot('27-kutuphane-sirali.png');
+    await tab.tap('.sort-chip'); await tab.until(`document.getElementById('sort-dialog').open`);
+    await tab.shot('27-sirala.png'); await tab.audit('sirala');
+    await tab.ev(`document.getElementById('sort-dialog').close()`);
+    await tab.tap(S.archiveTab); t.ok(!await tab.visible('.sort-chip'), 'Notlar sırası değişmez');
+  });
+});
+
+await scenario(28, 'Ayarlar sayfası', async t => {
+  await withTab({ origin }, async tab => {
+    await tab.seed(mainSeed());
+    await tab.openApp();
+    await tab.tap(S.archiveTab);
+    await tab.tap('#menu-toggle');
+    t.eq(await tab.texts('#archive-menu button'), ['Rutinler', 'Hatırlatıcılar', 'Ayarlar'], 'menüde yalnız üç iş');
+    await tab.tap('#settings-menu');
+    await tab.until(`!document.getElementById('settings').hidden && document.getElementById('home').hidden`);
+    await tab.until(`!document.querySelector('#sync-connect').disabled`);
+    await tab.shot('28-ayarlar.png'); await tab.audit('ayarlar');
+    await tab.send('DOM.enable');
+    const file = path.join(scratch, 'notita-e2e-ayarlar.json');
+    await writeFile(file, '{}');
+    const { root } = await tab.send('DOM.getDocument', { depth: 1 });
+    const { nodeId } = await tab.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#import-file' });
+    await tab.send('DOM.setFileInputFiles', { files: [file], nodeId });
+    await tab.until(`document.getElementById('settings-message').textContent.includes('Geçersiz')`);
+    t.ok(await tab.visible('#settings-message'), 'ileti ayarlarda görünür');
+    await tab.openApp();
+    t.ok(await tab.visible('#settings'), 'yenilenince ayarlarda kalır');
+    // Profil: ad Bugün cümlesinde, fotoğraf köşede; ikisi de kalıcı
+    await tab.setValue('#profile-name', '  Arda ');
+    const photo = path.join(repo, 'icons', 'icon-512.png');
+    const doc = (await tab.send('DOM.getDocument', { depth: 1 })).root;
+    const pick = await tab.send('DOM.querySelector', { nodeId: doc.nodeId, selector: '#profile-file' });
+    await tab.send('DOM.setFileInputFiles', { files: [photo], nodeId: pick.nodeId });
+    await tab.until(`document.querySelector('#profile-photo img')?.naturalWidth === 192`);
+    await tab.shot('28-profil.png'); await tab.audit('profil');
+    await tab.tap('#theme-toggle'); await tab.shot('28-ayarlar-koyu.png');
+    await tab.tap('#settings-back');
+    await tab.until(`document.getElementById('settings').hidden && !document.getElementById('home').hidden`);
+    t.eq(await tab.ev(`document.getElementById('home').dataset.tab`), 'archive', 'geldiği sekmeye döner');
+    t.ok(!await tab.visible('#profile-open'), 'fotoğraf öteki sekmelerde yer kaplamaz');
+    await tab.openApp(); await tab.tap(S.todayTab);
+    t.ok((await tab.q('#day-line')).startsWith('Arda, '), 'Bugün adıyla seslenir: ' + await tab.q('#day-line'));
+    await tab.shot('28-bugun-profil.png'); await tab.audit('bugun-profil');
+    await tab.tap('#profile-open'); await tab.until(`!document.getElementById('settings').hidden`);
+    await tab.tap('#profile-clear'); t.ok(!await tab.visible('#profile-photo img'), 'fotoğraf kalkar');
   });
 });
 

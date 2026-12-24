@@ -1,7 +1,7 @@
 // Arkadaşlar: neyin paylaşıldığı, eser eşleştirme ve rastgele seçme havuzu (saf mantık).
-import { coverQueries, fold } from './covers.js?v=46';
-import { builtins, customKinds, kindIcon, kindLabel, libraryKinds, normalizeKind, statusLabels, verbs } from './kinds.js?v=46';
-import { noteScore } from './model.js?v=46';
+import { coverQueries, fold } from './covers.js?v=47';
+import { builtins, customKinds, kindIcon, kindLabel, libraryKinds, normalizeKind, statusLabels, verbs } from './kinds.js?v=47';
+import { noteScore } from './model.js?v=47';
 
 const keys = new Map();
 

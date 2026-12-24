@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planAlerts } from '../js/alerts.js?v=46';
-import { makeExport, validateImport } from '../js/backup.js?v=46';
-import { driveStore } from '../js/drive.js?v=46';
-import { archivesEqual, createNote, mergeArchives, overdueTasks } from '../js/model.js?v=46';
-import { splitOccurrence, tickFields } from '../js/recurrence.js?v=46';
-import { isTask, isTaskDone, normalizeTask } from '../js/task.js?v=46';
+import { planAlerts } from '../js/alerts.js?v=47';
+import { makeExport, validateImport } from '../js/backup.js?v=47';
+import { driveStore } from '../js/drive.js?v=47';
+import { archivesEqual, createNote, mergeArchives, overdueTasks } from '../js/model.js?v=47';
+import { splitOccurrence, tickFields } from '../js/recurrence.js?v=47';
+import { isTask, isTaskDone, normalizeTask } from '../js/task.js?v=47';
 import { tools } from '../mcp/src/tools.js';
 
 const old = '2026-12-01T10:00:00.000Z';

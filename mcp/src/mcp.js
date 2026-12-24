@@ -1,9 +1,9 @@
 // MCP (Streamable HTTP, durumsuz): Claude JSON-RPC isteğini POST eder, cevap tek JSON döner.
-import { driveStore } from '../../js/drive.js?v=46';
-import { archivesEqual, mergeArchives } from '../../js/model.js?v=46';
+import { driveStore } from '../../js/drive.js?v=47';
+import { archivesEqual, mergeArchives } from '../../js/model.js?v=47';
 import { GoogleRevoked } from './google.js';
 import { clock, ToolError, tools } from './tools.js';
-import { setKinds } from '../../js/kinds.js?v=46';
+import { setKinds } from '../../js/kinds.js?v=47';
 
 const versions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'];
 const instructions = `Notita, kullanıcının kişisel not, takvim ve kütüphane (film, dizi, anime, kitap) uygulaması. Bu araçlar kullanıcının Google Drive'ındaki verisini okur ve değiştirir.

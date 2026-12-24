@@ -1,7 +1,7 @@
-import { catalog, customKinds, kindIcon, kindLabel, libraryKinds, makeKind, noteKinds, removable, removedKinds, verbs } from './kinds.js?v=46';
-import { symbolNames, symbolLabels } from './icons.js?v=46';
-import { cloneIcon, element } from './ui.js?v=46';
-import * as db from './db.js?v=46';
+import { catalog, customKinds, kindIcon, kindLabel, libraryKinds, makeKind, noteKinds, removable, removedKinds, verbs } from './kinds.js?v=47';
+import { symbolNames, symbolLabels } from './icons.js?v=47';
+import { cloneIcon, element } from './ui.js?v=47';
+import * as db from './db.js?v=47';
 
 // kindArea: 'library' (Kütüphane türleri) ya da 'notes' (Notlar'daki gruplar).
 // setRemoved(id, on): hazır türü bu cihazda kaldırır ya da geri getirir.

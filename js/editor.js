@@ -1,19 +1,19 @@
-import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=46';
-import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=46';
-import { kindManagerButton } from './ui.js?v=46';
-import * as db from './db.js?v=46';
-import { icon } from './icons.js?v=46';
-import * as schedule from './event-fields.js?v=46';
-import { change } from './change.js?v=46';
-import { addDays } from './dates.js?v=46';
-import { nextOccurrence } from './recurrence.js?v=46';
-import { daysBetween } from './calendar-data.js?v=46';
+import { forgetDraft, draftIsStale, readDraft, saveDraft } from './drafts.js?v=47';
+import { builtins, kindIcon, libraryKinds, noteKinds } from './kinds.js?v=47';
+import { kindManagerButton } from './ui.js?v=47';
+import * as db from './db.js?v=47';
+import { icon } from './icons.js?v=47';
+import * as schedule from './event-fields.js?v=47';
+import { change } from './change.js?v=47';
+import { addDays } from './dates.js?v=47';
+import { nextOccurrence } from './recurrence.js?v=47';
+import { daysBetween } from './calendar-data.js?v=47';
 import {
-  detectNote, isTask, isTaskDone, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
-} from './model.js?v=46';
+  detectNote, finishedAt, isTask, isTaskDone, localDayKey, todayKey, isValidDateKey, isMedia, normalizeEvent, nextStatus, nextUpdatedAt, normalizeUrl, noteProgress, progressUnit, parseScore, sourceFor, statusFields, urlDomain,
+} from './model.js?v=47';
 import {
   cloneIcon, dot, element, groupColor, renderChips, selectChip, showMessage, updateStatusButton,
-} from './ui.js?v=46';
+} from './ui.js?v=47';
 
 const byId = (id) => document.getElementById(id);
 let ctx;
@@ -101,9 +101,24 @@ function updateRating() {
   scoreRange.setAttribute('aria-valuetext', session.score ? `${session.score}/100` : 'Puansız');
 }
 
+// Yeni biten esere bugün yazılır; bitmiş bir eserin boş tarihi kendiliğinden dolmaz.
+function setStatus(status) {
+  const input = byId('done-date');
+  if (input && status === 'done' && session.status !== 'done' && !input.value) input.value = todayKey();
+  session.status = status;
+  drawDone();
+}
+
+function drawDone() {
+  const input = byId('done-date');
+  if (!input) return;
+  byId('done-field').hidden = session.status !== 'done';
+  byId('clear-done').hidden = !input.value && !input.validity.badInput;
+}
+
 function setScore(value) {
   session.score = parseScore(value);
-  if (session.score !== null) session.status = 'done';
+  if (session.score !== null) setStatus('done');
   drawEditor();
 }
 
@@ -120,6 +135,7 @@ function drawEditor() {
     if (unit) progress.labels[0].textContent = 'Kaldığın ' + unit;
   }
   byId('note-status').hidden = !media;
+  drawDone();
   if (media) updateStatusButton(byId('note-status'), session.kind, session.status);
   updateRating();
   const href = normalizeUrl(byId('url').value);
@@ -185,7 +201,7 @@ async function drawCover() {
   box.replaceChildren(card ? card.cloneNode() : cloneIcon(kindIcon(original.kind)));
   if (!isMedia(original.kind)) return;
   try {
-    const { previewCover } = await import('./covers.js?v=46');
+    const { previewCover } = await import('./covers.js?v=47');
     const blob = await previewCover(original, cover);
     if (!blob || session !== draft || draft.cover !== cover) return;
     const image = document.createElement('img');
@@ -198,7 +214,7 @@ async function drawCover() {
   }
 }
 
-const inputs = ['title', 'text', 'url', 'review', 'progress', 'note-date', 'event-start', 'event-end',
+const inputs = ['title', 'text', 'url', 'review', 'progress', 'done-date', 'note-date', 'event-start', 'event-end',
   'reminder-date', 'reminder-time', 'end-date', 'location', 'repeat-kind', 'repeat-freq',
   'repeat-interval', 'repeat-stop', 'repeat-until', 'repeat-count', 'remind-before'];
 let draftTimer;
@@ -277,6 +293,7 @@ export function open(note, occurrence) {
     groupId: note.groupId, status: note.status, cover: note.cover ?? null, busy: false,
   };
   if (byId('progress')) byId('progress').value = note.progress ?? '';
+  if (byId('done-date')) byId('done-date').value = (note.status === 'done' && localDayKey(note.doneAt)) || '';
   byId('title').value = note.title;
   drawCover();
   if (byId('note-task')) byId('note-task').checked = isTask(note);
@@ -357,6 +374,13 @@ function readForm() {
     progress.focus();
     return;
   }
+  const doneDate = byId('done-date');
+  if (doneDate && isMedia(draft.kind) && draft.status === 'done'
+      && (doneDate.validity.badInput || (doneDate.value && (!isValidDateKey(doneDate.value) || doneDate.value > todayKey())))) {
+    showMessage(detailMessage, doneDate.value > todayKey() ? 'Bitirdiğin tarih ileride olamaz' : 'Geçersiz bitirme tarihi');
+    doneDate.focus();
+    return;
+  }
   let timeRange = eventStart ? null : original.event ?? null;
   if (eventStart && (eventStart.value || eventEnd.value)) {
     timeRange = normalizeEvent({ start: eventStart.value, end: eventEnd.value }, byId('end-date')?.value > noteDate.value ? byId('end-date').value : null);
@@ -395,6 +419,7 @@ function readForm() {
     progress: noteProgress({ kind: draft.kind, progress: byId('progress')?.valueAsNumber ?? original.progress }),
     score: isMedia(draft.kind) ? draft.score : null,
     ...statusFields(original, draft.status),
+    ...(doneDate && isMedia(draft.kind) && { doneAt: finishedAt(original, draft.status, doneDate.value) }),
     // Tarihsiz kayıt takvime bağlanmaz; tarih silinip kaydedilince groupId düşer.
     groupId: noteDate.value ? ctx.groups().get(draft.groupId)?.id ?? null : null,
     // Takvime konan paylaşım Gelen kutusundan çıkar.
@@ -545,7 +570,7 @@ export function init(context) {
     const draft = session;
     if (!draft || draft.busy) return;
     try {
-      const dialog = await import('./covers-dialog.js?v=46');
+      const dialog = await import('./covers-dialog.js?v=47');
       if (session === draft && !draft.busy) {
         dialog.open(currentTarget, byId('title').value, draft.kind, draft.cover, cover => {
           draft.cover = cover;
@@ -583,7 +608,7 @@ export function init(context) {
   });
   noteStatus.addEventListener('click', () => {
     if (session.busy) return;
-    session.status = nextStatus(session.status);
+    setStatus(nextStatus(session.status));
     updateStatusButton(noteStatus, session.kind, session.status);
   });
   byId('url').addEventListener('input', drawEditor);
@@ -591,6 +616,13 @@ export function init(context) {
     clearDate.hidden = !noteDate.value && !noteDate.validity.badInput;
     updateEventFields();
     renderGroupOptions();
+  });
+  byId('done-date')?.addEventListener('input', drawDone);
+  byId('clear-done')?.addEventListener('click', () => {
+    if (session.busy) return;
+    byId('done-date').value = '';
+    drawDone();
+    byId('done-date').focus();
   });
   clearDate.addEventListener('click', () => {
     noteDate.value = '';

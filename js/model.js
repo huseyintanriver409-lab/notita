@@ -1,7 +1,7 @@
-import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=46';
-import { builtins, isMedia, noteKinds } from './kinds.js?v=46';
-import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=46';
-import { isTask, isTaskDone, normalizeTask } from './task.js?v=46';
+import { addDays, calendarDate, isValidDateKey, todayKey } from './dates.js?v=47';
+import { builtins, isMedia, noteKinds } from './kinds.js?v=47';
+import { normalizeEndDate, normalizeRepeat, occurrences } from './recurrence.js?v=47';
+import { isTask, isTaskDone, normalizeTask } from './task.js?v=47';
 export { addDays, isMedia, isTask, isTaskDone, isValidDateKey, todayKey };
 export const kinds = builtins;
 
@@ -472,6 +472,13 @@ export function statusFields(note, status) {
   if (status !== 'done') return { status, doneAt: null };
   const doneAt = note.status === 'done' ? note.doneAt ?? null : new Date().toISOString();
   return { status, doneAt };
+}
+
+// Elle seçilen bitirme günü. Gün değişmediyse kayıtlı saat korunur; geçmiş bir gün öğlene yazılır.
+export function finishedAt(note, status, day, now = new Date()) {
+  if (status !== 'done' || !isValidDateKey(day)) return null;
+  if (localDayKey(note.doneAt) === day) return note.doneAt;
+  return (day === todayKey(now) ? now : new Date(day + 'T12:00:00')).toISOString();
 }
 
 export function nextUpdatedAt(updatedAt) {

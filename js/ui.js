@@ -1,7 +1,8 @@
-import { icon } from './icons.js?v=46';
-import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=46';
+import { currentSort, sortWorks } from './sort.js?v=47';
+import { icon } from './icons.js?v=47';
+import { groupChecks, noteMatches, groupColorNames, groupColorOrder, groupColors, normalizeGroupColor, isValidDateKey, kinds, isMedia, isTask, isTaskDone, progressUnit, routineStreak, routinesForDay, urlDomain } from './model.js?v=47';
 
-import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=46';
+import { kindLabel, kindIcon, statusLabels } from './kinds.js?v=47';
 
 const clock = new Intl.DateTimeFormat('tr', { hour: '2-digit', minute: '2-digit' });
 const calendar = new Intl.DateTimeFormat('tr', { day: 'numeric', month: 'short' });
@@ -197,7 +198,7 @@ function posterCard(note) {
   caption.append(element('span', 'card-title', name), meta);
   button.append(cover, caption);
   row.append(button, status);
-  import('./covers.js?v=46').then(({ observeCover }) => {
+  import('./covers.js?v=47').then(({ observeCover }) => {
     if (!row.isConnected) return;
     observeCover(row, note, image => cover.append(image));
   }).catch(() => {});
@@ -324,8 +325,10 @@ export function renderNotes(list, empty, notes, query, filter, groupMap, groupId
     && (layout !== 'archive' || needle || !isValidDateKey(note.date))
   ));
   const today = new Date().toDateString();
-  if (layout === 'library') visible.reverse();
-  renderCards(list, visible, groupMap, today, layout, reset);
+  const shown = layout === 'library' ? sortWorks(visible, currentSort(), note => ({
+    title: note.title || 'Başlıksız', score: note.score, added: note.createdAt, finished: note.status === 'done' ? note.doneAt : null,
+  })) : visible;
+  renderCards(list, shown, groupMap, today, layout, reset);
   empty.hidden = visible.length !== 0;
   if (!visible.length) empty.replaceChildren(cloneIcon(needle ? 'search' : kindIcon(filter === 'all' ? scope[0] : filter)));
   empty.setAttribute('aria-label', needle ? 'Sonuç yok' : 'Kayıt yok');
